@@ -4,11 +4,13 @@ import {
   boxDebtsLegacy,
   boxEvents,
   boxes,
+  bankAccounts,
   boxTypes,
   cashEntries,
   clientAddresses,
   clientApplications,
   clientContacts,
+  clientOwnBoxes,
   clientPrices,
   clients,
   clientStatuses,
@@ -22,18 +24,29 @@ import {
   fxRates,
   iceTypes,
   iceWriteoffs,
+  intakeMessages,
   ledgerCategories,
   ledgerEntries,
   locations,
+  orderBoxes,
   orderItems,
   orderPriceChanges,
   orders,
   orderSources,
   orderStatusHistory,
+  paymentMatches,
+  payments,
+  productPrices,
+  products,
   profiles,
   regions,
+  reminders,
   settings,
+  shipmentReturns,
+  shipments,
+  siteLeads,
 } from "@/db/schema";
+import { NP_PAYER_LABELS, SHIPMENT_STATUS_LABELS } from "@/constants/np";
 import { ADDRESS_KIND_LABELS, LEGAL_TYPE_LABELS } from "@/constants/clients";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/constants/constants";
 import {
@@ -43,7 +56,14 @@ import {
 } from "@/constants/orders";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatIsoDate, todayIso } from "@/utils/isoDate";
-import { BOX_EVENT_LABELS, ENTERED_VIA_LABELS, ITEM_KIND_LABELS } from "./audit-labels";
+import {
+  BOX_EVENT_LABELS,
+  ENTERED_VIA_LABELS,
+  ITEM_KIND_LABELS,
+  PAYMENT_MATCH_STATUS_LABELS,
+  PAYMENT_RULE_LABELS,
+  PAYMENT_VIA_LABELS,
+} from "./audit-labels";
 import { listBoxDebts, listBoxStock } from "./box-debts";
 import { BOX_STATUS_LABELS } from "./box-rules";
 import { listShipmentDay } from "./np/shipment-day";
@@ -589,6 +609,24 @@ type Lookups = Record<
   Map<string, string>
 >;
 
+const PRODUCT_KIND_LABELS = { ice: "лід", box: "бокси", other: "інший товар" };
+const OWN_BOX_KIND_LABELS = { ice: "бокс для льоду", dewar: "сосуд Дюара" };
+const INTAKE_CHANNEL_LABELS = { telegram: "Telegram", site: "сайт", voice: "голос" };
+const INTAKE_STATUS_LABELS = {
+  new: "нове",
+  parsed: "розібрано",
+  failed: "не вдалось",
+  skipped: "пропущено",
+  confirmed: "підтверджено",
+  rejected: "відхилено",
+};
+const REMINDER_KIND_LABELS = {
+  client_inactive: "давно не замовляв",
+  box_overdue: "бокс затримано",
+  payment_unmatched: "нерозпізнаний платіж",
+  box_return_waiting: "повернення чекає на пошті",
+};
+
 /** Налаштування, що схожі на секрети, не вивантажуємо ніколи. */
 const SECRET_SETTING = /secret|token|password|passwd|api[_.-]?key|private/i;
 
@@ -640,6 +678,18 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     commissionRows,
     fxRows,
     closedRows,
+    bankAccountRows,
+    paymentRows,
+    paymentMatchRows,
+    shipmentRows,
+    shipmentReturnRows,
+    productRows,
+    productPriceRows,
+    orderBoxRows,
+    ownBoxRows,
+    intakeRows,
+    siteLeadRows,
+    reminderRows,
   ] = await Promise.all([
     loadAll(db.select().from(clients).orderBy(asc(clients.code)), "Клієнти"),
     loadAll(db.select().from(clientContacts).orderBy(asc(clientContacts.createdAt)), "Контакти"),
@@ -688,6 +738,27 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     ),
     loadAll(db.select().from(fxRates).orderBy(asc(fxRates.month)), "Курс долара"),
     loadAll(db.select().from(financeMonths).orderBy(asc(financeMonths.month)), "Закриті місяці"),
+    loadAll(db.select().from(bankAccounts).orderBy(asc(bankAccounts.createdAt)), "Рахунки"),
+    loadAll(db.select().from(payments).orderBy(asc(payments.occurredAt)), "Платежі"),
+    loadAll(
+      db.select().from(paymentMatches).orderBy(asc(paymentMatches.createdAt)),
+      "Зіставлення платежів",
+    ),
+    loadAll(db.select().from(shipments).orderBy(asc(shipments.createdAt)), "Накладні"),
+    loadAll(
+      db.select().from(shipmentReturns).orderBy(asc(shipmentReturns.createdAt)),
+      "Повернення НП",
+    ),
+    loadAll(db.select().from(products).orderBy(asc(products.sort)), "Товари"),
+    loadAll(db.select().from(productPrices).orderBy(asc(productPrices.validFrom)), "Ціни товарів"),
+    loadAll(db.select().from(orderBoxes).orderBy(asc(orderBoxes.createdAt)), "Тара замовлень"),
+    loadAll(
+      db.select().from(clientOwnBoxes).orderBy(asc(clientOwnBoxes.createdAt)),
+      "Тара клієнтів",
+    ),
+    loadAll(db.select().from(intakeMessages).orderBy(asc(intakeMessages.createdAt)), "Заявки бота"),
+    loadAll(db.select().from(siteLeads).orderBy(asc(siteLeads.receivedAt)), "Заявки з сайту"),
+    loadAll(db.select().from(reminders).orderBy(asc(reminders.createdAt)), "Нагадування"),
   ]);
 
   const by = <T extends { id: string }>(rows: T[], name: (row: T) => string) =>
@@ -705,6 +776,15 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     order: by(orderRows, (o) => (o.number === null ? "чернетка" : `№ ${o.number}`)),
   };
   const boxCodes = new Map(boxUnitRows.map((b) => [b.id, b.code]));
+  const accountNames = by(bankAccountRows, (a) => a.label);
+  const productNames = by(productRows, (p) => p.name);
+  const ownBoxNames = by(ownBoxRows, (b) => b.name);
+  const paymentNames = by(paymentRows, (p) =>
+    `${p.occurredAt.toISOString().slice(0, 10)} ${p.amount} ₴ ${p.counterName ?? ""}`.trim(),
+  );
+  const shipmentNames = by(shipmentRows, (sh) => sh.ttnNumber ?? "без ТТН");
+  const lookup = (map: Map<string, string>, id: string | null | undefined) =>
+    id ? (map.get(id) ?? "—") : null;
   const name = (kind: keyof Lookups, id: string | null | undefined) =>
     id ? (lookups[kind].get(id) ?? "—") : null;
 
@@ -945,6 +1025,126 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
       c.num("Дохід, ₴", (r) => (r.snapshot as MonthReport).total.income / 100),
       c.num("Витрати, ₴", (r) => (r.snapshot as MonthReport).total.costs / 100),
       c.num("Результат, ₴", (r) => (r.snapshot as MonthReport).total.result / 100),
+    ]),
+    sheet("Рахунки", bankAccountRows, (c) => [
+      c.text("Назва", (r) => r.label),
+      c.text("Банк", (r) => r.provider),
+      c.text("Валюта", (r) => r.currency),
+      c.moment("Виписку забрано до", (r) => r.lastStatementTo),
+      c.moment("Остання синхронізація", (r) => r.lastSyncedAt),
+      c.text("Остання помилка", (r) => r.lastError),
+    ]),
+    sheet("Платежі", paymentRows, (c) => [
+      c.moment("Коли", (r) => r.occurredAt),
+      c.text("Рахунок", (r) => lookup(accountNames, r.bankAccountId)),
+      c.money("Сума, ₴", (r) => r.amount),
+      c.text("Валюта", (r) => r.currency),
+      c.text("Платник", (r) => r.counterName),
+      c.text("IBAN платника", (r) => r.counterIban),
+      c.text("Опис", (r) => r.description),
+      c.text("Коментар", (r) => r.comment),
+      c.text("Зіставлення", (r) => label(PAYMENT_MATCH_STATUS_LABELS, r.matchStatus)),
+      c.text("Чому ігноровано", (r) => r.ignoredReason),
+      c.text("Звідки", (r) => label(PAYMENT_VIA_LABELS, r.importedVia)),
+    ]),
+    sheet("Зіставлення платежів", paymentMatchRows, (c) => [
+      c.text("Платіж", (r) => lookup(paymentNames, r.paymentId)),
+      c.text("Замовлення", (r) => name("order", r.orderId)),
+      c.money("Сума, ₴", (r) => r.amount),
+      c.text("Правило", (r) => label(PAYMENT_RULE_LABELS, r.rule)),
+      c.text("Хто зіставив", (r) => name("user", r.matchedBy)),
+      c.moment("Коли", (r) => r.createdAt),
+    ]),
+    sheet("Накладні", shipmentRows, (c) => [
+      c.text("ТТН", (r) => r.ttnNumber),
+      c.text("Замовлення", (r) => name("order", r.orderId)),
+      c.text("Локація", (r) => name("location", r.locationId)),
+      c.text("Статус", (r) => label(SHIPMENT_STATUS_LABELS, r.status)),
+      c.text("Статус Нової Пошти", (r) => r.statusText),
+      c.money("Вартість доставки, ₴", (r) => r.costUah),
+      c.text("Платник", (r) => label(NP_PAYER_LABELS, r.payer)),
+      c.num("Вага, кг", (r) => r.weightKg),
+      c.num("Місць", (r) => r.seats),
+      c.text("Опис", (r) => r.description),
+      c.moment("Створено в НП", (r) => r.createdInNpAt),
+      c.moment("Востаннє перевірено", (r) => r.lastTrackedAt),
+      c.text("Помилка", (r) => r.errorText),
+    ]),
+    sheet("Повернення НП", shipmentReturnRows, (c) => [
+      c.text("Відправка (ТТН)", (r) => lookup(shipmentNames, r.shipmentId)),
+      c.text("ТТН повернення", (r) => r.ttnNumber),
+      c.text("Локація", (r) => name("location", r.locationId)),
+      c.text("Статус", (r) => label(SHIPMENT_STATUS_LABELS, r.status)),
+      c.text("Статус Нової Пошти", (r) => r.statusText),
+      c.text("Місто", (r) => r.city),
+      c.text("Відділення", (r) => r.warehouseNumber),
+      c.moment("Прибуло", (r) => r.arrivedAt),
+      c.moment("Платне зберігання з", (r) => r.paidStorageFrom),
+      c.moment("Закрито", (r) => r.closedAt),
+      c.moment("Перевірено", (r) => r.checkedAt),
+    ]),
+    sheet("Товари", productRows, (c) => [
+      c.text("Код", (r) => r.code),
+      c.text("Назва", (r) => r.name),
+      c.text("Вид", (r) => label(PRODUCT_KIND_LABELS, r.kind)),
+      c.text("Одиниця", (r) => r.unit),
+      c.flag("Виробляє цех", (r) => r.producedByWorkshop),
+      c.text("Способи доставки", (r) =>
+        r.allowedDeliveryMethods
+          ? r.allowedDeliveryMethods.map((m) => label(DELIVERY_METHOD_LABELS, m)).join(", ")
+          : "усі",
+      ),
+      c.flag("Активний", (r) => r.isActive),
+    ]),
+    sheet("Ціни товарів", productPriceRows, (c) => [
+      c.text("Товар", (r) => lookup(productNames, r.productId)),
+      c.text("Тип боксу", (r) => name("boxType", r.boxTypeId)),
+      c.money("Ціна за одиницю, ₴", (r) => r.pricePerUnit),
+      c.day("Діє з", (r) => r.validFrom),
+      c.day("Діє до", (r) => r.validTo),
+    ]),
+    sheet("Тара замовлень", orderBoxRows, (c) => [
+      c.text("Замовлення", (r) => name("order", r.orderId)),
+      c.text("Тип боксу", (r) => name("boxType", r.boxTypeId)),
+      c.text("Тара клієнта", (r) => lookup(ownBoxNames, r.clientOwnBoxId)),
+      c.num("Кількість", (r) => r.count),
+    ]),
+    sheet("Тара клієнтів", ownBoxRows, (c) => [
+      c.text("Клієнт", (r) => name("client", r.clientId)),
+      c.text("Назва", (r) => r.name),
+      c.text("Вид", (r) => label(OWN_BOX_KIND_LABELS, r.kind)),
+      c.num("Об'єм, л", (r) => r.volumeL),
+      c.num("Місткість, кг", (r) => r.capacityKg),
+      c.num("Вага порожнього, кг", (r) => r.emptyWeightKg),
+      c.num("Висота, мм", (r) => r.heightMm),
+      c.num("Ширина, мм", (r) => r.widthMm),
+      c.num("Довжина, мм", (r) => r.lengthMm),
+      c.text("Примітка", (r) => r.note),
+    ]),
+    sheet("Заявки бота", intakeRows, (c) => [
+      c.moment("Коли", (r) => r.createdAt),
+      c.text("Канал", (r) => label(INTAKE_CHANNEL_LABELS, r.channel)),
+      c.text("Локація", (r) => name("location", r.locationId)),
+      c.text("Текст", (r) => r.text),
+      c.text("Стан", (r) => label(INTAKE_STATUS_LABELS, r.parseStatus)),
+      c.text("Чому пропущено", (r) => r.skipReason),
+      c.text("Помилка розбору", (r) => r.parseError),
+      c.text("Замовлення", (r) => name("order", r.orderId)),
+      c.num("Вартість розбору, $", (r) => (r.costUsd === null ? null : Number(r.costUsd))),
+    ]),
+    sheet("Заявки з сайту", siteLeadRows, (c) => [
+      c.moment("Коли", (r) => r.receivedAt),
+      c.text("Дані заявки", (r) => JSON.stringify(r.payload)),
+      c.text("Замовлення", (r) => name("order", r.orderId)),
+    ]),
+    sheet("Нагадування", reminderRows, (c) => [
+      c.text("Вид", (r) => label(REMINDER_KIND_LABELS, r.kind)),
+      c.text("Кому", (r) => name("user", r.assigneeId)),
+      c.text("Клієнт", (r) => name("client", r.clientId)),
+      c.text("Бокс", (r) => (r.boxId ? (boxCodes.get(r.boxId) ?? "—") : null)),
+      c.moment("На коли", (r) => r.dueAt),
+      c.moment("Надіслано", (r) => r.sentAt),
+      c.moment("Відкладено", (r) => r.dismissedAt),
     ]),
     sheet("Джерела замовлень", sourceRows, (c) => [
       c.text("Код", (r) => r.code),

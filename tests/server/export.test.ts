@@ -1,6 +1,15 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dataExports, settings } from "@/db/schema";
+import {
+  dataExports,
+  intakeMessages,
+  paymentMatches,
+  payments,
+  reminders,
+  settings,
+  shipments,
+  siteLeads,
+} from "@/db/schema";
 import { listAuditEntries } from "@/server/audit";
 import { recordCashEntry } from "@/server/cash";
 import { createClient } from "@/server/clients";
@@ -243,6 +252,47 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
         { key: "telegram.bot_token", value: "токен-456" },
         { key: "markup.demo_percent", value: 7 },
       ]);
+      // По рядку в нові аркуші (D246): посилання мають вийти назвами, а не ідентифікаторами.
+      const [payment] = await t.db
+        .insert(payments)
+        .values({
+          externalId: "op-1",
+          occurredAt: new Date("2032-05-12T09:00:00Z"),
+          amount: "750.00",
+          counterName: "Кафе Тест",
+          matchStatus: "manual",
+        })
+        .returning();
+      await t.db.insert(paymentMatches).values({
+        paymentId: payment!.id,
+        orderId: firstOrder.id,
+        amount: "750.00",
+        matchedBy: t.users.owner.id,
+        rule: "manual",
+      });
+      await t.db.insert(shipments).values({
+        orderId: firstOrder.id,
+        locationId: t.location,
+        ttnNumber: "20450000000001",
+        status: "created",
+      });
+      await t.db.insert(intakeMessages).values({
+        text: "Кафе Тест завтра 40 кг",
+        parseStatus: "confirmed",
+        orderId: firstOrder.id,
+        locationId: t.location,
+      });
+      await t.db.insert(siteLeads).values({
+        payload: { name: "Сайт", kg: 20 },
+        dedupeKey: "lead-1",
+        orderId: firstOrder.id,
+      });
+      await t.db.insert(reminders).values({
+        kind: "client_inactive",
+        clientId: t.client.id,
+        assigneeId: t.users.manager.id,
+        dedupeKey: "rem-1",
+      });
       file = await exportEverything(t.db, t.users.owner);
     });
 
@@ -268,6 +318,18 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
           "Застосування",
           "Області",
           "Налаштування",
+          "Рахунки",
+          "Платежі",
+          "Зіставлення платежів",
+          "Накладні",
+          "Повернення НП",
+          "Товари",
+          "Ціни товарів",
+          "Тара замовлень",
+          "Тара клієнтів",
+          "Заявки бота",
+          "Заявки з сайту",
+          "Нагадування",
         ]),
       );
       expect(names.join("|")).not.toMatch(/Користувач|Акаунт|Профіл|Пароль/);
@@ -290,6 +352,21 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
       }
       // Клієнт у замовленні названий кодом і назвою.
       expect(String(ordersSheet.rows[1]!.C!.value)).toContain("Кафе Тест");
+      // Нові аркуші (D246) мають рядки, а замовлення в них названі номером.
+      const orderLabel = `№ ${firstOrder.number}`;
+      for (const [sheetName, column] of [
+        ["Зіставлення платежів", "B"],
+        ["Накладні", "B"],
+        ["Заявки бота", "H"],
+        ["Заявки з сайту", "C"],
+      ] as const) {
+        const target = sheets.find((s) => s.name === sheetName)!;
+        expect(target.rows.length - 1, sheetName).toBe(1);
+        expect(target.rows[1]![column]!.value, sheetName).toBe(orderLabel);
+      }
+      const reminderSheet = sheets.find((s) => s.name === "Нагадування")!;
+      expect(reminderSheet.rows[1]!.A!.value).toBe("давно не замовляв");
+      expect(String(reminderSheet.rows[1]!.C!.value)).toContain("Кафе Тест");
     });
 
     it("налаштування-секрети не виходять, звичайні виходять", () => {
