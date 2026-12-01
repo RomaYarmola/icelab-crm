@@ -60,12 +60,16 @@ export default async function ClientPage({
 
   const user = await requireUser();
   const db = getDb();
-  const [client, options, query] = await Promise.all([
-    getClient(db, user, id),
-    getClientFormOptions(db, user),
-    searchParams,
-  ]);
+  const [client, query] = await Promise.all([getClient(db, user, id), searchParams]);
   if (!client) notFound();
+  // Приховані значення довідників, що вже стоять у клієнта, лишаються у виборі (D247).
+  const options = await getClientFormOptions(db, user, [
+    client.iceTypeId,
+    client.applicationId,
+    client.statusId,
+    client.sourceId,
+    client.defaultBoxTypeId,
+  ]);
 
   // Прайс для порівняння потрібен лише тим, хто бачить ціни (вони ж мають право на прайс).
   const defaultPrices =

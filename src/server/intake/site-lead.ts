@@ -71,15 +71,30 @@ export function dedupeKey(phone: string, at: Date): string {
   return createHash("sha256").update(`${phone}|${bucket}`).digest("hex");
 }
 
-const ICE_FROM_TITLE = /(?:^|[^\d])(2|3|16|19)\s*(?:мм|mm)/i;
-/** Лід блоками в назві позиції («Сухий лід, блок»). */
-const BLOCK_FROM_TITLE = /(?:^|[^\p{L}])блок/iu;
+/** Тип льоду з довідника (D248): код і назва. */
+export type IceTypeRef = { code: string; name: string };
 
-/** Тип льоду за назвою позиції сайту; `null`, якщо це не лід. */
-function iceCodeFromTitle(title: string): ParseResult["ice_type"] {
-  const match = ICE_FROM_TITLE.exec(title);
-  if (match) return `${match[1]}mm` as "2mm" | "3mm" | "16mm" | "19mm";
-  return BLOCK_FROM_TITLE.test(title) ? "block" : null;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Як шукати тип льоду в назві позиції сайту. Назва з міліметрами («16 мм») шукається як число з
+ * «мм» чи «mm» (і не всередині іншого числа: «12 мм» не стає «2 мм»); інша назва («Блок»)
+ * шукається як початок слова, тож «блоки» теж підходять.
+ */
+function iceMatcher(name: string): { regex: RegExp; byMm: boolean } {
+  const mm = /(\d+)\s*(?:мм|mm)/i.exec(name);
+  if (mm) return { regex: new RegExp(`(?:^|[^\\d])${mm[1]}\\s*(?:мм|mm)`, "i"), byMm: true };
+  const word = escapeRegExp(name.trim().toLocaleLowerCase("uk"));
+  return { regex: new RegExp(`(?:^|[^\\p{L}])${word}`, "iu"), byMm: false };
+}
+
+/** Тип льоду за назвою позиції сайту; `null`, якщо це не лід. Спершу типи з міліметрами. */
+function iceCodeFromTitle(title: string, iceTypes: IceTypeRef[]): string | null {
+  const matchers = iceTypes
+    .filter((type) => type.name.trim())
+    .map((type) => ({ code: type.code, ...iceMatcher(type.name) }))
+    .sort((a, b) => Number(b.byMm) - Number(a.byMm));
+  return matchers.find((matcher) => matcher.regex.test(title))?.code ?? null;
 }
 
 /** Спосіб доставки за текстом способу отримання. */
@@ -111,14 +126,17 @@ export function locationFromText(text: string | undefined): "kyiv" | "lviv" {
 }
 
 /** Лід (кг і тип) і решта позицій текстом із рядків заявки. */
-export function summarizeItems(items: z.infer<typeof itemSchema>[] | undefined) {
+export function summarizeItems(
+  items: z.infer<typeof itemSchema>[] | undefined,
+  iceTypes: IceTypeRef[],
+) {
   let kg = 0;
   let ice: ParseResult["ice_type"] = null;
   const rest: string[] = [];
   for (const item of items ?? []) {
     const title = (item.title ?? "").trim();
     const quantity = num(item.quantity);
-    const code = iceCodeFromTitle(title);
+    const code = iceCodeFromTitle(title, iceTypes);
     if (code && quantity !== null && (!ice || ice === code)) {
       ice = code;
       kg += quantity;
@@ -266,7 +284,8 @@ export async function receiveSiteLead(
 
     const client = await clientByPhone(txDb, phone);
     const repeat = client !== null || (await hadEarlierLead(txDb, phone, inserted[0]!.id));
-    const items = summarizeItems(lead.items);
+    const dictionaries = await loadDictionaries(txDb);
+    const items = summarizeItems(lead.items, dictionaries.iceTypes);
     const notes = [
       lead.type && lead.type.toLowerCase() !== "замовлення" ? `Тип заявки: ${lead.type}.` : null,
       lead.comment?.trim() || null,
@@ -305,7 +324,7 @@ export async function receiveSiteLead(
     const draft = await buildDraft(txDb, parsed, {
       locationId: location.id,
       messageDay: kyivDay(received),
-      dictionaries: await loadDictionaries(txDb),
+      dictionaries,
       sourceCode: "site",
     });
     const created = await createOrder(txDb, author, draft.input);

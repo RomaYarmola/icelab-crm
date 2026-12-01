@@ -73,6 +73,7 @@ const OPTIONS: ClientFormOptions = {
     { id: "mgr-1", name: "Олена Коваль" },
     { id: "mgr-2", name: "Марія Менеджер" },
   ],
+  activeStatusId: "st-active",
 };
 
 const LIST: ClientListItem[] = [

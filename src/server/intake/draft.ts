@@ -57,7 +57,7 @@ export type DraftDictionaries = {
   boxTypes: { id: string; code: string }[];
   /** Товари без типів (рідкий азот); їх може не бути в старих викликах. */
   products?: { code: string; name: string; unit: string }[];
-  iceTypes: { id: string; code: string }[];
+  iceTypes: { id: string; code: string; name?: string }[];
 };
 
 export type DraftBuild = {
@@ -152,7 +152,8 @@ export async function buildDraft(
   const ice = parsed.ice_type
     ? context.dictionaries.iceTypes.find((type) => type.code === parsed.ice_type)
     : undefined;
-  if (!ice && iceExpected) unclear.push("Не вказано тип льоду.");
+  if (parsed.ice_type && !ice) unclear.push(`Невідомий тип льоду: «${parsed.ice_type}».`);
+  else if (!ice && iceExpected) unclear.push("Не вказано тип льоду.");
 
   let boxTypeId: string | null = null;
   if (parsed.box.type_code) {

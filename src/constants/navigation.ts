@@ -15,6 +15,7 @@ export type NavItemId =
   | "np"
   | "shipments"
   | "intake"
+  | "directories"
   | "more";
 
 export interface NavItem {
@@ -53,5 +54,7 @@ export const NAV_ITEMS: Record<NavItemId, NavItem> = {
   // «Прийом заявок»: бот Telegram, група й топіки, прив'язка користувачів; лише власник (B11).
   intake: { id: "intake", label: "Прийом заявок", href: "/intake" },
   np: { id: "np", label: "Нова Пошта", href: "/np" },
+  // «Довідники» (B18, D247): типи льоду й тари, джерела, статуси й застосування; лише власник.
+  directories: { id: "directories", label: "Довідники", href: "/directories" },
   more: { id: "more", label: "Ще", title: "Профіль", href: "/profile" },
 };

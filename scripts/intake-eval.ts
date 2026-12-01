@@ -10,7 +10,7 @@ import {
   loadClientLines,
   loadDictionaries,
 } from "@/server/intake/prompt";
-import { parseResultSchema } from "@/server/intake/schema";
+import { checkParseResult } from "@/server/intake/schema";
 
 /**
  * Оцінка розбору заявок (B11, ТЗ 8.3, D148): прогін справжніх повідомлень через Claude і підрахунок,
@@ -65,6 +65,7 @@ async function main() {
   const hits = Object.fromEntries(FIELDS.map((f) => [f, { ok: 0, total: 0 }]));
   let full = 0;
   let cost = 0;
+  let schemaFailures = 0;
   const problems: string[] = [];
 
   for (const [index, item] of cases.entries()) {
@@ -77,11 +78,24 @@ async function main() {
       text: item.text,
       clients,
       boxTypes: dictionaries.boxTypes,
+      iceTypes: dictionaries.iceTypes,
       products: dictionaries.products,
     });
-    const response = await callClaude(db, request);
-    cost += estimateCostUsd(response.usage);
-    const parsed = parseResultSchema.parse(response.result);
+    // Як у робочому розборі (D163): відповідь, що не пройшла схему, повторюємо один раз.
+    let check: ReturnType<typeof checkParseResult> | null = null;
+    for (let attempt = 1; attempt <= 2 && !check?.success; attempt += 1) {
+      const response = await callClaude(db, request);
+      cost += estimateCostUsd(response.usage);
+      check = checkParseResult(response.result);
+    }
+    if (!check?.success) {
+      schemaFailures += 1;
+      problems.push(
+        `#${index + 1}: відповідь двічі не пройшла схему | «${item.text.slice(0, 70)}»`,
+      );
+      continue;
+    }
+    const parsed = check.data;
     const actual: Record<(typeof FIELDS)[number], unknown> = {
       client_code: parsed.client.confidence >= 0.7 ? parsed.client.code : null,
       order_date: parsed.order_date,
@@ -122,6 +136,7 @@ async function main() {
     const { ok, total } = hits[field]!;
     if (total > 0) console.log(`  ${field}: ${ok} з ${total}`);
   }
+  if (schemaFailures > 0) console.log(`  без відповіді за схемою: ${schemaFailures}`);
   console.log(`Орієнтовна вартість прогону: ${cost.toFixed(4)} USD`);
   if (problems.length > 0) console.log(`\nРозбіжності:\n${problems.join("\n")}`);
 }

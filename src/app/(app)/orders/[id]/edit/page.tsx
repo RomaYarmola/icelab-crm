@@ -42,7 +42,12 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   }
 
   const [options, locations] = await Promise.all([
-    getClientFormOptions(db, user),
+    // Приховані значення довідників, що вже стоять у замовленні, лишаються у виборі (D247).
+    getClientFormOptions(db, user, [
+      order.iceTypeId,
+      order.sourceId,
+      ...order.boxLines.map((line) => line.boxTypeId),
+    ]),
     listActiveLocations(db),
   ]);
   // Поточна ціна за кг для підказки: лише тим, хто бачить гроші (позиція «Лід» без ціни не прийшла б).
