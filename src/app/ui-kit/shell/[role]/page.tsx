@@ -26,6 +26,7 @@ import AuditPreview, {
   type AuditPreviewScreen,
 } from "@/components/uiKitPage/AuditPreview";
 import ExportAllContent from "@/components/exportPage/ExportAllContent";
+import DirectoriesPreview from "@/components/uiKitPage/DirectoriesPreview";
 import CashPreview, {
   CASH_PREVIEW_SCREENS,
   type CashPreviewScreen,
@@ -356,6 +357,7 @@ const PREVIEW_SCREENS = [
   "finance-month",
   "finance-report",
   "export",
+  "directories",
   "np",
   "np-shipment",
   "np-day",
@@ -539,6 +541,12 @@ export default async function ShellPreviewPage({
           sync={previewNpSync}
           searchCities={previewNpCities}
           searchWarehouses={previewNpWarehouses}
+        />
+      ) : screen === "directories" ? (
+        <DirectoriesPreview
+          kind={tab}
+          tabBase={`/ui-kit/shell/${knownRole}?screen=directories`}
+          action={previewFormAction}
         />
       ) : screen === "export" ? (
         <ExportAllContent canSeeJournal={can(knownRole, "audit_log", "read")} />

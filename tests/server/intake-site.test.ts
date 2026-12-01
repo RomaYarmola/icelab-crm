@@ -34,6 +34,15 @@ const lead = (overrides: Record<string, unknown> = {}) => ({
   receivedAt: NOW.toISOString(),
 });
 
+/** Типи льоду як у довіднику після `db:seed` (D242). */
+const ICE = [
+  { code: "2mm", name: "2 мм" },
+  { code: "3mm", name: "3 мм" },
+  { code: "16mm", name: "16 мм" },
+  { code: "19mm", name: "19 мм" },
+  { code: "block", name: "Блок" },
+];
+
 describe("заявки з сайту (B11, PR 4)", () => {
   let t: OrderTestContext;
   let phoneCounter = 0;
@@ -62,30 +71,51 @@ describe("заявки з сайту (B11, PR 4)", () => {
     expect(locationFromText("Самовивіз зі складу у Львові")).toBe("lviv");
     expect(locationFromText("Доставка")).toBe("kyiv");
     expect(
-      summarizeItems([
-        { title: "Гранули 16мм", quantity: "20,5", unit: "кг" },
-        { title: "Гранули 16 мм", quantity: 10, unit: "кг" },
-        { title: "Бокс 46 л", quantity: 2, unit: "шт" },
-      ]),
+      summarizeItems(
+        [
+          { title: "Гранули 16мм", quantity: "20,5", unit: "кг" },
+          { title: "Гранули 16 мм", quantity: 10, unit: "кг" },
+          { title: "Бокс 46 л", quantity: 2, unit: "шт" },
+        ],
+        ICE,
+      ),
     ).toEqual({
       kg: 30.5,
       ice: "16mm",
       rest: ["Бокс 46 л × 2 шт"],
     });
     // Другий тип льоду не змішуємо з першим: він іде в коментар.
-    const mixed = summarizeItems([
-      { title: "3 мм", quantity: 10, unit: "кг" },
-      { title: "19 мм", quantity: 5, unit: "кг" },
-    ]);
+    const mixed = summarizeItems(
+      [
+        { title: "3 мм", quantity: 10, unit: "кг" },
+        { title: "19 мм", quantity: 5, unit: "кг" },
+      ],
+      ICE,
+    );
     expect(mixed).toMatchObject({ kg: 10, ice: "3mm" });
     expect(mixed.rest[0]).toContain("19 мм");
     // Нові типи (D242): 2 мм і лід блоками; «12 мм» не стає двомілімітровим.
-    expect(summarizeItems([{ title: "Гранули 2мм", quantity: 5, unit: "кг" }]).ice).toBe("2mm");
-    expect(summarizeItems([{ title: "Сухий лід, блок", quantity: 8, unit: "кг" }])).toMatchObject({
+    expect(summarizeItems([{ title: "Гранули 2мм", quantity: 5, unit: "кг" }], ICE).ice).toBe(
+      "2mm",
+    );
+    expect(
+      summarizeItems([{ title: "Сухий лід, блок", quantity: 8, unit: "кг" }], ICE),
+    ).toMatchObject({
       ice: "block",
       kg: 8,
     });
-    expect(summarizeItems([{ title: "Гранули 12 мм", quantity: 5, unit: "кг" }]).ice).toBeNull();
+    expect(
+      summarizeItems([{ title: "Гранули 12 мм", quantity: 5, unit: "кг" }], ICE).ice,
+    ).toBeNull();
+    // Новий тип з довідника (D248) розпізнається без змін коду, прихованого в списку немає.
+    const withNew = [...ICE, { code: "ice-a1b2c3d4", name: "Пелети 9 мм" }];
+    expect(summarizeItems([{ title: "Лід 9мм", quantity: 4, unit: "кг" }], withNew).ice).toBe(
+      "ice-a1b2c3d4",
+    );
+    expect(summarizeItems([{ title: "Блоки", quantity: 4, unit: "кг" }], ICE).ice).toBe("block");
+    expect(
+      summarizeItems([{ title: "Сухий лід, блок", quantity: 8, unit: "кг" }], ICE.slice(0, 4)).ice,
+    ).toBeNull();
     const a = dedupeKey("+380501234567", new Date("2034-08-10T09:01:00Z"));
     expect(dedupeKey("+380501234567", new Date("2034-08-10T09:09:00Z"))).toBe(a);
     expect(dedupeKey("+380501234567", new Date("2034-08-10T09:11:00Z"))).not.toBe(a);

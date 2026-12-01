@@ -9,7 +9,7 @@ import {
   products,
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
-import { BOX_OWNERSHIPS, DELIVERY_METHODS, ICE_CODES, NP_KINDS, PAYMENT_HINTS } from "./schema";
+import { BOX_OWNERSHIPS, DELIVERY_METHODS, NP_KINDS, PAYMENT_HINTS } from "./schema";
 import type { ClaudeRequest } from "./claude";
 
 /**
@@ -89,6 +89,8 @@ export type PromptContext = {
   text: string;
   clients: ClientLine[];
   boxTypes: { code: string; name: string }[];
+  /** Видимі типи льоду з довідника (D248): код і назва. */
+  iceTypes: { code: string; name: string }[];
   /** Товари без типів (рідкий азот): код, назва, одиниця. */
   products?: { code: string; name: string; unit: string }[];
 };
@@ -104,7 +106,7 @@ const RULES = `Ти розбираєш заявки на замовлення л
 3a. kg_to_produce: лише якщо в тексті прямо сказано, скільки реально класти чи виготовити («фактично 27», «кладемо 27 кг»). Тоді kg_sold це продане число (наприклад, 25), а kg_to_produce фактичне. Якщо такого немає, null.
 3b. price_per_kg: ціна за кілограм у гривнях, лише якщо названа в тексті («по 80 грн»). delivery_price: вартість доставки в гривнях, лише якщо названа («доставка 300»). Інакше null. Ціну боксів не повертай.
 3c. Якщо в повідомленні кілька різних днів із кілограмами («ср 4 кг, п'ятниця 6 кг, понеділок 4 кг»), це окремі замовлення: перший день віддай в order_date і kg_sold, решту в additional_days (order_date і kg_sold кожного). «Середа та п'ятниця по 200 кг» це теж два дні по 200. Це не щотижневе правило. Якщо день один, additional_days порожній.
-4. ice_type: ${ICE_CODES.join(", ")} (2 мм, 3 мм, 16 мм, 19 мм; block це лід блоками: у тексті «блок», «блоки»). «Блок» це тип льоду, а не тара (бокс). Якщо тип не названо, null.
+4. ice_type: код зі списку типів льоду (код|назва). У тексті тип пишуть назвою чи числом («16 мм», «16-ка», «гранули 3»). Лід блоками («блок», «блоки») це тип льоду, а не тара (бокс). Якщо тип не названо або його немає в списку, null.
 5. box: тип тари за списком типів тари (type_code), кількість (count) і чия тара (ownership: ${BOX_OWNERSHIPS.join(", ")}; ours наша, client клієнта, sold продаємо). Якщо тари в тексті немає, усе null.
 5a. box_sales: бокси, які клієнт купує окремо від льоду («продаж 2 бокси 19 л», «купує бокс», «бокси на продаж»): type_code зі списку типів тари і count. Це не тара до льоду: тару (box) повертай лише для боксів, у яких веземо лід.
 5b. extra_products: інші товари зі списку товарів (код|назва|одиниця), наприклад «азот 10 кг» це product_code зі списку й qty 10. Кілограми такого товару в kg_sold не додавай: kg_sold це лише лід. Якщо замовляють лише товар без льоду, kg_sold і ice_type залишай null і не пиши в unclear, що немає льоду.
@@ -117,6 +119,7 @@ const RULES = `Ти розбираєш заявки на замовлення л
 /** Збирає запит до Claude. */
 export function buildClaudeRequest(context: PromptContext): ClaudeRequest {
   const boxLines = context.boxTypes.map((type) => `${type.code}|${clean(type.name)}`).join("\n");
+  const iceLines = context.iceTypes.map((type) => `${type.code}|${clean(type.name)}`).join("\n");
   const productLines = (context.products ?? [])
     .map((product) => `${product.code}|${clean(product.name)}|${product.unit}`)
     .join("\n");
@@ -125,7 +128,7 @@ export function buildClaudeRequest(context: PromptContext): ClaudeRequest {
       { text: RULES },
       {
         cache: true,
-        text: `Типи тари (код|назва):\n${boxLines || "(немає)"}\n\nТовари (код|назва|одиниця):\n${productLines || "(немає)"}\n\nКлієнти (код|назва|застосування|місто):\n${formatClientList(context.clients) || "(немає)"}`,
+        text: `Типи льоду (код|назва):\n${iceLines || "(немає)"}\n\nТипи тари (код|назва):\n${boxLines || "(немає)"}\n\nТовари (код|назва|одиниця):\n${productLines || "(немає)"}\n\nКлієнти (код|назва|застосування|місто):\n${formatClientList(context.clients) || "(немає)"}`,
       },
     ],
     user: `Дата повідомлення: ${describeDay(context.messageDay)}\nЛокація: ${context.locationName}\nПовідомлення:\n"""\n${context.text}\n"""`,
@@ -140,7 +143,12 @@ export async function loadDictionaries(db: AnyPgDatabase) {
       .from(boxTypes)
       .where(and(eq(boxTypes.isActive, true), eq(boxTypes.isClientOwned, false)))
       .orderBy(asc(boxTypes.sort)),
-    db.select({ id: iceTypes.id, code: iceTypes.code }).from(iceTypes),
+    // Лише видимі типи льоду (D247, D248): прихований бот не пропонує.
+    db
+      .select({ id: iceTypes.id, code: iceTypes.code, name: iceTypes.name })
+      .from(iceTypes)
+      .where(eq(iceTypes.isActive, true))
+      .orderBy(asc(iceTypes.sort)),
     db
       .select({ code: products.code, name: products.name, unit: products.unit })
       .from(products)

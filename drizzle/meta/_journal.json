@@ -260,6 +260,13 @@
       "when": 1795703533115,
       "tag": "0036_bookkeeper_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796132421472,
+      "tag": "0037_directories_hidden",
+      "breakpoints": true
     }
   ]
 }

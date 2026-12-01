@@ -4,6 +4,7 @@ import BoxIcon from "../icons/BoxIcon";
 import CashIcon from "../icons/CashIcon";
 import DownloadIcon from "../icons/DownloadIcon";
 import HistoryIcon from "../icons/HistoryIcon";
+import ListIcon from "../icons/ListIcon";
 import ChatIcon from "../icons/ChatIcon";
 import ClientsIcon from "../icons/ClientsIcon";
 import MoreIcon from "../icons/MoreIcon";
@@ -34,6 +35,7 @@ const icons: Record<NavItemId, typeof OrdersIcon> = {
   users: UsersIcon,
   np: ParcelIcon,
   intake: ChatIcon,
+  directories: ListIcon,
   shipments: ParcelIcon,
   more: MoreIcon,
 };

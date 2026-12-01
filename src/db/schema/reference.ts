@@ -99,11 +99,15 @@ export const boxTypes = pgTable(
   (t) => [check("box_types_kind_ok", sql`${t.kind} in ('ice', 'dewar')`)],
 ).enableRLS();
 
+// Довідники, які змінює власник на екрані «Довідники» (D247): `is_active = false` означає «приховано»
+// (зникає з вибору, у старих записах лишається), `sort` задає порядок у списках вибору.
+
 export const orderSources = pgTable("order_sources", {
   id: pk(),
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
   isActive: boolean("is_active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
   ...timestamps,
 }).enableRLS();
 
@@ -111,6 +115,8 @@ export const clientStatuses = pgTable("client_statuses", {
   id: pk(),
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
   ...timestamps,
 }).enableRLS();
 
@@ -118,6 +124,8 @@ export const clientApplications = pgTable("client_applications", {
   id: pk(),
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
   ...timestamps,
 }).enableRLS();
 

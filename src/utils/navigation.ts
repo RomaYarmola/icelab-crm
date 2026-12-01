@@ -59,6 +59,8 @@ function canSeeSection(subject: Subject, id: NavItemId): boolean {
     case "np":
     case "intake":
       return can(subject, "migration_settings", "write");
+    case "directories":
+      return can(subject, "reference_data", "write");
     case "shipments":
       return can(subject, "shipments", "write");
     case "more":
@@ -111,7 +113,19 @@ export function navItemsFor(subject: Subject, placement: NavPlacement): NavItem[
  */
 export function accountNavItemsFor(subject: Subject): NavItem[] {
   if (!canUseWeb(roleOf(subject))) return [];
-  return (["analytics", "finance", "prices", "audit", "export", "users", "np", "intake"] as const)
+  return (
+    [
+      "analytics",
+      "finance",
+      "prices",
+      "audit",
+      "export",
+      "users",
+      "directories",
+      "np",
+      "intake",
+    ] as const
+  )
     .filter((id) => canSeeSection(subject, id))
     .map((id) => NAV_ITEMS[id]);
 }
@@ -124,7 +138,17 @@ export function accountNavItemsFor(subject: Subject): NavItem[] {
 export function sideExtraNavItemsFor(subject: Subject): NavItem[] {
   if (!canUseWeb(roleOf(subject))) return [];
   const ids = (
-    ["analytics", "finance", "prices", "audit", "export", "users", "np", "intake"] as const
+    [
+      "analytics",
+      "finance",
+      "prices",
+      "audit",
+      "export",
+      "users",
+      "directories",
+      "np",
+      "intake",
+    ] as const
   ).filter((id) => id !== "prices" || roleOf(subject) === "owner");
   return ids.filter((id) => canSeeSection(subject, id)).map((id) => NAV_ITEMS[id]);
 }

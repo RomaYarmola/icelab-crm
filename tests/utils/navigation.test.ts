@@ -164,6 +164,7 @@ describe("екрани всередині «Ще» («Готівка», «Пра
       "audit",
       "export",
       "users",
+      "directories",
       "np",
       "intake",
     ]);
@@ -256,6 +257,7 @@ describe("екрани в бічній панелі комп'ютера післ
       "audit",
       "export",
       "users",
+      "directories",
       "np",
       "intake",
     ]);
@@ -271,7 +273,7 @@ describe("екрани в бічній панелі комп'ютера післ
 
   it("на телефоні вони лишаються в меню «Ще» власника", () => {
     expect(accountNavItemsFor("owner").map((item) => item.id)).toEqual(
-      expect.arrayContaining(["prices", "audit", "export", "users", "np", "intake"]),
+      expect.arrayContaining(["prices", "audit", "export", "users", "directories", "np", "intake"]),
     );
   });
 

@@ -7,7 +7,7 @@ import {
   estimateCostUsd,
   type ClaudeRequest,
 } from "@/server/intake/claude";
-import { parseResultSchema, toolInputSchema } from "@/server/intake/schema";
+import { checkParseResult, parseResultSchema, toolInputSchema } from "@/server/intake/schema";
 import { createTestDb } from "../db/harness";
 
 const VALID = {
@@ -62,7 +62,7 @@ describe("розбір заявки: схема й клієнт Claude (B11, PR 
       expect(parseResultSchema.safeParse({ ...VALID, ice_type }).success).toBe(true);
     }
     const bad = [
-      { ...VALID, ice_type: "5mm" },
+      { ...VALID, ice_type: "" },
       { ...VALID, client: { ...VALID.client, confidence: 1.5 } },
       { ...VALID, kg_sold: -3 },
       { ...VALID, order_date: "завтра" },
@@ -70,6 +70,18 @@ describe("розбір заявки: схема й клієнт Claude (B11, PR 
       { ...VALID, unclear: "не ясно" },
     ];
     for (const item of bad) expect(parseResultSchema.safeParse(item).success).toBe(false);
+    // Список текстом (модель зрідка так відповідає) розбираємо назад у список; не JSON відхиляємо.
+    const asText = checkParseResult({
+      ...VALID,
+      unclear: "[]",
+      box_sales: '[{"type_code":"mini_9","count":2}]',
+      additional_days: "",
+    });
+    expect(asText.success).toBe(true);
+    expect(asText.data?.box_sales).toEqual([{ type_code: "mini_9", count: 2 }]);
+    expect(asText.data?.additional_days).toEqual([]);
+    expect(checkParseResult({ ...VALID, unclear: "не ясно" }).success).toBe(false);
+    expect(checkParseResult({ ...VALID, box_sales: "null" }).data?.box_sales).toEqual([]);
     const schema = toolInputSchema();
     expect(schema).not.toHaveProperty("$schema");
     expect(JSON.stringify(schema)).toContain("confidence");

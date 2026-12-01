@@ -67,7 +67,7 @@ export async function seedReferenceData(db: AnyPgDatabase): Promise<SeedResult> 
     added.order_sources = (
       await tx
         .insert(orderSources)
-        .values(ORDER_SOURCES)
+        .values(ORDER_SOURCES.map((row, sort) => ({ ...row, sort })))
         .onConflictDoNothing({ target: orderSources.code })
         .returning({ id: orderSources.id })
     ).length;
@@ -75,7 +75,7 @@ export async function seedReferenceData(db: AnyPgDatabase): Promise<SeedResult> 
     added.client_statuses = (
       await tx
         .insert(clientStatuses)
-        .values(CLIENT_STATUSES)
+        .values(CLIENT_STATUSES.map((row, sort) => ({ ...row, sort })))
         .onConflictDoNothing({ target: clientStatuses.code })
         .returning({ id: clientStatuses.id })
     ).length;
@@ -83,7 +83,7 @@ export async function seedReferenceData(db: AnyPgDatabase): Promise<SeedResult> 
     added.client_applications = (
       await tx
         .insert(clientApplications)
-        .values(CLIENT_APPLICATIONS)
+        .values(CLIENT_APPLICATIONS.map((row, sort) => ({ ...row, sort })))
         .onConflictDoNothing({ target: clientApplications.code })
         .returning({ id: clientApplications.id })
     ).length;

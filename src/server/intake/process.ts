@@ -15,7 +15,7 @@ import {
 } from "./claude";
 import { buildDraft, type DraftBuild } from "./draft";
 import { buildClaudeRequest, kyivDay, loadClientLines, loadDictionaries } from "./prompt";
-import { parseResultSchema, type ParseResult } from "./schema";
+import { checkParseResult, type ParseResult } from "./schema";
 
 /**
  * Обробка одного повідомлення-заявки (B11, ТЗ 8.3, D138, D145): розбір Claude, чернетка замовлення,
@@ -181,15 +181,16 @@ export async function processIntakeMessage(
           text: message.text,
           clients,
           boxTypes: dictionaries.boxTypes,
+          iceTypes: dictionaries.iceTypes,
           products: dictionaries.products,
         });
         const ask = deps.claude ?? ((r: ClaudeRequest) => callClaude(txDb, r));
         // Відповідь без обов'язкових полів буває випадково (D163): один повтор, далі як помилка.
-        let check = null as ReturnType<typeof parseResultSchema.safeParse> | null;
+        let check = null as ReturnType<typeof checkParseResult> | null;
         for (let attempt = 1; attempt <= 2; attempt += 1) {
           const next = await ask(request);
           response = response ? { ...next, usage: addUsage(response.usage, next.usage) } : next;
-          check = parseResultSchema.safeParse(next.result);
+          check = checkParseResult(next.result);
           if (check.success) break;
         }
         if (!check?.success) throw new ClaudeError("Claude повернув некоректні поля.");

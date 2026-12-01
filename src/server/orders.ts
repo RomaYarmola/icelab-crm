@@ -262,14 +262,21 @@ async function assertActiveLocation(db: AnyPgDatabase, locationId: string) {
   if (!row.isActive) throw new ValidationError("Ця локація вимкнена.");
 }
 
-async function loadIceTypeName(db: AnyPgDatabase, iceTypeId: string): Promise<string> {
+/** Назва типу льоду; прихований тип (D247) дозволено лише тоді, коли він уже стоїть у замовленні. */
+async function loadIceTypeName(
+  db: AnyPgDatabase,
+  iceTypeId: string,
+  allowHidden = false,
+): Promise<string> {
   const [row] = await db
     .select({ name: iceTypes.name, isActive: iceTypes.isActive })
     .from(iceTypes)
     .where(eq(iceTypes.id, iceTypeId))
     .limit(1);
   if (!row) throw new ValidationError("Тип льоду не знайдено.");
-  if (!row.isActive) throw new ValidationError("Цей тип льоду вимкнено.");
+  if (!row.isActive && !allowHidden) {
+    throw new ValidationError("Цей тип льоду приховано: оберіть інший.");
+  }
   return row.name;
 }
 
@@ -569,7 +576,7 @@ export async function updateOrder(
   const iceTypeId = "iceTypeId" in changed ? (changed.iceTypeId ?? null) : order.iceTypeId;
   const iceTypeName = touches("iceTypeId")
     ? iceTypeId
-      ? await loadIceTypeName(db, iceTypeId)
+      ? await loadIceTypeName(db, iceTypeId, iceTypeId === order.iceTypeId)
       : null
     : undefined;
   if (touches("boxTypeId"))

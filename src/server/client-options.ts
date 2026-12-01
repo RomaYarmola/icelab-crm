@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or, type SQL } from "drizzle-orm";
 import {
   boxTypes,
   clientApplications,
@@ -8,13 +8,14 @@ import {
   profiles,
   regions,
 } from "@/db/schema";
-import { CLIENT_STATUSES } from "@/db/seed-data";
 import type { AnyPgDatabase } from "@/db/types";
 import { type AppUser, requirePermission } from "./guards";
 
 /**
  * Значення для списків вибору на екранах клієнтів: області, довідники й менеджери. Лише назви й
- * ідентифікатори, без службових полів. Права: як на сам розділ «Клієнти» (читання).
+ * ідентифікатори, без службових полів. Права: як на сам розділ «Клієнти» (читання). Приховані
+ * власником значення (D247) у вибір не потрапляють, крім тих, що вже стоять у записі (`keep`):
+ * інакше форма картки чи замовлення мовчки скинула б старе значення.
  */
 
 export type Option = { id: string; name: string };
@@ -28,23 +29,22 @@ export type ClientFormOptions = {
   boxTypes: (Option & { capacityKg: string | null; isClientOwned: boolean; kind: string })[];
   /** Хто може бути менеджером клієнта: активні менеджери й власники. */
   managers: Option[];
+  /** Статус «Активний»: його ставимо новому клієнту. */
+  activeStatusId: string | null;
 };
 
-/** Статуси в порядку з ТЗ («Активний» першим, «Неактуально» останнім), невідомі в кінці за назвою. */
-function sortStatuses(rows: { id: string; name: string; code: string }[]): Option[] {
-  const order = (code: string) => {
-    const index = CLIENT_STATUSES.findIndex((status) => status.code === code);
-    return index === -1 ? CLIENT_STATUSES.length : index;
-  };
-  return [...rows]
-    .sort((a, b) => order(a.code) - order(b.code) || a.name.localeCompare(b.name, "uk"))
-    .map(({ id, name }) => ({ id, name }));
+/** Видимі значення та ті приховані, що вже стоять у записі. */
+function visible(isActive: Parameters<typeof eq>[0], id: Parameters<typeof eq>[0], keep: string[]) {
+  const ids = keep.filter(Boolean);
+  return (ids.length > 0 ? or(eq(isActive, true), inArray(id, ids)) : eq(isActive, true)) as SQL;
 }
 
 export async function getClientFormOptions(
   db: AnyPgDatabase,
   actor: AppUser,
+  keep: (string | null | undefined)[] = [],
 ): Promise<ClientFormOptions> {
+  const kept = keep.filter((id): id is string => Boolean(id));
   requirePermission(actor, "clients", "read");
 
   const [regionRows, iceRows, applicationRows, statusRows, sourceRows, boxRows, managerRows] =
@@ -56,20 +56,23 @@ export async function getClientFormOptions(
       db
         .select({ id: iceTypes.id, name: iceTypes.name })
         .from(iceTypes)
-        .where(eq(iceTypes.isActive, true))
+        .where(visible(iceTypes.isActive, iceTypes.id, kept))
         .orderBy(asc(iceTypes.sort), asc(iceTypes.name)),
       db
         .select({ id: clientApplications.id, name: clientApplications.name })
         .from(clientApplications)
-        .orderBy(asc(clientApplications.name)),
+        .where(visible(clientApplications.isActive, clientApplications.id, kept))
+        .orderBy(asc(clientApplications.sort), asc(clientApplications.name)),
       db
         .select({ id: clientStatuses.id, name: clientStatuses.name, code: clientStatuses.code })
-        .from(clientStatuses),
+        .from(clientStatuses)
+        .where(visible(clientStatuses.isActive, clientStatuses.id, kept))
+        .orderBy(asc(clientStatuses.sort), asc(clientStatuses.name)),
       db
         .select({ id: orderSources.id, name: orderSources.name })
         .from(orderSources)
-        .where(eq(orderSources.isActive, true))
-        .orderBy(asc(orderSources.name)),
+        .where(visible(orderSources.isActive, orderSources.id, kept))
+        .orderBy(asc(orderSources.sort), asc(orderSources.name)),
       db
         .select({
           id: boxTypes.id,
@@ -79,7 +82,7 @@ export async function getClientFormOptions(
           isClientOwned: boxTypes.isClientOwned,
         })
         .from(boxTypes)
-        .where(eq(boxTypes.isActive, true))
+        .where(visible(boxTypes.isActive, boxTypes.id, kept))
         .orderBy(asc(boxTypes.sort), asc(boxTypes.name)),
       db
         .select({ id: profiles.id, name: profiles.fullName })
@@ -92,9 +95,10 @@ export async function getClientFormOptions(
     regions: regionRows,
     iceTypes: iceRows,
     applications: applicationRows,
-    statuses: sortStatuses(statusRows),
+    statuses: statusRows.map(({ id, name }) => ({ id, name })),
     sources: sourceRows,
     boxTypes: boxRows,
     managers: managerRows,
+    activeStatusId: statusRows.find((row) => row.code === "active")?.id ?? null,
   };
 }

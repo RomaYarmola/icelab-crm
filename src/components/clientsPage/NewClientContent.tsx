@@ -26,8 +26,8 @@ export default function NewClientContent({
         options={options}
         defaults={{
           ...EMPTY_CLIENT_DEFAULTS,
-          // «Активний» першим у списку статусів (так їх впорядковує `getClientFormOptions`).
-          statusId: options.statuses[0]?.id ?? "",
+          // Новий клієнт отримує статус «Активний», хоч би де він стояв у списку (D247).
+          statusId: options.activeStatusId ?? options.statuses[0]?.id ?? "",
           managerId: defaultManagerId,
         }}
         action={actions.create}

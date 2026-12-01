@@ -5,7 +5,6 @@ import { z } from "zod";
  * після цього ми ще раз перевіряємо відповідь тут, бо модель не вигадує поле, але може помилитись.
  */
 
-export const ICE_CODES = ["2mm", "3mm", "16mm", "19mm", "block"] as const;
 export const BOX_OWNERSHIPS = ["ours", "client", "sold"] as const;
 /** Способи доставки, які розуміє бот (Роман, 20.11.2026): самовивіз, власна доставка, Нова Пошта. */
 export const DELIVERY_METHODS = ["pickup", "our_delivery", "np"] as const;
@@ -66,7 +65,8 @@ export const parseResultSchema = z.object({
     )
     .max(10)
     .optional(),
-  ice_type: z.enum(ICE_CODES).nullable(),
+  /** Код типу льоду з довідника (D248); невідомий код чернетка позначає як неясний. */
+  ice_type: z.string().trim().min(1).max(40).nullable(),
   box: z.object({
     type_code: z.string().trim().max(60).nullable(),
     count: z.number().int().min(0).max(10_000).nullable(),
@@ -89,6 +89,37 @@ export const parseResultSchema = z.object({
 });
 
 export type ParseResult = z.infer<typeof parseResultSchema>;
+
+/** Поля-списки відповіді Claude. */
+const ARRAY_FIELDS = ["additional_days", "box_sales", "extra_products", "unclear"] as const;
+
+/**
+ * Перевіряє відповідь Claude. Модель зрідка повертає список текстом («[]», «null» чи JSON-рядок
+ * замість масиву; прогін 01.12.2026): такий текст розбираємо назад у список («null» це порожній),
+ * а все інше перевіряє схема.
+ */
+export function checkParseResult(raw: unknown) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const fixed: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+    for (const field of ARRAY_FIELDS) {
+      const value = fixed[field];
+      if (typeof value !== "string") continue;
+      if (value.trim() === "") {
+        fixed[field] = [];
+        continue;
+      }
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (Array.isArray(parsed)) fixed[field] = parsed;
+        else if (parsed === null) fixed[field] = [];
+      } catch {
+        // Не JSON: лишаємо як є, схема відхилить.
+      }
+    }
+    return parseResultSchema.safeParse(fixed);
+  }
+  return parseResultSchema.safeParse(raw);
+}
 
 /** JSON-схема інструмента для Claude (та сама форма, без службового ключа `$schema`). */
 export function toolInputSchema(): Record<string, unknown> {
