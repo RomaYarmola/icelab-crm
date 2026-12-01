@@ -15,6 +15,7 @@ import {
   resolveAddressAction,
   restoreClientAction,
   searchNpCitiesAction,
+  searchNpStreetsAction,
   searchNpWarehousesAction,
   updateAddressAction,
   updateClientAction,
@@ -139,6 +140,7 @@ export default async function ClientPage({
         np: {
           searchCities: searchNpCitiesAction,
           searchWarehouses: searchNpWarehousesAction,
+          searchStreets: searchNpStreetsAction,
           resolve: resolveAddressAction,
         },
       }}

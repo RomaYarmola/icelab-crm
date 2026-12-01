@@ -140,6 +140,20 @@ export const clientAddresses = pgTable(
     npCityRef: text("np_city_ref"),
     npWarehouseRef: text("np_warehouse_ref"),
     npWarehouseNumber: text("np_warehouse_number"),
+    /**
+     * Адресна доставка кур'єром (D249): вулиця з довідника Нової Пошти (посилання й назва), будинок
+     * і квартира. Вулицю шукаємо запитом до Нової Пошти, копії довідника вулиць не тримаємо.
+     */
+    npStreetRef: text("np_street_ref"),
+    npStreetName: text("np_street_name"),
+    building: text("building"),
+    flat: text("flat"),
+    /**
+     * Адреса одержувача в кабінеті Нової Пошти (`Address.save`), створюється під час першої накладної.
+     * Належить контрагенту-одержувачу, тож пам'ятаємо, якому саме: для іншого створимо нову.
+     */
+    npRecipientAddressRef: text("np_recipient_address_ref"),
+    npRecipientAddressCounterpartyRef: text("np_recipient_address_counterparty_ref"),
     /** Вікно доставки, наприклад «9-11». */
     timeWindow: text("time_window"),
     isDefault: boolean("is_default").notNull().default(false),

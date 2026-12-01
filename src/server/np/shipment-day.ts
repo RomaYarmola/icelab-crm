@@ -149,6 +149,8 @@ export async function listShipmentDay(
                   isResolved: address.isResolved,
                   npCityRef: address.npCityRef,
                   npWarehouseRef: address.npWarehouseRef,
+                  npStreetRef: address.npStreetRef,
+                  building: address.building,
                 }
               : null,
             senderReady: senderReady.get(order.locationId) ?? false,

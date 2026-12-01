@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useCallback, useState } from "react";
 import { ADDRESS_KIND_LABELS, type AddressKindValue } from "@/constants/clients";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import MainButton from "../shared/buttons/MainButton";
@@ -11,6 +11,7 @@ import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import type { FormAction, NpPickerActions } from "./clientActions";
 import NpPlaceFields from "./NpPlaceFields";
+import NpStreetFields from "./NpStreetFields";
 import PhoneField from "../shared/customizedInput/PhoneField";
 
 export interface AddressFormDefaults {
@@ -23,6 +24,10 @@ export interface AddressFormDefaults {
   npCityRef: string;
   npWarehouseRef: string;
   npWarehouseNumber: string;
+  npStreetRef: string;
+  npStreetName: string;
+  building: string;
+  flat: string;
   timeWindow: string;
   isDefault: boolean;
 }
@@ -62,6 +67,14 @@ export default function AddressForm({
   const withPicker = isNp && np !== undefined;
   // Вибір з довідника повний: без нього адресу Нової Пошти не зберегти.
   const [placeComplete, setPlaceComplete] = useState(false);
+  // Кур'єр (D249): вулиця з довідника й будинок; вулицю шукаємо в місті, обраному вище.
+  const withStreet = withPicker && kind === "np_address";
+  const [streetComplete, setStreetComplete] = useState(false);
+  const [cityRef, setCityRef] = useState(values.npCityRef);
+  const onSelect = useCallback(
+    (selection: { cityRef: string }) => setCityRef(selection.cityRef),
+    [],
+  );
 
   return (
     <Form action={formAction}>
@@ -95,6 +108,7 @@ export default function AddressForm({
           }}
           actions={np}
           onComplete={setPlaceComplete}
+          onSelect={onSelect}
         />
       ) : (
         <CustomizedInput
@@ -104,7 +118,25 @@ export default function AddressForm({
           defaultValue={values.cityText}
         />
       )}
-      {kind !== "np_warehouse" ? (
+      {withStreet ? (
+        <NpStreetFields
+          key={cityRef}
+          cityRef={cityRef}
+          defaults={
+            cityRef === values.npCityRef
+              ? {
+                  streetRef: values.npStreetRef,
+                  streetName: values.npStreetName,
+                  building: values.building,
+                  flat: values.flat,
+                }
+              : { streetRef: "", streetName: "", building: "", flat: "" }
+          }
+          searchStreets={np!.searchStreets}
+          onComplete={setStreetComplete}
+        />
+      ) : null}
+      {kind !== "np_warehouse" && !withStreet ? (
         <CustomizedInput
           name="addressText"
           label="Адреса"
@@ -158,7 +190,7 @@ export default function AddressForm({
         type="submit"
         isLoading={isPending}
         loadingText="Зберігаємо…"
-        disabled={withPicker && !placeComplete}
+        disabled={withPicker && (!placeComplete || (withStreet && !streetComplete))}
       >
         {submitLabel}
       </MainButton>

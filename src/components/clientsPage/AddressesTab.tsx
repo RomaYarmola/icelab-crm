@@ -39,6 +39,10 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
               npCityRef: "",
               npWarehouseRef: "",
               npWarehouseNumber: "",
+              npStreetRef: "",
+              npStreetName: "",
+              building: "",
+              flat: "",
               timeWindow: "",
               isDefault: addresses.length === 0,
             }}
@@ -91,7 +95,9 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
                   key={`np-${address.id}-${address.isResolved}`}
                   summary={
                     address.isResolved
-                      ? "Змінити відділення Нової Пошти"
+                      ? address.kind === "np_address"
+                        ? "Змінити вулицю й будинок"
+                        : "Змінити відділення Нової Пошти"
                       : "Підібрати в довіднику Нової Пошти"
                   }
                   defaultOpen={!address.isResolved}
@@ -106,7 +112,7 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
               {canEdit ? (
                 <div className="flex flex-col gap-1 border-t border-grey-border pt-2">
                   <Disclosure
-                    key={`${address.kind}-${address.label}-${address.cityText}-${address.addressText}-${address.recipientName}-${address.npWarehouseNumber}-${address.timeWindow}-${address.isDefault}`}
+                    key={`${address.kind}-${address.label}-${address.cityText}-${address.addressText}-${address.recipientName}-${address.npWarehouseNumber}-${address.npStreetRef}-${address.building}-${address.flat}-${address.timeWindow}-${address.isDefault}`}
                     variant="plain"
                     summary="Змінити"
                   >
@@ -123,6 +129,10 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
                         npCityRef: address.npCityRef ?? "",
                         npWarehouseRef: address.npWarehouseRef ?? "",
                         npWarehouseNumber: address.npWarehouseNumber ?? "",
+                        npStreetRef: address.npStreetRef ?? "",
+                        npStreetName: address.npStreetName ?? "",
+                        building: address.building ?? "",
+                        flat: address.flat ?? "",
                         timeWindow: address.timeWindow ?? "",
                         isDefault: address.isDefault,
                       }}

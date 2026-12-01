@@ -24,8 +24,8 @@ import { getDefaultEmptyBoxKg } from "./settings";
 import {
   boxLinesForShipment,
   boxSpec,
-  NP_SERVICE_TYPE,
   normalizeNpPhone,
+  npServiceType,
   npDate,
   shipmentBlockers,
   shipmentParams,
@@ -178,6 +178,8 @@ function blockersFor(ctx: Context): string[] {
           isResolved: ctx.address.isResolved,
           npCityRef: ctx.address.npCityRef,
           npWarehouseRef: ctx.address.npWarehouseRef,
+          npStreetRef: ctx.address.npStreetRef,
+          building: ctx.address.building,
         }
       : null,
     senderReady: ctx.sender !== null,
@@ -345,6 +347,54 @@ async function ensureRecipient(
   return recipient;
 }
 
+/**
+ * Адреса одержувача для кур'єра (D249) у кабінеті Нової Пошти (`Address.save`: вулиця з довідника,
+ * будинок, квартира). Створюємо під час першої накладної й пам'ятаємо в адресі клієнта разом із
+ * контрагентом, якому вона належить; для іншого одержувача створюємо нову.
+ */
+async function ensureRecipientAddress(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  ctx: Context,
+  recipient: Recipient,
+  api: CallApi,
+): Promise<string> {
+  const address = ctx.address!;
+  if (
+    address.npRecipientAddressRef &&
+    address.npRecipientAddressCounterpartyRef === recipient.counterpartyRef
+  ) {
+    return address.npRecipientAddressRef;
+  }
+  const saved = await callNp<{ Ref?: string }>(
+    db,
+    {
+      modelName: "Address",
+      calledMethod: "save",
+      methodProperties: {
+        CounterpartyRef: recipient.counterpartyRef,
+        StreetRef: address.npStreetRef!,
+        BuildingNumber: address.building!,
+        Flat: address.flat ?? "",
+        Note: "",
+      },
+    },
+    api,
+  );
+  const ref = saved.data[0]?.Ref;
+  if (!ref) throw new NpError("Нова Пошта не повернула адресу одержувача.");
+  await withActor(db, actor.id, (tx) =>
+    tx
+      .update(clientAddresses)
+      .set({
+        npRecipientAddressRef: ref,
+        npRecipientAddressCounterpartyRef: recipient.counterpartyRef,
+      })
+      .where(eq(clientAddresses.id, address.id)),
+  );
+  return ref;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Створення, вартість, видалення
 // ---------------------------------------------------------------------------------------------
@@ -367,7 +417,7 @@ function prepare(ctx: Context, payer: NpPayerValue) {
     PaymentMethod: "Cash",
     CargoType: "Cargo",
     Weight: String(Math.max(params.weightKg, 0.1)),
-    ServiceType: NP_SERVICE_TYPE,
+    ServiceType: npServiceType(ctx.order.npDeliveryKind),
     SeatsAmount: String(params.seats),
     Description: "Сухий лід",
     Cost: String(Math.max(Math.round(Number(ctx.order.total)), 1)),
@@ -377,7 +427,8 @@ function prepare(ctx: Context, payer: NpPayerValue) {
     ContactSender: sender.contactRef,
     SendersPhone: normalizeNpPhone(sender.phone) ?? sender.phone,
     CityRecipient: address.npCityRef!,
-    RecipientAddress: address.npWarehouseRef!,
+    // Для кур'єра адресу одержувача в кабінеті НП підставляє `createShipment` (D249).
+    RecipientAddress: address.npWarehouseRef ?? "",
     RecipientsPhone: normalizeNpPhone(ctx.order.recipientPhone)!,
   };
   return { params, common, address };
@@ -483,8 +534,13 @@ export async function createShipment(
 
   try {
     const recipient = await ensureRecipient(db, actor, ctx, api);
+    const doorAddressRef =
+      ctx.order.npDeliveryKind === "courier"
+        ? await ensureRecipientAddress(db, actor, ctx, recipient, api)
+        : null;
     const properties = {
       ...common,
+      ...(doorAddressRef ? { RecipientAddress: doorAddressRef } : {}),
       DateTime: npDate(ctx.order.orderDate, todayIso(now)),
       Recipient: recipient.counterpartyRef,
       ContactRecipient: recipient.contactRef,

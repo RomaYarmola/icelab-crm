@@ -9,10 +9,11 @@ import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
 import type { NpPickerActions } from "./clientActions";
+import NpStreetFields from "./NpStreetFields";
 
 interface NpAddressPickerProps {
   addressId: string;
-  /** `np_warehouse` потребує ще й відділення, `np_address` лише міста. */
+  /** `np_warehouse` потребує ще й відділення, `np_address` вулиці з довідника й будинку (D249). */
   kind: "np_warehouse" | "np_address";
   actions: NpPickerActions;
 }
@@ -36,6 +37,7 @@ export default function NpAddressPicker({ addressId, kind, actions }: NpAddressP
   const [warehouseQuery, setWarehouseQuery] = useState("");
   const [warehouses, setWarehouses] = useState<NpWarehouseOption[]>([]);
   const [warehouse, setWarehouse] = useState<NpWarehouseOption | null>(null);
+  const [streetComplete, setStreetComplete] = useState(false);
   const timer = useRef<number | null>(null);
 
   // Пошук із затримкою: не питаємо сервер на кожну літеру.
@@ -66,7 +68,7 @@ export default function NpAddressPicker({ addressId, kind, actions }: NpAddressP
     schedule(async () => setWarehouses(await actions.searchWarehouses(city.ref, value)));
   }
 
-  const canSave = city !== null && (kind === "np_address" || warehouse !== null);
+  const canSave = city !== null && (kind === "np_address" ? streetComplete : warehouse !== null);
 
   return (
     <Form action={formAction}>
@@ -170,6 +172,16 @@ export default function NpAddressPicker({ addressId, kind, actions }: NpAddressP
             ) : null}
           </>
         )
+      ) : null}
+
+      {city && kind === "np_address" ? (
+        <NpStreetFields
+          key={city.ref}
+          cityRef={city.ref}
+          defaults={{ streetRef: "", streetName: "", building: "", flat: "" }}
+          searchStreets={actions.searchStreets}
+          onComplete={setStreetComplete}
+        />
       ) : null}
 
       <FormMessage state={state} />

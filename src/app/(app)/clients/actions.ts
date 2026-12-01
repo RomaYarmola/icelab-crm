@@ -6,11 +6,14 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import {
   type NpCityOption,
+  type NpStreetOption,
   type NpWarehouseOption,
   resolveClientAddress,
   searchNpCities,
+  searchNpStreets,
   searchNpWarehouses,
 } from "@/server/np/addresses";
+import { NpError } from "@/server/np/client";
 import { requireUser } from "@/server/auth";
 import {
   type AddressInput,
@@ -343,8 +346,19 @@ function readAddress(formData: FormData) {
     npCityRef: readOptionalText(formData, "npCityRef"),
     npWarehouseRef: readOptionalText(formData, "npWarehouseRef"),
     npWarehouseNumber: readOptionalText(formData, "npWarehouseNumber"),
+    ...readStreet(formData),
     timeWindow: readOptionalText(formData, "timeWindow"),
     isDefault: readFlag(formData, "isDefault"),
+  };
+}
+
+/** Вулиця з довідника Нової Пошти, будинок і квартира (кур'єр, D249). */
+function readStreet(formData: FormData) {
+  return {
+    npStreetRef: readOptionalText(formData, "npStreetRef"),
+    npStreetName: readOptionalText(formData, "npStreetName"),
+    building: readOptionalText(formData, "building"),
+    flat: readOptionalText(formData, "flat"),
   };
 }
 
@@ -356,6 +370,8 @@ const ADDRESS_FIELD_NAMES = [
   "recipientName",
   "recipientPhone",
   "npWarehouseNumber",
+  "building",
+  "flat",
   "timeWindow",
 ];
 
@@ -538,6 +554,23 @@ export async function searchNpWarehousesAction(
   return searchNpWarehouses(getDb(), actor, cityRef, query);
 }
 
+/**
+ * Вулиці міста з довідника Нової Пошти (запит до НП). Збій зв'язку чи ключа дає порожній список:
+ * це лише підказки, текст помилки пишеться в журнал викликів.
+ */
+export async function searchNpStreetsAction(
+  cityRef: string,
+  query: string,
+): Promise<NpStreetOption[]> {
+  const actor = await requireUser();
+  try {
+    return await searchNpStreets(getDb(), actor, cityRef, query);
+  } catch (error) {
+    if (error instanceof NpError) return [];
+    throw error;
+  }
+}
+
 /** Зберігає зіставлення адреси з довідником Нової Пошти. */
 export async function resolveAddressAction(
   _previous: FormState,
@@ -550,6 +583,7 @@ export async function resolveAddressAction(
         addressId: readId(formData, "id"),
         cityRef: readText(formData, "cityRef"),
         warehouseRef: readOptionalText(formData, "warehouseRef"),
+        ...readStreet(formData),
       });
       refresh();
     },

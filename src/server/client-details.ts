@@ -6,7 +6,7 @@ import { addressKind } from "@/db/schema/enums";
 import type { AnyPgDatabase } from "@/db/types";
 import { normalizePhone } from "@/utils/phone";
 import { parseInput, ValidationError } from "./errors";
-import { lookupNpRefs } from "./np/addresses";
+import { courierAddressText, lookupNpRefs, streetFields, streetFieldsSchema } from "./np/addresses";
 import { type AppUser, requirePermission } from "./guards";
 
 /**
@@ -26,20 +26,22 @@ const contactSchema = z.object({
   isPrimary: z.boolean().optional(),
 });
 
-const addressSchema = z.object({
-  kind: z.enum(addressKind.enumValues, "Оберіть вид адреси зі списку."),
-  label: z.string().trim().min(1, "Вкажіть назву адреси.").max(100, "Назва адреси надто довга."),
-  cityText: text(100, "Назва міста надто довга."),
-  addressText: text(300, "Адреса надто довга."),
-  recipientName: text(100, "Ім'я отримувача надто довге."),
-  recipientPhone: z.string().nullable().optional(),
-  /** Місто й відділення чи поштомат з довідника Нової Пошти (вибір у формі). */
-  npCityRef: z.string().trim().max(100).nullable().optional(),
-  npWarehouseRef: z.string().trim().max(100).nullable().optional(),
-  npWarehouseNumber: text(20, "Номер відділення надто довгий."),
-  timeWindow: text(50, "Вікно доставки надто довге."),
-  isDefault: z.boolean().optional(),
-});
+const addressSchema = z
+  .object({
+    kind: z.enum(addressKind.enumValues, "Оберіть вид адреси зі списку."),
+    label: z.string().trim().min(1, "Вкажіть назву адреси.").max(100, "Назва адреси надто довга."),
+    cityText: text(100, "Назва міста надто довга."),
+    addressText: text(300, "Адреса надто довга."),
+    recipientName: text(100, "Ім'я отримувача надто довге."),
+    recipientPhone: z.string().nullable().optional(),
+    /** Місто й відділення чи поштомат з довідника Нової Пошти (вибір у формі). */
+    npCityRef: z.string().trim().max(100).nullable().optional(),
+    npWarehouseRef: z.string().trim().max(100).nullable().optional(),
+    npWarehouseNumber: text(20, "Номер відділення надто довгий."),
+    timeWindow: text(50, "Вікно доставки надто довге."),
+    isDefault: z.boolean().optional(),
+  })
+  .extend(streetFieldsSchema.shape);
 
 export type ContactInput = z.input<typeof contactSchema>;
 export type AddressInput = z.input<typeof addressSchema>;
@@ -199,7 +201,12 @@ function assertAddressFilled(data: z.output<typeof addressSchema>) {
     if (blankToNull(data.recipientPhone) === null) {
       throw new ValidationError("Вкажіть телефон отримувача.");
     }
-    if (data.kind === "np_address" && blankToNull(data.addressText) === null) {
+    const street = data.kind === "np_address" ? streetFields(data) : null;
+    if (
+      data.kind === "np_address" &&
+      blankToNull(data.addressText) === null &&
+      !street?.npStreetRef
+    ) {
       throw new ValidationError("Вкажіть адресу для кур'єра: вулицю й будинок.");
     }
   }
@@ -235,8 +242,18 @@ async function addressValues(tx: AnyPgDatabase, data: z.output<typeof addressSch
     timeWindow: isNpKind(data.kind) ? null : blankToNull(data.timeWindow),
     npCityRef: null as string | null,
     npWarehouseRef: null as string | null,
+    // Кур'єр (D249): вулиця з довідника, будинок, квартира. Адресу в кабінеті Нової Пошти після
+    // зміни створимо заново під час наступної накладної.
+    ...(data.kind === "np_address"
+      ? streetFields(data)
+      : { npStreetRef: null, npStreetName: null, building: null, flat: null }),
+    npRecipientAddressRef: null,
+    npRecipientAddressCounterpartyRef: null,
     isResolved: false,
   };
+  if (data.kind === "np_address") {
+    base.addressText = courierAddressText(base) ?? base.addressText;
+  }
   if (!isNpKind(data.kind) || !data.npCityRef) return base;
   const refs = await lookupNpRefs(
     tx,
@@ -250,8 +267,11 @@ async function addressValues(tx: AnyPgDatabase, data: z.output<typeof addressSch
     npWarehouseNumber: refs.warehouse?.number ?? null,
     npCityRef: refs.city.ref,
     npWarehouseRef: refs.warehouse?.ref ?? null,
-    // Відділення чи поштомат без вибраного відділення ще не зіставлені.
-    isResolved: data.kind === "np_address" || refs.warehouse !== null,
+    // Відділення без вибраного відділення, кур'єр без вулиці й будинку ще не зіставлені.
+    isResolved:
+      data.kind === "np_address"
+        ? Boolean(base.npStreetRef && base.building)
+        : refs.warehouse !== null,
   };
 }
 

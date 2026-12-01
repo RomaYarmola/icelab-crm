@@ -52,6 +52,10 @@ export type AddressView = Pick<
   | "npCityRef"
   | "npWarehouseRef"
   | "npWarehouseNumber"
+  | "npStreetRef"
+  | "npStreetName"
+  | "building"
+  | "flat"
   | "timeWindow"
   | "isDefault"
   | "isResolved"
@@ -69,6 +73,10 @@ export function toAddressView(address: AddressRow): AddressView {
     npCityRef: address.npCityRef,
     npWarehouseRef: address.npWarehouseRef,
     npWarehouseNumber: address.npWarehouseNumber,
+    npStreetRef: address.npStreetRef,
+    npStreetName: address.npStreetName,
+    building: address.building,
+    flat: address.flat,
     timeWindow: address.timeWindow,
     isDefault: address.isDefault,
     isResolved: address.isResolved,
