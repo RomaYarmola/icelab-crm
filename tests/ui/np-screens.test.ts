@@ -49,7 +49,8 @@ describe("розклад і підбір адрес (B10, PR 2)", () => {
   it("підбір адреси на картці клієнта лише для тих, хто її редагує; серверні функції перевіряють право", () => {
     expect(read("src/components/clientsPage/AddressesTab.tsx")).toContain("canEdit && actions.np");
     const server = read("src/server/np/addresses.ts");
-    expect(server.match(/requirePermission\(actor, "clients", "write"\)/g)).toHaveLength(3);
+    // Пошук міст, відділень і вулиць (D249) та зіставлення адреси.
+    expect(server.match(/requirePermission\(actor, "clients", "write"\)/g)).toHaveLength(4);
     expect(server.match(/requirePermission\(actor, "migration_settings", "write"\)/g)).toHaveLength(
       2,
     );

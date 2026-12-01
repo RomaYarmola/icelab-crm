@@ -24,6 +24,9 @@ export type ShipmentAddressInput = {
   isResolved: boolean;
   npCityRef: string | null;
   npWarehouseRef: string | null;
+  /** Кур'єр (D249): вулиця з довідника й будинок. */
+  npStreetRef?: string | null;
+  building?: string | null;
 } | null;
 
 export type ShipmentPrerequisites = {
@@ -44,19 +47,28 @@ export function shipmentBlockers(input: ShipmentPrerequisites): string[] {
     blockers.push("ТТН створюють для замовлення від «Підтверджено» до «Запаковано».");
   }
   if (input.hasActiveShipment) blockers.push("ТТН для цього замовлення вже є.");
-  if (order.npDeliveryKind === "courier") {
-    // Адресна доставка кур'єром потребує вулиці з довідника Нової Пошти: окремий крок, який
-    // перевіряємо на справжньому ключі. Поки лише відділення й поштомати.
-    blockers.push(
-      "Адресну доставку кур'єром поки не підтримуємо: оберіть відправку на відділення.",
-    );
-  } else if (!address) {
+  const courier = order.npDeliveryKind === "courier";
+  if (!address) {
     blockers.push("У замовленні немає адреси клієнта.");
+  } else if (courier) {
+    // Кур'єр за адресою (D249): адреса виду «Адреса Нової Пошти» з вулицею з довідника й будинком.
+    if (address.kind !== "np_address") {
+      blockers.push(
+        "Для кур'єра оберіть адресу клієнта виду «Адреса Нової Пошти» (вулиця й будинок).",
+      );
+    } else if (
+      !address.isResolved ||
+      !address.npCityRef ||
+      !address.npStreetRef ||
+      !address.building
+    ) {
+      blockers.push(
+        "Адреса потребує уточнення: оберіть місто й вулицю з довідника, вкажіть будинок.",
+      );
+    }
   } else if (address.kind === "np_address") {
-    // Доставка кур'єром за адресою потребує вулиці з довідника Нової Пошти: окремий крок, який
-    // перевіряємо на справжньому ключі. Поки лише відділення.
     blockers.push(
-      "Доставку за адресою поки не підтримуємо: оберіть склад Нової Пошти (відділення).",
+      "Адреса для кур'єра, а відправка на відділення: оберіть «Кур'єр» або склад Нової Пошти.",
     );
   } else if (address.kind !== "np_warehouse") {
     blockers.push("Адреса замовлення не належить Новій Пошті (склад Нової Пошти).");
@@ -241,5 +253,12 @@ export function npDate(orderDate: string, today: string): string {
   return `${d}.${m}.${y}`;
 }
 
-/** Послуга: від відділення до відділення (доставка за адресою додається після перевірки на ключі). */
+/** Послуга: від відділення до відділення. */
 export const NP_SERVICE_TYPE = "WarehouseWarehouse";
+/** Послуга: від відділення до дверей, кур'єр за адресою (D249; ціну перевірено на ключі 01.12.2026). */
+export const NP_DOOR_SERVICE_TYPE = "WarehouseDoors";
+
+/** Послуга для замовлення: кур'єр за адресою чи відділення. */
+export function npServiceType(npDeliveryKind: string | null | undefined): string {
+  return npDeliveryKind === "courier" ? NP_DOOR_SERVICE_TYPE : NP_SERVICE_TYPE;
+}

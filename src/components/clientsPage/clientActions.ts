@@ -1,4 +1,4 @@
-import type { NpCityOption, NpWarehouseOption } from "@/server/np/addresses";
+import type { NpCityOption, NpStreetOption, NpWarehouseOption } from "@/server/np/addresses";
 import type { SimilarClient } from "@/server/clients";
 import type { FormState } from "@/utils/formState";
 
@@ -29,6 +29,8 @@ export interface ClientCardActions {
 export interface NpPickerActions {
   searchCities: (query: string) => Promise<NpCityOption[]>;
   searchWarehouses: (cityRef: string, query: string) => Promise<NpWarehouseOption[]>;
+  /** Вулиці міста для кур'єра (D249): запит до Нової Пошти. */
+  searchStreets: (cityRef: string, query: string) => Promise<NpStreetOption[]>;
   resolve: FormAction;
 }
 

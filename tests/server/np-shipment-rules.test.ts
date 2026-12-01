@@ -8,6 +8,7 @@ import {
   shipmentParams,
   splitRecipientName,
   type ShipmentPrerequisites,
+  npServiceType,
 } from "@/server/np/shipment-rules";
 
 const ready = (): ShipmentPrerequisites => ({
@@ -50,7 +51,7 @@ describe("правила накладної Нової Пошти (B10, D127, D1
       [(i) => (i.address = { ...i.address!, kind: "delivery" }), "не належить Новій Пошті"],
       [
         (i) => (i.address = { ...i.address!, kind: "np_address" }),
-        "за адресою поки не підтримуємо",
+        "Адреса для кур'єра, а відправка на відділення",
       ],
       [(i) => (i.address = { ...i.address!, isResolved: false }), "потребує уточнення"],
       [(i) => (i.address = { ...i.address!, npWarehouseRef: null }), "потребує уточнення"],
@@ -107,12 +108,32 @@ describe("правила накладної Нової Пошти (B10, D127, D1
     expect(params).toMatchObject({ weightKg: 31.6, seats: 2, emptyWeightKnown: false });
   });
 
-  it("кур'єрська відправка Новою Поштою поки блокується (D167)", () => {
+  it("кур'єр за адресою (D249): потрібні адреса для кур'єра, вулиця з довідника й будинок", () => {
     const input = ready();
     input.order.npDeliveryKind = "courier";
-    expect(shipmentBlockers(input).join(" ")).toContain("кур'єром поки не підтримуємо");
-    input.order.npDeliveryKind = "warehouse";
+    // Склад Нової Пошти кур'єру не підходить.
+    expect(shipmentBlockers(input).join(" ")).toContain("виду «Адреса Нової Пошти»");
+    const door = {
+      kind: "np_address",
+      isResolved: true,
+      npCityRef: "kyiv",
+      npWarehouseRef: null,
+      npStreetRef: "st-1",
+      building: "10",
+    };
+    input.address = door;
     expect(shipmentBlockers(input)).toEqual([]);
+    for (const broken of [
+      { ...door, npStreetRef: null },
+      { ...door, building: null },
+      { ...door, isResolved: false },
+    ]) {
+      input.address = broken;
+      expect(shipmentBlockers(input).join(" ")).toContain("вулицю з довідника");
+    }
+    expect(npServiceType("courier")).toBe("WarehouseDoors");
+    expect(npServiceType("warehouse")).toBe("WarehouseWarehouse");
+    expect(npServiceType(null)).toBe("WarehouseWarehouse");
   });
 
   it("вага = лід + порожні бокси, місць стільки, скільки боксів (мінімум 1)", () => {

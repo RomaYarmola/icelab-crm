@@ -10,6 +10,7 @@ import {
   parseWarehouseNumber,
   resolveClientAddress,
   searchNpCities,
+  searchNpStreets,
   searchNpWarehouses,
 } from "@/server/np/addresses";
 import { USER_ROLES } from "@/server/permissions";
@@ -79,7 +80,7 @@ describe("підбір адрес у довідниках Нової Пошти 
       timeWindow: null,
       isResolved: true,
     });
-    // Кур'єр: лише місто з довідника, адреса текстом обов'язкова, зіставлено без відділення.
+    // Кур'єр лише з текстом адреси: місто з довідника, але без вулиці ще не зіставлено (D249).
     const courier = await addAddress(t.db, owner(), t.client.id, {
       label: "Кур'єр",
       kind: "np_address",
@@ -92,8 +93,40 @@ describe("підбір адрес у довідниках Нової Пошти 
       cityText: "Львів",
       npCityRef: "lviv",
       npWarehouseRef: null,
+      addressText: "вул. Шевченка, 1",
+      isResolved: false,
+    });
+    // З вулицею з довідника й будинком: зіставлено, текст адреси складається сам.
+    const street = await addAddress(t.db, owner(), t.client.id, {
+      label: "Офіс",
+      kind: "np_address",
+      npCityRef: "lviv",
+      npStreetRef: "st-1",
+      npStreetName: "вул. Шевченка",
+      building: "10А",
+      flat: "3",
+      recipientName: "Марія Коваль",
+      recipientPhone: "0671112233",
+    });
+    expect(await reload(street.id)).toMatchObject({
+      npStreetRef: "st-1",
+      npStreetName: "вул. Шевченка",
+      building: "10А",
+      flat: "3",
+      addressText: "вул. Шевченка, буд. 10А, кв. 3",
       isResolved: true,
     });
+    await expect(
+      addAddress(t.db, owner(), t.client.id, {
+        label: "Без будинку",
+        kind: "np_address",
+        npCityRef: "lviv",
+        npStreetRef: "st-1",
+        npStreetName: "вул. Шевченка",
+        recipientName: "Марія Коваль",
+        recipientPhone: "0671112233",
+      }),
+    ).rejects.toThrow("номер будинку");
   });
 
   it("адреса Нової Пошти: отримувач і телефон обов'язкові, відділення має бути з вибраного міста", async () => {
@@ -210,12 +243,32 @@ describe("підбір адрес у довідниках Нової Пошти 
     );
   });
 
-  it("адреса Нової Пошти (до дверей) зіставляється лише за містом", async () => {
-    const a = await address({ kind: "np_address", addressText: "вул. Тестова, 1" });
-    await resolveClientAddress(t.db, owner(), { addressId: a.id, cityRef: "lviv" });
+  it("адреса Нової Пошти (до дверей) зіставляється за містом, вулицею з довідника й будинком (D249)", async () => {
+    const a = await address({
+      kind: "np_address",
+      addressText: "вул. Тестова, 1",
+      npRecipientAddressRef: "old-np-address",
+      npRecipientAddressCounterpartyRef: "cp-1",
+    });
+    await expect(
+      resolveClientAddress(t.db, owner(), { addressId: a.id, cityRef: "lviv" }),
+    ).rejects.toThrow("вулицю");
+    await resolveClientAddress(t.db, owner(), {
+      addressId: a.id,
+      cityRef: "lviv",
+      npStreetRef: "st-2",
+      npStreetName: "вул. Тестова",
+      building: "1",
+    });
     expect(await reload(a.id)).toMatchObject({
       npCityRef: "lviv",
       npWarehouseRef: null,
+      npStreetRef: "st-2",
+      building: "1",
+      flat: null,
+      addressText: "вул. Тестова, буд. 1",
+      // Адреса змінилась: стару адресу в кабінеті Нової Пошти більше не використовуємо.
+      npRecipientAddressRef: null,
       isResolved: true,
     });
   });
@@ -250,13 +303,14 @@ describe("підбір адрес у довідниках Нової Пошти 
     const unknownCity = await address({ cityText: "Нетутешнє", npWarehouseNumber: "1" });
     const closed = await address({ cityText: "Київ", npWarehouseNumber: "7" });
     const result = await autoResolveAddresses(t.db, owner());
-    expect(result).toEqual({ checked: 6, resolved: 2, needsReview: 4 });
+    // Кур'єр отримує місто, але без вулиці з довідника лишається неуточненим (D249).
+    expect(result).toEqual({ checked: 6, resolved: 1, needsReview: 5 });
     expect(await reload(ok.id)).toMatchObject({
       isResolved: true,
       npWarehouseRef: "w5",
       npWarehouseNumber: "5",
     });
-    expect(await reload(door.id)).toMatchObject({ isResolved: true, npCityRef: "lviv" });
+    expect(await reload(door.id)).toMatchObject({ isResolved: false, npCityRef: "lviv" });
     for (const row of [ambiguousCity, noNumber, unknownCity, closed]) {
       expect((await reload(row.id)).isResolved).toBe(false);
     }
@@ -275,6 +329,38 @@ describe("підбір адрес у довідниках Нової Пошти 
       text: "Київ, відділення № 99",
     });
     await expect(listUnresolvedAddresses(t.db, t.users.manager)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("пошук вулиць: запит до Нової Пошти getStreet за містом, від двох літер, назва з типом", async () => {
+    const calls: unknown[] = [];
+    const fetchImpl = async (_url: unknown, init?: { body?: string }) => {
+      calls.push(JSON.parse(init?.body ?? "{}"));
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: [
+            { Ref: "st-1", Description: "Хрещатик", StreetsType: "вул." },
+            { Ref: "", Description: "Без посилання" },
+          ],
+          errors: [],
+          warnings: [],
+        }),
+      );
+    };
+    const api = { apiKey: "test-key", fetchImpl: fetchImpl as never, retryDelayMs: 0 };
+    expect(await searchNpStreets(t.db, owner(), "kyiv", "Х", api)).toEqual([]);
+    expect(calls).toHaveLength(0);
+    expect(await searchNpStreets(t.db, owner(), "kyiv", "Хрещ", api)).toEqual([
+      { ref: "st-1", name: "вул. Хрещатик" },
+    ]);
+    expect(calls[0]).toMatchObject({
+      modelName: "Address",
+      calledMethod: "getStreet",
+      methodProperties: { CityRef: "kyiv", FindByString: "Хрещ" },
+    });
+    await expect(searchNpStreets(t.db, t.users.production, "kyiv", "Хрещ", api)).rejects.toThrow(
+      ForbiddenError,
+    );
   });
 
   it("допоміжні: назва міста й номер відділення з тексту", () => {

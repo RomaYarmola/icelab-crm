@@ -362,4 +362,88 @@ describe("накладні Нової Пошти із замовлення (B10,
       loadShipmentForSticker(t.db, owner(), "00000000-0000-4000-8000-000000000000"),
     ).rejects.toThrow(ValidationError);
   });
+
+  it("кур'єр за адресою (D249): адреса одержувача в кабінеті НП, послуга WarehouseDoors, повтор без нової адреси", async () => {
+    const [door] = await t.db
+      .insert(clientAddresses)
+      .values({
+        clientId: t.client.id,
+        kind: "np_address",
+        cityText: "Київ",
+        npCityRef: "city-kyiv",
+        npStreetRef: "street-1",
+        npStreetName: "вул. Хрещатик",
+        building: "22",
+        flat: "5",
+        addressText: "вул. Хрещатик, буд. 22, кв. 5",
+        isResolved: true,
+      })
+      .returning();
+    await t.db
+      .update(orders)
+      .set({ addressId: door!.id, npDeliveryKind: "courier" })
+      .where(eq(orders.id, orderId));
+    expect((await getShipmentCard(t.db, t.users.manager, orderId))!.blockers).toEqual([]);
+
+    const { calls, api } = fakeNp((method, props) =>
+      method === "Address/save" ? [{ Ref: "np-addr-1" }] : HAPPY(method, props),
+    );
+    await previewShipmentPrice(t.db, t.users.manager, { orderId }, api);
+    expect(calls.at(-1)!.props).toMatchObject({ ServiceType: "WarehouseDoors" });
+
+    await createShipment(t.db, t.users.manager, { orderId }, api);
+    const save = calls.find((c) => c.method === "Address/save")!;
+    expect(save.props).toMatchObject({
+      CounterpartyRef: "cp1",
+      StreetRef: "street-1",
+      BuildingNumber: "22",
+      Flat: "5",
+    });
+    const doc = calls.find((c) => c.method === "InternetDocument/save")!;
+    expect(doc.props).toMatchObject({
+      ServiceType: "WarehouseDoors",
+      CityRecipient: "city-kyiv",
+      RecipientAddress: "np-addr-1",
+      Recipient: "cp1",
+    });
+    const [stored] = await t.db
+      .select()
+      .from(clientAddresses)
+      .where(eq(clientAddresses.id, door!.id));
+    expect(stored).toMatchObject({
+      npRecipientAddressRef: "np-addr-1",
+      npRecipientAddressCounterpartyRef: "cp1",
+    });
+
+    // Друга накладна тому самому одержувачу: адреса з пам'яті, нового Address.save немає.
+    await deleteShipment(t.db, t.users.manager, orderId, api);
+    const before = calls.filter((c) => c.method === "Address/save").length;
+    await createShipment(t.db, t.users.manager, { orderId }, api);
+    expect(calls.filter((c) => c.method === "Address/save")).toHaveLength(before);
+    expect(calls.filter((c) => c.method === "InternetDocument/save").at(-1)!.props).toMatchObject({
+      RecipientAddress: "np-addr-1",
+    });
+  });
+
+  it("кур'єр без вулиці з довідника: накладну не створити, причина зрозуміла", async () => {
+    const [door] = await t.db
+      .insert(clientAddresses)
+      .values({
+        clientId: t.client.id,
+        kind: "np_address",
+        npCityRef: "city-kyiv",
+        addressText: "вул. Хрещатик, 22",
+        isResolved: false,
+      })
+      .returning();
+    await t.db
+      .update(orders)
+      .set({ addressId: door!.id, npDeliveryKind: "courier" })
+      .where(eq(orders.id, orderId));
+    const { calls, api } = fakeNp(HAPPY);
+    await expect(createShipment(t.db, t.users.manager, { orderId }, api)).rejects.toThrow(
+      "вулицю з довідника",
+    );
+    expect(calls).toHaveLength(0);
+  });
 });

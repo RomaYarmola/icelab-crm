@@ -130,6 +130,14 @@ async function previewNpWarehouses() {
   ];
 }
 
+async function previewNpStreets() {
+  "use server";
+  return [
+    { ref: "s1", name: "вул. Хрещатик" },
+    { ref: "s2", name: "вул. Хорива" },
+  ];
+}
+
 async function previewShipmentStep(orderId: string) {
   "use server";
   await new Promise((resolve) => setTimeout(resolve, 700));
@@ -447,6 +455,7 @@ export default async function ShellPreviewPage({
           npPicker={{
             searchCities: previewNpCities,
             searchWarehouses: previewNpWarehouses,
+            searchStreets: previewNpStreets,
             resolve: previewFormAction,
           }}
         />
