@@ -439,6 +439,7 @@ export default async function ShellPreviewPage({
           tabBase={`/ui-kit/shell/${knownRole}?screen=${screen}`}
           action={previewFormAction}
           loadMore={previewLoadMore}
+          loadMoreOrders={previewLoadMoreOrders}
           previewCode={previewCode}
           findSimilar={previewSimilar}
           npPicker={{

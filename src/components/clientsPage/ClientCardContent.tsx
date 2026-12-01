@@ -21,6 +21,7 @@ import ClientForm from "./ClientForm";
 import ClientOwnerActions from "./ClientOwnerActions";
 import ClientSummary from "./ClientSummary";
 import ClientBoxesTab, { type ClientBoxesData } from "./ClientBoxesTab";
+import ClientOrdersTab, { type ClientOrdersData } from "./ClientOrdersTab";
 import ContactsTab from "./ContactsTab";
 import PricesTab from "./PricesTab";
 
@@ -44,6 +45,12 @@ interface ClientCardContentProps {
   defaultPrices: DefaultPriceHistoryItem[] | null;
   /** Дані вкладки «Бокси»; `null`, якщо роль боргів не бачить (виробництво). */
   boxes?: ClientBoxesData | null;
+  /** Дані вкладки «Замовлення» (D244); `null`, якщо роль замовлень не бачить, або вкладку не відкрито. */
+  orders?: ClientOrdersData | null;
+  /** Роль бачить замовлення: тоді є вкладка «Замовлення». */
+  canSeeOrders?: boolean;
+  /** Роль створює замовлення (посилання «Нове замовлення» на вкладці). */
+  canCreateOrders?: boolean;
   /** Бокси клієнта для вкладки «Бокси клієнта» (D164). */
   ownBoxes?: OwnBoxView[];
   /** Сьогоднішня дата `YYYY-MM-DD`. */
@@ -55,7 +62,7 @@ interface ClientCardContentProps {
 }
 
 /**
- * Картка клієнта: заголовок, вкладки «Основне», «Контакти», «Адреси» і «Ціни». Вкладка «Ціни» є лише
+ * Картка клієнта: заголовок, вкладки «Основне», «Замовлення», «Контакти», «Адреси» і «Ціни». Вкладка «Ціни» є лише
  * в ролей з правом на ціни: старший локації її не бачить, ціни до нього навіть не доходять із
  * сервера. Видалений клієнт відкривається лише для перегляду.
  */
@@ -69,6 +76,9 @@ export default function ClientCardContent({
   canSeeHistory,
   history,
   boxes = null,
+  orders = null,
+  canSeeOrders = false,
+  canCreateOrders = false,
   ownBoxes = [],
   today,
   notice,
@@ -79,6 +89,7 @@ export default function ClientCardContent({
   const tabs = CLIENT_TABS.filter(
     (id) =>
       (id !== "prices" || canSeePrices) &&
+      (id !== "orders" || canSeeOrders) &&
       (id !== "history" || canSeeHistory) &&
       (id !== "boxes" || boxes !== null),
   );
@@ -185,6 +196,14 @@ export default function ClientCardContent({
             />
           ) : null}
         </div>
+      ) : null}
+
+      {activeTab === "orders" && orders ? (
+        <ClientOrdersTab
+          clientId={client.id}
+          data={orders}
+          canCreate={canCreateOrders && !client.isDeleted}
+        />
       ) : null}
 
       {activeTab === "contacts" ? (

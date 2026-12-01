@@ -13,6 +13,8 @@ interface OrderListRowProps {
   order: OrderListItem;
   /** Показувати дату виконання (коли список охоплює кілька днів). */
   showDate: boolean;
+  /** Показувати клієнта; у картці клієнта він і так відомий, тоді заголовок це номер замовлення. */
+  showClient?: boolean;
 }
 
 /**
@@ -20,7 +22,7 @@ interface OrderListRowProps {
  * у тих, хто бачить гроші (старший локації її не отримує). «Виготовити» показуємо, якщо воно
  * відрізняється від проданого. Веде на картку замовлення.
  */
-export default function OrderListRow({ order, showDate }: OrderListRowProps) {
+export default function OrderListRow({ order, showDate, showClient = true }: OrderListRowProps) {
   const sold = parseDecimal(order.kgSold);
   const toProduce = parseDecimal(order.kgToProduce);
   const amounts =
@@ -40,11 +42,17 @@ export default function OrderListRow({ order, showDate }: OrderListRowProps) {
         href={`/orders/${order.id}`}
         className="flex flex-col gap-1.5 rounded-card border border-grey-border bg-grey-light p-4 transition active:scale-[98%] lg:hover:border-grey-field"
       >
-        <div className="flex items-start justify-between gap-3">
-          <SubTitle className="min-w-0 break-words">{order.clientName}</SubTitle>
-          <Tag className="shrink-0">{order.clientCode}</Tag>
-        </div>
-        <Text variant="muted">№ {order.number ?? "—"}</Text>
+        {showClient ? (
+          <>
+            <div className="flex items-start justify-between gap-3">
+              <SubTitle className="min-w-0 break-words">{order.clientName}</SubTitle>
+              <Tag className="shrink-0">{order.clientCode}</Tag>
+            </div>
+            <Text variant="muted">№ {order.number ?? "—"}</Text>
+          </>
+        ) : (
+          <SubTitle>№ {order.number ?? "—"}</SubTitle>
+        )}
         <div className="flex items-center justify-between gap-2">
           <Text>{amounts}</Text>
           {order.total !== undefined ? (

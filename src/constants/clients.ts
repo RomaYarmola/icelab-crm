@@ -26,6 +26,7 @@ export const NO_REGION_LABEL = "Без області (код з цифр)";
  */
 export const CLIENT_TABS = [
   "main",
+  "orders",
   "contacts",
   "addresses",
   "own_boxes",
@@ -37,6 +38,7 @@ export type ClientTab = (typeof CLIENT_TABS)[number];
 
 export const CLIENT_TAB_LABELS: Record<ClientTab, string> = {
   main: "Основне",
+  orders: "Замовлення",
   contacts: "Контакти",
   addresses: "Адреси",
   own_boxes: "Бокси клієнта",
