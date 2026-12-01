@@ -339,6 +339,8 @@ const loadMoreSchema = z.object({
   deliveryMethod: z.string().max(20).optional(),
   locationId: z.string().max(64).optional(),
   search: z.string().max(200).optional(),
+  clientId: z.string().max(64).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
   offset: z.number().int().min(0).max(100_000),
 });
 

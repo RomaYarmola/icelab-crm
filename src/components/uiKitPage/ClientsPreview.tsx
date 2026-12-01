@@ -1,5 +1,7 @@
 import { CLIENT_TABS, type ClientTab } from "@/constants/clients";
 import type { LoadMoreResult } from "@/app/(app)/clients/actions";
+import type { LoadMoreOrdersResult } from "@/app/(app)/orders/actions";
+import type { OrderListItem } from "@/server/order-views";
 import type { ClientFormOptions } from "@/server/client-options";
 import type { AuditPage } from "@/server/audit";
 import type { MergePreview } from "@/server/client-merge";
@@ -283,6 +285,7 @@ interface ClientsPreviewProps {
   tabBase: string;
   action: (previous: FormState, formData: FormData) => Promise<FormState>;
   loadMore: () => Promise<LoadMoreResult>;
+  loadMoreOrders: () => Promise<LoadMoreOrdersResult>;
   previewCode: () => Promise<string | null>;
   findSimilar: () => Promise<SimilarClient[]>;
   npPicker: NpPickerActions;
@@ -295,6 +298,7 @@ export default function ClientsPreview({
   tabBase,
   action,
   loadMore,
+  loadMoreOrders,
   previewCode,
   findSimilar,
   npPicker,
@@ -431,6 +435,18 @@ export default function ClientsPreview({
       defaultPrices={can(role, "default_prices", "read") ? DEFAULT_PRICES : null}
       canSeeHistory={canSeeHistory}
       history={history}
+      canSeeOrders={can(role, "orders", "read")}
+      canCreateOrders={role === "owner" || role === "manager"}
+      orders={
+        can(role, "orders", "read") && activeTab === "orders"
+          ? {
+              page: { items: previewClientOrders(role), hasMore: true },
+              months: PREVIEW_MONTHS,
+              pageSize: 20,
+              loadMore: loadMoreOrders,
+            }
+          : null
+      }
       today={TODAY}
       tabHref={(id) => (id === "main" ? tabBase : `${tabBase}&tab=${id}`)}
       permissions={{
@@ -457,4 +473,41 @@ export default function ClientsPreview({
       }}
     />
   );
+}
+
+/** Вигадані кг по місяцях для вкладки «Замовлення»: старші першими, два місяці без замовлень. */
+const PREVIEW_MONTHS = [
+  ["2025-12", 0],
+  ["2026-01", 0],
+  ["2026-02", 120],
+  ["2026-03", 180],
+  ["2026-04", 260],
+  ["2026-05", 410],
+  ["2026-06", 640],
+  ["2026-07", 720],
+  ["2026-08", 690],
+  ["2026-09", 380],
+  ["2026-10", 240],
+  ["2026-11", 150],
+].map(([month, kg]) => ({ month: month as string, kg: kg as number }));
+
+/** Останні замовлення клієнта для перегляду; суми лише ролям, що бачать гроші. */
+function previewClientOrders(role: UserRole): OrderListItem[] {
+  const statuses = ["draft", "confirmed", "shipped", "paid", "closed", "closed"] as const;
+  return statuses.map((status, index) => ({
+    id: `co${index + 1}`,
+    number: 3480 - index * 7,
+    clientId: "c1",
+    clientCode: "АА15",
+    clientName: "Кафе «Вогник»",
+    locationId: "preview-kyiv",
+    locationName: "Київ",
+    status,
+    orderDate: `2026-11-${String(14 - index * 2).padStart(2, "0")}`,
+    iceTypeName: "16 мм",
+    kgSold: index === 2 ? "45.000" : "30.000",
+    kgToProduce: index === 2 ? "45.000" : "30.000",
+    deliveryMethod: index % 2 === 0 ? "our_delivery" : "pickup",
+    ...(can(role, "order_money", "read") ? { total: index === 2 ? "3375.00" : "2250.00" } : {}),
+  }));
 }

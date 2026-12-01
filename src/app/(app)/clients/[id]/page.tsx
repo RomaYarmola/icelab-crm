@@ -31,6 +31,12 @@ import { listBoxTypeOptions } from "@/server/boxes";
 import { getClientFormOptions } from "@/server/client-options";
 import { listOwnBoxes } from "@/server/client-details";
 import { getClient } from "@/server/clients";
+import {
+  CLIENT_ORDERS_PAGE_SIZE,
+  listClientMonthlyKg,
+  listClientOrders,
+} from "@/server/client-orders";
+import { loadMoreOrdersAction } from "@/app/(app)/orders/actions";
 import { can } from "@/server/permissions";
 import { listDefaultPrices } from "@/server/prices";
 import { todayIso } from "@/utils/isoDate";
@@ -86,6 +92,11 @@ export default async function ClientPage({
         ? EMPTY_BOXES
         : null;
 
+  // Вкладка «Замовлення» (D244): ті, хто бачить замовлення; дані вантажимо лише з нею.
+  const canSeeOrders = can(user, "orders", "read");
+  const orders =
+    canSeeOrders && query.tab === "orders" ? await loadOrdersTab(db, user, id, todayIso()) : null;
+
   return (
     <ClientCardContent
       client={client}
@@ -96,6 +107,9 @@ export default async function ClientPage({
       history={history}
       ownBoxes={ownBoxes}
       boxes={boxes}
+      orders={orders}
+      canSeeOrders={canSeeOrders}
+      canCreateOrders={user.role === "owner" || user.role === "manager"}
       today={todayIso()}
       notice={query.created ? "created" : query.merged ? "merged" : undefined}
       permissions={{
@@ -126,6 +140,19 @@ export default async function ClientPage({
       }}
     />
   );
+}
+
+async function loadOrdersTab(
+  db: ReturnType<typeof getDb>,
+  user: Awaited<ReturnType<typeof requireUser>>,
+  clientId: string,
+  today: string,
+) {
+  const [page, months] = await Promise.all([
+    listClientOrders(db, user, clientId),
+    listClientMonthlyKg(db, user, clientId, today),
+  ]);
+  return { page, months, pageSize: CLIENT_ORDERS_PAGE_SIZE, loadMore: loadMoreOrdersAction };
 }
 
 const canManageLegacy = (role: string) => role === "owner" || role === "location_lead";

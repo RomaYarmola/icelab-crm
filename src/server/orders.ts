@@ -852,6 +852,8 @@ export type OrderListQuery = {
   deliveryMethod?: string;
   /** Локація: для ролі з локацією завжди її власна. */
   locationId?: string;
+  /** Замовлення одного клієнта (вкладка «Замовлення» в картці клієнта, D244). */
+  clientId?: string;
   /** Номер замовлення або пошук клієнта (код, назва, телефон, контакт). */
   search?: string;
   offset?: number;
@@ -892,6 +894,7 @@ export async function listOrders(
     );
     conditions.push(inArray(orders.status, statuses));
   }
+  if (query.clientId) conditions.push(eq(orders.clientId, parseInput(uuid, query.clientId)));
   if (query.managerId) conditions.push(eq(clients.managerId, parseInput(uuid, query.managerId)));
   if (query.deliveryMethod) {
     conditions.push(
