@@ -95,7 +95,9 @@ export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
 file="${RESTORE_FILE:-}"
 if [ -z "$file" ]; then
-  latest="$(aws s3 ls "s3://$B2_BUCKET/daily/" --endpoint-url "$B2_ENDPOINT" | awk '{print $4}' | grep -E '^icelab-.*\.sql\.gz\.age$' | sort | tail -n 1 || true)"
+  # Помилку доступу (неправильний ключ) показуємо як є, а не як «немає копій».
+  listing="$(aws s3 ls "s3://$B2_BUCKET/daily/" --endpoint-url "$B2_ENDPOINT")"
+  latest="$(printf '%s\n' "$listing" | awk '{print $4}' | grep -E '^icelab-.*\.sql\.gz\.age$' | sort | tail -n 1 || true)"
   if [ -z "$latest" ]; then
     echo "У daily/ немає жодної копії." >&2
     exit 1
