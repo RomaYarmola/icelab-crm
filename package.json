@@ -24,7 +24,8 @@
     "orders:seed-dev": "tsx scripts/orders-seed-dev.ts",
     "check:bundle": "tsx scripts/check-bundle.ts",
     "env:check": "tsx scripts/env-check.ts",
-    "intake:eval": "tsx scripts/intake-eval.ts"
+    "intake:eval": "tsx scripts/intake-eval.ts",
+    "backup:keygen": "tsx scripts/backup-keygen.ts"
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.119.0",
@@ -50,6 +51,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "age-encryption": "0.3.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "^16.4.5",
