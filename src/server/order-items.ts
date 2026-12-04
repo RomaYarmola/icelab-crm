@@ -12,6 +12,7 @@ import {
   type OrderItemPatch,
   updateItemSchema,
 } from "./order-item-schema";
+import { recordChangeNote } from "./order-change-note";
 import { editPolicy } from "./order-rules";
 import { loadOrderRow } from "./orders";
 
@@ -74,6 +75,12 @@ export async function addOrderItem(
       if (!current || current.status !== order.status) {
         throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
       }
+      await recordChangeNote(tx, {
+        orderId: order.id,
+        status: order.status,
+        actorId: actor.id,
+        note: options.note,
+      });
       const [item] = await tx
         .insert(orderItems)
         .values({
@@ -136,6 +143,12 @@ export async function updateOrderItem(
       if (!current || current.status !== order.status) {
         throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
       }
+      await recordChangeNote(tx, {
+        orderId: order.id,
+        status: order.status,
+        actorId: actor.id,
+        note: options.note,
+      });
       await tx
         .update(orderItems)
         .set(set)
@@ -168,6 +181,12 @@ export async function deleteOrderItem(
       if (!current || current.status !== order.status) {
         throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
       }
+      await recordChangeNote(tx, {
+        orderId: order.id,
+        status: order.status,
+        actorId: actor.id,
+        note: options.note,
+      });
       await tx.delete(orderItems).where(eq(orderItems.id, item.id));
     },
     { note: options.note },

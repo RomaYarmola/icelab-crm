@@ -15,7 +15,7 @@ import {
   updateOrderAction,
 } from "@/app/(app)/orders/actions";
 import { getDb } from "@/db/client";
-import { orders } from "@/db/schema";
+import { orderSources, orders } from "@/db/schema";
 import { requireUser } from "@/server/auth";
 import type { UserRole } from "@/server/permissions";
 import { INITIAL_FORM_STATE, type FormState } from "@/utils/formState";
@@ -52,10 +52,17 @@ describe("серверні дії розділу «Замовлення»", () =
   let t: OrderTestContext;
   const as = (role: UserRole) => vi.mocked(requireUser).mockResolvedValue(t.users[role]);
 
+  let sourceId = "";
+
   beforeAll(async () => {
     t = await setupOrderTests();
+    sourceId = (await t.db.select({ id: orderSources.id }).from(orderSources).limit(1))[0]!.id;
+    // «Сьогодні» для перевірки дати (ТЗ 6.3): день перед датою тестових замовлень.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${ORDER_DATE}T06:00:00Z`));
   });
   afterAll(async () => {
+    vi.useRealTimers();
     await t.ctx.client.close();
   });
   beforeEach(() => {
@@ -71,6 +78,9 @@ describe("серверні дії розділу «Замовлення»", () =
     iceTypeId: t.ice16,
     kgSold: "30",
     deliveryMethod: "np",
+    paymentKind: "fop",
+    sourceId,
+    npAddressPending: "on",
   });
 
   describe("створення і зміна", () => {
@@ -96,6 +106,46 @@ describe("серверні дії розділу «Замовлення»", () =
       });
       expect(state).toMatchObject({ status: "error", message: "Кілограми мають бути числом." });
       expect(state.values).toMatchObject({ comment: "Зберегти текст", kgSold: "багато" });
+    });
+
+    it("форма за ТЗ 6.3: оплата, джерело, кг, дата, адреса й телефон Нової Пошти (№4–№6, №10)", async () => {
+      const error = async (fields: Record<string, string>) =>
+        (await run(createOrderAction, { ...base(), recipientPhone: "0501234567", ...fields }))
+          .message;
+      expect(await error({ paymentKind: "" })).toBe("Оберіть спосіб оплати.");
+      expect(await error({ sourceId: "" })).toBe("Оберіть джерело замовлення.");
+      expect(await error({ kgSold: "0" })).toContain("Вкажіть кілограми льоду");
+      expect(await error({ orderDate: "2026-11-12" })).toBe(
+        "Дата замовлення не може бути ранішою за сьогоднішню.",
+      );
+      expect(await error({ npAddressPending: "" })).toContain("Адреса потребує уточнення");
+      expect(await error({ recipientPhone: "" })).toContain("+380");
+      expect(await error({ recipientPhone: "+48 501 234 567" })).toContain("+380");
+      as("owner");
+      // Власник може вчорашню дату, але не раніше.
+      expect(await error({ orderDate: "2026-11-11" })).toBe(
+        "Дата замовлення не може бути ранішою за вчорашню.",
+      );
+      await redirectOf(
+        run(createOrderAction, {
+          ...base(),
+          recipientPhone: "0501234567",
+          orderDate: "2026-11-12",
+        }),
+      );
+    });
+
+    it("зміна дати перевіряється лише тоді, коли її змінюють; спосіб оплати обов'язковий", async () => {
+      const { id } = await t.create({ orderDate: "2026-11-01" });
+      expect(
+        (await run(updateOrderAction, { id, orderDate: "2026-11-01", comment: "x" })).status,
+      ).toBe("success");
+      expect((await run(updateOrderAction, { id, orderDate: "2026-11-02" })).message).toBe(
+        "Дата замовлення не може бути ранішою за сьогоднішню.",
+      );
+      expect((await run(updateOrderAction, { id, paymentKind: "" })).message).toBe(
+        "Оберіть спосіб оплати.",
+      );
     });
 
     it("роль без права отримує відмову, а не збій", async () => {

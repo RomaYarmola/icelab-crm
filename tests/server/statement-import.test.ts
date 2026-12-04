@@ -55,6 +55,11 @@ describe("розбір файла виписки (B13, фаза 4)", () => {
     );
     expect(parseStatementDate("23/11/2026")?.toISOString()).toBe("2026-11-22T22:00:00.000Z");
     expect(parseStatementDate("32.13.2026")).toBeNull();
+    // Н9: день за довжиною місяця, без перенесення в наступний місяць.
+    expect(parseStatementDate("31.02.2026")).toBeNull();
+    expect(parseStatementDate("2026-04-31")).toBeNull();
+    expect(parseStatementDate("29.02.2026")).toBeNull();
+    expect(parseStatementDate("29.02.2028")?.toISOString()).toBe("2028-02-28T22:00:00.000Z");
     expect(parseStatementDate("вчора")).toBeNull();
     expect(excelSerialToText(46349.5)).toBe("2026-11-23 12:00:00");
   });

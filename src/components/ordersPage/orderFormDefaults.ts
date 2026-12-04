@@ -3,15 +3,23 @@ import { parseDecimal, sumAmounts } from "@/utils/orderMath";
 import { formatPhone } from "@/utils/phone";
 import type { OrderFormValues } from "./orderFormTypes";
 
-/** Початкові значення форми нового замовлення: дата й локація, решта порожня чи за замовчуванням. */
-export function buildCreateDefaults(input: { today: string; locationId: string }): OrderFormValues {
+/**
+ * Початкові значення форми нового замовлення (ТЗ 6.3, D260): дата (за замовчуванням завтра),
+ * локація, останнє джерело цього менеджера, спосіб оплати з типу клієнта; решта порожня.
+ */
+export function buildCreateDefaults(input: {
+  date: string;
+  locationId: string;
+  sourceId?: string | null;
+  paymentKind?: string;
+}): OrderFormValues {
   return {
     locationId: input.locationId,
-    orderDate: input.today,
+    orderDate: input.date,
     iceTypeId: "",
     kgSold: "",
     kgToProduce: "",
-    sourceId: "",
+    sourceId: input.sourceId ?? "",
     deliveryMethod: "pickup",
     deliveryPrice: "",
     addressId: "",
@@ -23,7 +31,7 @@ export function buildCreateDefaults(input: { today: string; locationId: string }
     boxSales: [],
     products: [],
     boxOwnership: "ours",
-    paymentKind: "unknown",
+    paymentKind: input.paymentKind ?? "",
     comment: "",
     internalComment: "",
   };
@@ -87,7 +95,8 @@ export function buildEditDefaults(
       count: String(line.count),
     })),
     boxOwnership: order.boxOwnership,
-    paymentKind: order.paymentKind ?? "unknown",
+    // «Не вказано» у формі не вибирають (D258): поле порожнє, доки спосіб не оберуть.
+    paymentKind: !order.paymentKind || order.paymentKind === "unknown" ? "" : order.paymentKind,
     comment: order.comment ?? "",
     internalComment: order.internalComment ?? "",
   };

@@ -38,6 +38,7 @@ import {
   type CreateOrderInput,
   deleteDraftOrder,
   listOrders,
+  setOrderPaymentKind,
   type OrderListPage,
   type UpdateOrderInput,
   updateOrder,
@@ -223,7 +224,10 @@ export async function createOrderAction(
 
   const state = await runFormAction(
     async () => {
-      created = await createOrder(getDb(), actor, readCreateFields(formData));
+      created = await createOrder(getDb(), actor, readCreateFields(formData), {
+        manual: true,
+        npAddressPending: formData.get("npAddressPending") === "on",
+      });
     },
     { success: "Замовлення створено.", values },
   );
@@ -244,8 +248,16 @@ export async function updateOrderAction(
   return runFormAction(
     async () => {
       const id = readId(formData);
+      // Спосіб оплати обов'язковий у формі (D258): поле надіслане, але не вибране.
+      if (
+        formData.has("paymentKind") &&
+        ["", "unknown"].includes(readText(formData, "paymentKind"))
+      ) {
+        throw new ValidationError("Оберіть спосіб оплати.");
+      }
       await updateOrder(getDb(), actor, id, readUpdateFields(formData), {
         note: readOptionalText(formData, "note") ?? undefined,
+        manual: true,
       });
       refresh(id);
       notifyOrderChangedToday(getDb(), id, actor.id);
@@ -271,6 +283,22 @@ export async function transitionOrderAction(
       if (to.data === "confirmed") notifyOrderConfirmed(getDb(), id, actor.id);
     },
     { success: "Статус змінено.", values: echo(formData, ["to", "note"]) },
+  );
+}
+
+/** «Вказати спосіб оплати» на картці: власник дозаповнює «Не вказано» навіть після відправки (D258). */
+export async function setPaymentKindAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  return runFormAction(
+    async () => {
+      const id = readId(formData);
+      await setOrderPaymentKind(getDb(), actor, id, readText(formData, "paymentKind"));
+      refresh(id);
+    },
+    { success: "Спосіб оплати збережено.", values: echo(formData, ["paymentKind"]) },
   );
 }
 

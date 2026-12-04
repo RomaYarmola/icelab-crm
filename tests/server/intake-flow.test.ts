@@ -65,7 +65,7 @@ describe("чернетка в Telegram: відповідь бота й кноп�
       recipient_name: null,
       recipient_phone: null,
     },
-    payment_hint: null,
+    payment_hint: "fop",
     comment: null,
     unclear: [],
     ...overrides,
@@ -293,6 +293,20 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     expect(answers.at(-1)!.text).toContain("Оберіть справжнього клієнта");
     expect((await orderOf(noClient.orderId)).status).toBe("draft");
     expect(edited).toHaveLength(0);
+  });
+
+  it("чернетка без способу оплати створюється, але кнопка «Підтвердити» пояснює, що зробити (№4, D258)", async () => {
+    reset();
+    const noPayment = await draft(parsed({ payment_hint: null }));
+    expect((await orderOf(noPayment.orderId)).paymentKind).toBe("unknown");
+    const outcome = await handleCallback(
+      t.db,
+      callback(callbackData(noPayment.orderId, "confirm")),
+      deps,
+    );
+    expect(outcome).toMatchObject({ kind: "error" });
+    expect(answers.at(-1)!.text).toContain("Вкажіть спосіб оплати");
+    expect((await orderOf(noPayment.orderId)).status).toBe("draft");
   });
 
   it("«Відхилити»: чернетка видалена, заявка «відхилено», повторно відповідає, що вже відхилено", async () => {

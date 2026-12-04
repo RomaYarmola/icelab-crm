@@ -149,6 +149,12 @@ describe("позиції замовлення (D55)", () => {
     await expect(addOrderItem(t.db, t.users.owner, id, attempt)).rejects.toThrow("вкажіть причину");
     await addOrderItem(t.db, t.users.owner, id, attempt, { note: "Клієнт замовив ще" });
     expect(await total(id)).toBe("2400.00");
+    const { history } = (await getOrder(t.db, t.users.owner, id))!;
+    expect(history.at(-1)).toMatchObject({
+      fromStatus: "in_production",
+      toStatus: "in_production",
+      note: "Клієнт замовив ще",
+    });
   });
 
   it("після відправлення, у скасованому й закритому позиції не міняються нікому", async () => {

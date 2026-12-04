@@ -10,7 +10,25 @@ function uah(kopecks: number): string {
   return `${text}\u00a0₴`;
 }
 
-export type DebtMessageOrder = { number: number | null; orderDate: string; remaining: string };
+export type DebtMessageOrder = {
+  number: number | null;
+  orderDate: string;
+  remaining: string;
+  /** Спосіб оплати замовлення; без нього вважаємо оплату на рахунок (ФОП чи ТОВ). */
+  paymentKind?: string;
+};
+
+/**
+ * Чи платять це замовлення на рахунок (ФОП, ТОВ). Лише для таких є призначення платежу, реквізити й
+ * посилання на оплату; готівкові й без способу оплати показуємо сумою й номером (D262).
+ */
+export function isBankDebt(order: Pick<DebtMessageOrder, "paymentKind">): boolean {
+  return (
+    order.paymentKind === undefined ||
+    order.paymentKind === "fop" ||
+    order.paymentKind === "company"
+  );
+}
 
 /** Короткий запис номерів для призначення платежу: «1340, 1351 та 1360». */
 export function joinNumbers(numbers: readonly number[]): string {
@@ -41,7 +59,7 @@ const kopecksOf = (order: DebtMessageOrder) => Math.round(Number(order.remaining
  */
 export function splitPaymentGroups(orders: readonly DebtMessageOrder[]): PaymentGroup[] {
   const rows = orders
-    .filter((order) => order.number !== null)
+    .filter((order) => order.number !== null && isBankDebt(order))
     .slice()
     .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
   const groups: PaymentGroup[] = [];
@@ -80,45 +98,49 @@ export function cleanPaymentLink(value: string | undefined): string | null {
 /**
  * Повідомлення клієнтові з боргом і номерами замовлень (D197, ідея Романа): сума, перелік і готовий
  * текст призначення платежу. Якщо менеджер створив у сервісі посилання на оплату, воно додається
- * (`links` за порядком груп, D202). Реквізити, якщо задані, йдуть окремим блоком. CRM нічого не
- * надсилає: менеджер копіює текст.
+ * (`links` за порядком груп, D202). Реквізити, якщо задані, йдуть окремим блоком. Призначення,
+ * посилання й реквізити стосуються лише замовлень ФОП і ТОВ; готівкові й без способу оплати
+ * перелічені окремо, лише сумою й номером (D262). CRM нічого не надсилає: менеджер копіює текст.
  */
 export function buildDebtMessage(
   orders: readonly DebtMessageOrder[],
   requisites: string | null,
   links: readonly (string | undefined)[] = [],
 ): string {
-  const groups = splitPaymentGroups(orders);
-  if (groups.length === 0) return "";
-  const rows = orders.filter((order) => order.number !== null);
+  const rows = orders
+    .filter((order) => order.number !== null)
+    .slice()
+    .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+  if (rows.length === 0) return "";
+  const groups = splitPaymentGroups(rows);
+  const bank = rows.filter(isBankDebt);
+  const other = rows.filter((order) => !isBankDebt(order));
   const total = rows.reduce((sum, order) => sum + kopecksOf(order), 0);
-  const lines = [
-    "Добрий день! Нагадуємо про оплату.",
-    `До сплати: ${uah(total)}.`,
-    "Замовлення:",
-    ...rows
-      .slice()
-      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
-      .map(
-        (order) =>
-          `№${order.number} від ${formatIsoDate(order.orderDate)}: ${uah(kopecksOf(order))}`,
-      ),
-    "",
-  ];
-  if (groups.length === 1) {
-    const link = cleanPaymentLink(links[0]);
-    lines.push(`Будь ласка, у призначенні платежу вкажіть: «${groups[0]!.purpose}».`);
-    if (link) lines.push(`Оплатити за посиланням: ${link}`);
-  } else {
-    lines.push(`Оплату зручно зробити ${groups.length} платежами:`);
-    groups.forEach((group, index) => {
-      const link = cleanPaymentLink(links[index]);
-      lines.push(
-        `${index + 1}) ${uah(group.kopecks)}, призначення «${group.purpose}»${link ? `: ${link}` : "."}`,
-      );
-    });
+  const line = (order: DebtMessageOrder) =>
+    `№${order.number} від ${formatIsoDate(order.orderDate)}: ${uah(kopecksOf(order))}`;
+  const both = bank.length > 0 && other.length > 0;
+  const lines = ["Добрий день! Нагадуємо про оплату.", `До сплати: ${uah(total)}.`];
+  if (bank.length > 0) {
+    lines.push(both ? "Замовлення з оплатою на рахунок:" : "Замовлення:", ...bank.map(line), "");
+    if (groups.length === 1) {
+      const link = cleanPaymentLink(links[0]);
+      lines.push(`Будь ласка, у призначенні платежу вкажіть: «${groups[0]!.purpose}».`);
+      if (link) lines.push(`Оплатити за посиланням: ${link}`);
+    } else {
+      lines.push(`Оплату зручно зробити ${groups.length} платежами:`);
+      groups.forEach((group, index) => {
+        const link = cleanPaymentLink(links[index]);
+        lines.push(
+          `${index + 1}) ${uah(group.kopecks)}, призначення «${group.purpose}»${link ? `: ${link}` : "."}`,
+        );
+      });
+    }
+  }
+  if (other.length > 0) {
+    if (bank.length > 0) lines.push("");
+    lines.push(both ? "Інші замовлення:" : "Замовлення:", ...other.map(line));
   }
   const details = requisites?.trim();
-  if (details) lines.push("", "Реквізити для оплати:", details);
+  if (details && bank.length > 0) lines.push("", "Реквізити для оплати:", details);
   return lines.join("\n");
 }

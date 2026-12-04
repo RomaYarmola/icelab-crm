@@ -1,6 +1,6 @@
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import type { CashOrderView } from "@/server/cash";
-import { CASH_RECEIVING_STATUSES } from "@/server/cash-rules";
+import { CASH_RECEIVING_STATUSES, reversalBlockedHint } from "@/server/cash-rules";
 import { formatMoney } from "@/utils/formatNumber";
 import { formatIsoDate } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
@@ -127,9 +127,7 @@ export default function CashOrderCard({
         </ul>
       ) : null}
       {canReverse && settled && hasActiveEntries ? (
-        <Text variant="muted">
-          Щоб сторнувати запис, спершу поверніть замовлення зі статусу «Оплачено» на крок назад.
-        </Text>
+        <Text variant="muted">{reversalBlockedHint(order.status)}</Text>
       ) : null}
 
       {canAccept ? (

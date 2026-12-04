@@ -64,18 +64,59 @@ const textList = (value: unknown): string[] =>
     ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "")
     : [];
 
-/** Прибирає ключ з об'єкта будь-якої вкладеності: у журнал він потрапити не може. */
+/**
+ * Український номер у тексті: «+380501234567», «380 50 123 45 67», «(050) 123-45-67», «0501234567».
+ * Довші числа (номер ТТН з 14 цифр) не зачіпаємо: перед і після номера не може бути цифри.
+ */
+const PHONE_LIKE = /(?<!\d)(?:\+?38\s?)?\(?0\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g;
+
+/** Маска телефону для журналу (ТЗ §12): лишаємо початок і дві останні цифри, «+380*******67». */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 9) return phone;
+  const head = phone.trim().startsWith("+") ? `+${digits.slice(0, 3)}` : digits.slice(0, 3);
+  return `${head}${"*".repeat(digits.length - 5)}${digits.slice(-2)}`;
+}
+
+/** Маскує всі схожі на телефон числа в тексті (тексти помилок Нової Пошти). */
+export function maskPhonesInText(text: string): string {
+  return text.replace(PHONE_LIKE, (match) => maskPhone(match));
+}
+
+/**
+ * Готує дані для журналу: прибирає ключ з об'єкта будь-якої вкладеності, а телефони (поля `Phone`,
+ * `SendersPhone`, `RecipientsPhone` і будь-які інші з «phone» у назві) маскує (ТЗ §12, №8). Тексти
+ * помилок маскує `maskPhonesInText`.
+ */
 export function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets);
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([key, item]) => [
         key,
-        /api[_-]?key/i.test(key) ? "[прибрано]" : redactSecrets(item),
+        /api[_-]?key/i.test(key)
+          ? "[прибрано]"
+          : /phone/i.test(key) && typeof item === "string"
+            ? maskPhone(item)
+            : redactSecrets(item),
       ]),
     );
   }
   return value;
+}
+
+/** Відповідь у журналі: лише підсумок; телефони в текстах помилок і попереджень замасковані. */
+function maskResponse(response: unknown): object | null {
+  if (!response || typeof response !== "object") return null;
+  const { errors, warnings, ...rest } = response as {
+    errors?: string[];
+    warnings?: string[];
+  };
+  return {
+    ...rest,
+    ...(errors ? { errors: errors.map(maskPhonesInText) } : {}),
+    ...(warnings ? { warnings: warnings.map(maskPhonesInText) } : {}),
+  };
 }
 
 async function writeLog(
@@ -94,10 +135,10 @@ async function writeLog(
       service: "np",
       operation: `${entry.call.modelName}/${entry.call.calledMethod}`,
       request: redactSecrets({ methodProperties: entry.call.methodProperties ?? {} }) as object,
-      response: entry.response as object | null,
+      response: maskResponse(entry.response),
       status: entry.status,
       durationMs: entry.durationMs,
-      errorText: entry.errorText,
+      errorText: entry.errorText === null ? null : maskPhonesInText(entry.errorText),
     });
   } catch {
     // Збій запису в журнал не повинен ламати сам виклик.

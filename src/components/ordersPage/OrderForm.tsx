@@ -7,6 +7,8 @@ import {
   DELIVERY_METHOD_LABELS,
   SELECTABLE_DELIVERY_METHODS,
   PAYMENT_KIND_LABELS,
+  paymentKindForLegalType,
+  SELECTABLE_PAYMENT_KINDS,
 } from "@/constants/orders";
 import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
 import type { ClientAddressOption, ClientOwnBoxOption, OrderPricing } from "@/server/order-form";
@@ -59,6 +61,8 @@ interface OrderFormProps {
   policy?: EditPolicy;
   /** Для `edit`: поточна ціна за кг (рядок бази) для підказки; без неї підказки про ціну немає. */
   currentPrice?: string | null;
+  /** Для `create`: найраніша дозволена дата (ТЗ 6.3: учора для власника, сьогодні для менеджера). */
+  minDate?: string;
   /** Внутрішній коментар бачать і міняють лише власник і менеджер. */
   canSeeInternal: boolean;
   actions: OrderFormActions;
@@ -88,6 +92,7 @@ export default function OrderForm({
   initialClient,
   policy = CREATE_POLICY,
   currentPrice,
+  minDate,
   canSeeInternal,
   actions,
   submitLabel,
@@ -103,9 +108,35 @@ export default function OrderForm({
   const [templateApplied, setTemplateApplied] = useState(false);
   /** Адресу змінили вручну: тоді підстановка за замовчуванням її не перебиває. */
   const [addressTouched, setAddressTouched] = useState(false);
+  /** Спосіб оплати вибрали вручну: підстановка з типу клієнта його не перетирає (D258). */
+  const [paymentTouched, setPaymentTouched] = useState(false);
+  /** Нова Пошта без адреси: позначка «потребує уточнення» (D260). */
+  const [npAddressPending, setNpAddressPending] = useState(false);
 
   const set = <K extends keyof OrderFormValues>(name: K, value: OrderFormValues[K]) =>
     setValues((current) => ({ ...current, [name]: value }));
+
+  // Клієнта обирають при створенні й у чернетці (№2: чернетка з «Новий клієнт» із заявки).
+  const canPickClient = isCreate || (policy.core === "free" && policy.price === "free");
+  const clientChanged = !isCreate && client?.id !== initialClient?.id;
+  function pickClient(next: PickedClient | null) {
+    setClient(next);
+    if (next && !paymentTouched) {
+      const fromClient = paymentKindForLegalType(next.legalType);
+      // Нове замовлення: з типу клієнта (для фізособи порожньо). Зміна: лише якщо ще не вибрано.
+      setValues((current) =>
+        isCreate || current.paymentKind === "" ? { ...current, paymentKind: fromClient } : current,
+      );
+    }
+    if (isCreate) return;
+    // Адреса й власні бокси належали попередньому клієнту: прибираємо, далі підставиться нове.
+    setAddressTouched(false);
+    setValues((current) => ({
+      ...current,
+      addressId: "",
+      boxLines: current.boxLines.filter((line) => line.owner !== "client"),
+    }));
+  }
 
   // --- Підказки з сервера: ціна й надбавка, адреси клієнта, схожі замовлення, «як минулого разу».
   // Кожна відповідь прив'язана до ключа запиту: відповідь на застарілі дані не показуємо.
@@ -123,7 +154,7 @@ export default function OrderForm({
     data: OrderPricing | null;
   } | null>(null);
   useEffect(() => {
-    if (!isCreate || !clientId || !hasValidDate) return;
+    if (!(isCreate || clientChanged) || !clientId || !hasValidDate) return;
     let isCurrent = true;
     const timer = setTimeout(() => {
       actions
@@ -141,6 +172,7 @@ export default function OrderForm({
     };
   }, [
     isCreate,
+    clientChanged,
     clientId,
     hasValidDate,
     values.iceTypeId,
@@ -184,7 +216,7 @@ export default function OrderForm({
     ? addresses.filter((address) => fitsMethod(address) || address.id === values.addressId)
     : addresses;
   const autoAddressId =
-    isCreate && !addressTouched && fromSaved
+    (isCreate || clientChanged) && !addressTouched && fromSaved
       ? (shownAddresses.find((a) => a.isDefault) ?? shownAddresses[0])?.id
       : undefined;
   const addressId = autoAddressId ?? values.addressId;
@@ -276,7 +308,8 @@ export default function OrderForm({
         count: String(line.count),
       })),
       boxOwnership: source.boxOwnership,
-      paymentKind: source.paymentKind,
+      // «Не вказано» не переносимо: спосіб треба вибрати (D258).
+      paymentKind: source.paymentKind === "unknown" ? current.paymentKind : source.paymentKind,
     }));
     setToProduceTouched(false);
     setPrice("");
@@ -367,8 +400,8 @@ export default function OrderForm({
     <Form action={formAction}>
       {orderId ? <input type="hidden" name="id" value={orderId} /> : null}
 
-      {isCreate ? (
-        <ClientPicker value={client} onChange={setClient} searchClients={actions.searchClients} />
+      {canPickClient ? (
+        <ClientPicker value={client} onChange={pickClient} searchClients={actions.searchClients} />
       ) : client ? (
         <div className="flex flex-col gap-1.5">
           <Text variant="label">Клієнт</Text>
@@ -398,6 +431,7 @@ export default function OrderForm({
           label="Дата виконання"
           value={values.orderDate}
           onChange={(event) => set("orderDate", event.target.value)}
+          min={isCreate ? minDate : undefined}
           required
         />
         <CustomizedSelect
@@ -585,6 +619,28 @@ export default function OrderForm({
             <Text variant="muted">Спочатку оберіть клієнта, щоб вибрати його адресу.</Text>
           )
         ) : null}
+        {isCreate && isNp && !addressId ? (
+          <label className="flex min-h-11 items-center gap-3 text-body text-navy">
+            <input
+              type="checkbox"
+              name="npAddressPending"
+              checked={npAddressPending}
+              onChange={(event) => setNpAddressPending(event.target.checked)}
+              className="size-5 shrink-0 accent-navy"
+            />
+            Адреса потребує уточнення: накладну створять, коли адресу додадуть
+          </label>
+        ) : null}
+        {isNp && !chosenAddress?.recipientPhone ? (
+          <PhoneField
+            name="recipientPhone"
+            label="Телефон отримувача"
+            value={values.recipientPhone}
+            onChange={(event) => set("recipientPhone", event.target.value)}
+            hint="Для Нової Пошти обов'язковий: український номер +380."
+            required={isCreate}
+          />
+        ) : null}
         {!fromSaved && shownAddresses.length > 0 ? (
           <CustomizedSelect
             name="addressId"
@@ -663,19 +719,31 @@ export default function OrderForm({
         <CustomizedSelect
           name="paymentKind"
           label="Спосіб оплати"
-          options={Object.entries(PAYMENT_KIND_LABELS).map(([value, label]) => ({ value, label }))}
+          options={[
+            { value: "", label: "Оберіть спосіб оплати" },
+            ...SELECTABLE_PAYMENT_KINDS.map((value) => ({
+              value,
+              label: PAYMENT_KIND_LABELS[value],
+            })),
+          ]}
           value={values.paymentKind}
-          onChange={(event) => set("paymentKind", event.target.value)}
+          onChange={(event) => {
+            setPaymentTouched(true);
+            set("paymentKind", event.target.value);
+          }}
+          hint="Для ФОП і ТОВ підставляється з картки клієнта."
+          required
         />
         <CustomizedSelect
           name="sourceId"
           label="Джерело"
           options={[
-            { value: "", label: "Не вказано" },
+            { value: "", label: isCreate ? "Оберіть джерело" : "Не вказано" },
             ...options.sources.map((item) => ({ value: item.id, label: item.name })),
           ]}
           value={values.sourceId}
           onChange={(event) => set("sourceId", event.target.value)}
+          required={isCreate}
         />
       </fieldset>
 

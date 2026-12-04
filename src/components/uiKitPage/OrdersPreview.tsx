@@ -316,7 +316,7 @@ export default function OrdersPreview({
       <OrderFormContent
         mode="create"
         options={FORM_OPTIONS}
-        defaults={buildCreateDefaults({ today: TODAY, locationId: "preview-kyiv" })}
+        defaults={buildCreateDefaults({ date: TODAY, locationId: "preview-kyiv" })}
         initialClient={null}
         canSeeInternal={isOffice}
         actions={{ submit: action, ...formActions }}

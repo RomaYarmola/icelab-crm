@@ -3,7 +3,8 @@
  * лічильника «3 з 4», зсув відповіді. Чисті функції без браузера, щоб їх можна було перевірити тестом.
  */
 
-export type ScanMode = "issue" | "return";
+/** Видача, повернення або «Знайдено» для втраченого бокса (ТЗ 5.2, D106). */
+export type ScanMode = "issue" | "return" | "find";
 
 export type ScanResultKind = "ok" | "warning" | "error";
 

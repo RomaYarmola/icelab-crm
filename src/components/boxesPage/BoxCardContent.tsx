@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BoxStatusForm, { type BoxStatusChange } from "./BoxStatusForm";
 import TransferBoxForm from "./TransferBoxForm";
 import Disclosure from "../shared/disclosure/Disclosure";
 import type { FormAction } from "../clientsPage/clientActions";
@@ -19,10 +20,27 @@ interface BoxCardContentProps {
   canPrint: boolean;
   /** Власник може перемістити бокс «На складі» в іншу локацію: тоді є локації й дія. */
   transfer?: { locations: { id: string; name: string }[]; action: FormAction };
+  /** «Втрачено», «Знайдено», «Списати»: які дії дозволені цій ролі (ТЗ 5.2, D106). */
+  statusActions?: { allowed: BoxStatusChange[]; action: FormAction };
 }
 
+/** Яка дія можлива в якому стані бокса (ті самі правила, що в `box-rules.ts`). */
+const STATUS_FOR: Record<BoxStatusChange, readonly string[]> = {
+  lose: ["at_client"],
+  find: ["lost"],
+  retire: ["in_stock", "lost"],
+};
+
 /** Картка бокса (ТЗ 6.7): код, тип, де він і в кого, історія подій від нових до старих. */
-export default function BoxCardContent({ box, canPrint, transfer }: BoxCardContentProps) {
+export default function BoxCardContent({
+  box,
+  canPrint,
+  transfer,
+  statusActions,
+}: BoxCardContentProps) {
+  const available = (statusActions?.allowed ?? []).filter((change) =>
+    STATUS_FOR[change].includes(box.status),
+  );
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <BackLink href="/boxes">Бокси</BackLink>
@@ -78,6 +96,17 @@ export default function BoxCardContent({ box, canPrint, transfer }: BoxCardConte
           />
         </Disclosure>
       ) : null}
+
+      {statusActions
+        ? available.map((change) => (
+            <BoxStatusForm
+              key={`${change}-${box.status}`}
+              action={statusActions.action}
+              code={box.code}
+              change={change}
+            />
+          ))
+        : null}
 
       <section aria-labelledby="box-history" className="flex flex-col gap-3">
         <SectionTitle id="box-history">Історія</SectionTitle>

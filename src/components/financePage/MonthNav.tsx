@@ -14,12 +14,18 @@ interface MonthNavProps {
 export default function MonthNav({ path, month, currentMonth }: MonthNavProps) {
   return (
     <nav aria-label="Місяць" className="flex items-center justify-between gap-3">
-      <MainLink href={`${path}?month=${shiftMonth(month, -1)}`} className="whitespace-nowrap">
+      <MainLink
+        href={`${path}?month=${shiftMonth(month, -1)}`}
+        className="inline-flex min-h-11 items-center whitespace-nowrap"
+      >
         ← Раніше
       </MainLink>
       <Text variant="label">{monthTitle(month)}</Text>
       {month < currentMonth ? (
-        <MainLink href={`${path}?month=${shiftMonth(month, 1)}`} className="whitespace-nowrap">
+        <MainLink
+          href={`${path}?month=${shiftMonth(month, 1)}`}
+          className="inline-flex min-h-11 items-center whitespace-nowrap"
+        >
           Пізніше →
         </MainLink>
       ) : (

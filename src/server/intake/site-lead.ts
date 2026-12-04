@@ -211,15 +211,25 @@ export function isConsultation(body: unknown): boolean {
   return parsed.success && /консульт/i.test(parsed.data.lead.type ?? "");
 }
 
+/**
+ * Текст помилки схеми українською (Н11): власні повідомлення схеми лишаємо, англійські технічні
+ * тексти zod замінюємо загальним «Некоректний запит.» з назвою поля, щоб розробник сайту знайшов його.
+ */
+function siteLeadIssueText(
+  issue: { code: string; path: PropertyKey[]; message: string } | undefined,
+): string {
+  if (!issue) return "Некоректний запит.";
+  const field = issue.path.map(String).join(".");
+  if (field === "lead.phone" && issue.code !== "too_big") return "Вкажіть телефон.";
+  if (/[а-яіїєґ]/i.test(issue.message)) return issue.message;
+  return field ? `Некоректний запит: поле «${field}».` : "Некоректний запит.";
+}
+
 /** Перевірка тіла запиту без бази: схема й телефон. `null`, якщо все гаразд. */
 export function validateSiteLead(body: unknown): Extract<SiteLeadResult, { ok: false }> | null {
   const parsed = siteLeadSchema.safeParse(body);
   if (!parsed.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsed.error.issues[0]?.message ?? "Некоректний запит.",
-    };
+    return { ok: false, status: 400, error: siteLeadIssueText(parsed.error.issues[0]) };
   }
   if (!normalizePhone(parsed.data.lead.phone)) {
     return { ok: false, status: 422, error: "Не вдалося розпізнати телефон." };
@@ -235,11 +245,7 @@ export async function receiveSiteLead(
 ): Promise<SiteLeadResult> {
   const parsedBody = siteLeadSchema.safeParse(body);
   if (!parsedBody.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsedBody.error.issues[0]?.message ?? "Некоректний запит.",
-    };
+    return { ok: false, status: 400, error: siteLeadIssueText(parsedBody.error.issues[0]) };
   }
   const { lead, message, receivedAt } = parsedBody.data;
   const phone = normalizePhone(lead.phone);

@@ -2,6 +2,7 @@ import type { LoadMoreOrdersResult } from "@/app/(app)/orders/actions";
 import type { OrderListPage } from "@/server/orders";
 import {
   countActiveFilters,
+  emptyOrdersTitle,
   hasActiveSearch,
   type OrderListFilters,
 } from "@/utils/orderListParams";
@@ -91,11 +92,11 @@ export default function OrdersPageContent({
           ) : (
             <EmptyState
               icon={<OrdersIcon />}
-              title="Замовлень на цей день немає"
+              title={emptyOrdersTitle(filters)}
               description={
                 canCreate
-                  ? "Створіть замовлення або оберіть інший день."
-                  : "Оберіть інший день: замовлення з'являться тут."
+                  ? "Створіть замовлення або оберіть інші дати."
+                  : "Оберіть інші дати: замовлення з'являться тут."
               }
               action={
                 canCreate ? <ButtonLink href="/orders/new">Нове замовлення</ButtonLink> : undefined

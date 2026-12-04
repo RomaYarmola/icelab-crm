@@ -147,8 +147,11 @@ export default function ImportTab({ actions }: { actions: PaymentActions }) {
 
           {preview.errors.length > 0 ? (
             <Notification variant="warning" title="Деякі рядки не вдалося прочитати">
-              {preview.errors.map((item) => `рядок ${item.line}: ${item.message}`).join("; ")}. Їх
-              буде пропущено.
+              {/* Повідомлення вже закінчуються крапкою: не додаємо другу (Н10). */}
+              {preview.errors
+                .map((item) => `рядок ${item.line}: ${item.message.replace(/\.$/, "")}`)
+                .join("; ")}
+              . Їх буде пропущено.
             </Notification>
           ) : null}
 

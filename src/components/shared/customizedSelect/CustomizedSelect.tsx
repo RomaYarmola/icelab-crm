@@ -67,12 +67,22 @@ export default function CustomizedSelect({
   const selected = options.find((option) => option.value === current);
 
   // Скидання форми (після дії React очищає поля) повертає вибір до початкового, як у звичайного списку.
+  // Початкове значення може змінитися тим самим оновленням, що й скидання (після помилки сервер
+  // повертає введене, №9), а обробник ще тримає старе. Тому читаємо його з атрибута поля, коли
+  // React уже завершив оновлення, а не з замикання.
   useEffect(() => {
     const form = hiddenRef.current?.form;
     if (!form || value !== undefined) return;
-    const reset = () => setOwn(initial);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setOwn(hiddenRef.current?.dataset.initial ?? initial), 0);
+    };
     form.addEventListener("reset", reset);
-    return () => form.removeEventListener("reset", reset);
+    return () => {
+      clearTimeout(timer);
+      form.removeEventListener("reset", reset);
+    };
   }, [initial, value]);
 
   // Відкритий список: фокус на вибраному пункті (або першому), щоб стрілки працювали одразу.
@@ -152,6 +162,7 @@ export default function CustomizedSelect({
           type="text"
           name={name}
           value={current}
+          data-initial={initial}
           required={required}
           disabled={disabled}
           tabIndex={-1}

@@ -55,7 +55,9 @@ export default function AuditEntryCard({ entry, showSubject }: AuditEntryCardPro
       <Text>{entry.summary}</Text>
       {showSubject ? (
         entry.href ? (
-          <MainLink href={entry.href}>{entry.subject}</MainLink>
+          <MainLink href={entry.href} className="inline-flex min-h-11 items-center self-start">
+            {entry.subject}
+          </MainLink>
         ) : (
           <Text variant="muted">{entry.subject}</Text>
         )

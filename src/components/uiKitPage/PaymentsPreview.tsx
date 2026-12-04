@@ -168,6 +168,7 @@ const DEBTS = [
         remaining: "2250.00",
         days: 2,
         deliveryMethod: "np" as const,
+        paymentKind: "fop" as const,
       },
       {
         id: "o2",
@@ -176,6 +177,7 @@ const DEBTS = [
         remaining: "2250.00",
         days: 1,
         deliveryMethod: "our_delivery" as const,
+        paymentKind: "cash" as const,
       },
     ],
   },

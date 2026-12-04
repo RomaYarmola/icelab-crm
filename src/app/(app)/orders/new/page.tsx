@@ -20,8 +20,11 @@ import { getClientFormOptions } from "@/server/client-options";
 import { getClient } from "@/server/clients";
 import { getLocationFilter } from "@/server/location-filter";
 import { listActiveLocations } from "@/server/locations";
+import { paymentKindForLegalType } from "@/constants/orders";
+import { minOrderDate } from "@/server/order-manual-rules";
+import { lastSourceIdOf } from "@/server/order-form";
 import { can } from "@/server/permissions";
-import { isIsoDate, todayIso } from "@/utils/isoDate";
+import { addDays, isIsoDate, todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Нове замовлення" };
 
@@ -49,7 +52,14 @@ export default async function NewOrderPage({
 
   const clientId = z.uuid().safeParse(query.client).success ? query.client! : null;
   const preselected = clientId ? await getClient(db, user, clientId) : null;
-  const today = todayIso();
+  // Дата за замовчуванням завтра (ТЗ 6.3, D260), джерело як в останньому замовленні цього менеджера.
+  const tomorrow = addDays(todayIso(), 1);
+  const sourceId = await lastSourceIdOf(
+    db,
+    user,
+    options.sources.map((source) => source.id),
+  );
+  const client = preselected && !preselected.isDeleted ? preselected : null;
   const locationId = locationFilter.selectedId ?? user.locationId ?? locations[0]?.id ?? "";
 
   return (
@@ -64,14 +74,22 @@ export default async function NewOrderPage({
         products: await listOrderProducts(db),
       }}
       defaults={buildCreateDefaults({
-        today: query.date && isIsoDate(query.date) ? query.date : today,
+        date: query.date && isIsoDate(query.date) ? query.date : tomorrow,
         locationId,
+        sourceId,
+        paymentKind: paymentKindForLegalType(client?.legalType),
       })}
       initialClient={
-        preselected && !preselected.isDeleted
-          ? { id: preselected.id, code: preselected.code, name: preselected.name }
+        client
+          ? {
+              id: client.id,
+              code: client.code,
+              name: client.name,
+              legalType: client.legalType,
+            }
           : null
       }
+      minDate={minOrderDate(user.role)}
       canSeeInternal
       actions={{
         submit: createOrderAction,

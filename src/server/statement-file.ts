@@ -307,7 +307,10 @@ export function parseStatementDate(value: string): Date | null {
   }
   if (!parts) return null;
   const [y, m, d, h, mi, s] = parts as [number, number, number, number, number, number];
-  if (m < 1 || m > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return null;
+  if (m < 1 || m > 12 || h > 23 || mi > 59 || s > 59) return null;
+  // День за довжиною місяця (Н9): 31.02 не перетворюється на 03.03, а дає помилку рядка.
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (d < 1 || d > daysInMonth) return null;
   return kyivLocalToDate(y, m, d, h, mi, s);
 }
 

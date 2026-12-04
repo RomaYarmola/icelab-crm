@@ -30,6 +30,15 @@ export const DAY_PRESET_LABELS: Record<DayPreset, string> = {
 
 export const MAX_SEARCH_LENGTH = 100;
 
+/** Заголовок порожнього списку за вибраним періодом (Н2): «на цей день», «за цей тиждень» тощо. */
+export function emptyOrdersTitle(filters: Pick<OrderListFilters, "day" | "dateFrom" | "dateTo">) {
+  if (filters.day === "week") return "Замовлень за цей тиждень немає";
+  if (filters.day === "range" && filters.dateFrom !== filters.dateTo) {
+    return "Замовлень за цей період немає";
+  }
+  return "Замовлень на цей день немає";
+}
+
 export type OrderListFilters = {
   /** Вибраний день або «range», якщо дати вказано вручну. */
   day: DayPreset | "range";

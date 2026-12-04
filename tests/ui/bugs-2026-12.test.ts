@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { emptyOrdersTitle } from "@/utils/orderListParams";
+
+/**
+ * Охоронні перевірки виправлень із ручного тестування (docs/testing/bugs-2026-12.md), які видно лише
+ * в компонентах: серверну частину перевіряють тести в tests/server.
+ */
+
+const ROOT = process.cwd();
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+
+describe("ручне тестування 12.2026: екрани", () => {
+  it("№2: у чернетці без зафіксованої ціни клієнта можна змінити, і ціна перераховується", () => {
+    const form = read("src/components/ordersPage/OrderForm.tsx");
+    expect(form).toMatch(
+      /canPickClient\s*=\s*isCreate \|\| \(policy\.core === "free" && policy\.price === "free"\)/,
+    );
+    expect(form).toContain("{canPickClient ? (");
+    expect(form).toContain("(isCreate || clientChanged)");
+  });
+
+  it("№3: на картці бокса є кнопки «Втрачено / Знайдено / Списати» з підтвердженням", () => {
+    const card = read("src/components/boxesPage/BoxCardContent.tsx");
+    expect(card).toContain("BoxStatusForm");
+    expect(card).toContain("statusActions");
+    const form = read("src/components/boxesPage/BoxStatusForm.tsx");
+    expect(form).toContain("retire");
+    expect(form).toMatch(/не можна|скасувати/i);
+    const page = read("src/app/(app)/boxes/[code]/page.tsx");
+    expect(page).toContain("canDoBoxAction");
+  });
+
+  it("№3: сканер має третій режим «Знайдено»", () => {
+    const scanner = read("src/components/boxesPage/BoxScanner.tsx");
+    expect(scanner).toContain('find: "Знайдено"');
+    expect(scanner).toContain("grid-cols-3");
+  });
+
+  it("№7: при невідомому коді сканер пропонує створити бокси (лише тим, кому можна)", () => {
+    const scanner = read("src/components/boxesPage/BoxScanner.tsx");
+    expect(scanner).toContain("canCreateBoxes && entry.message === BOX_NOT_FOUND");
+    expect(scanner).toContain('href="/boxes/new"');
+    const route = read("src/app/api/boxes/orders/route.ts");
+    expect(route).toMatch(
+      /canCreateBoxes = user\.role === "owner" \|\| user\.role === "location_lead"/,
+    );
+  });
+
+  it("№9: список вибору після помилки сервера повертає введене значення, а не перше", () => {
+    const select = read("src/components/shared/customizedSelect/CustomizedSelect.tsx");
+    expect(select).toContain("data-initial={initial}");
+    expect(select).toContain("hiddenRef.current?.dataset.initial");
+    expect(select).toMatch(/setTimeout\(/);
+  });
+
+  it("Н6: «Замовлення створено як чернетку» лише поки воно чернетка", () => {
+    const card = read("src/components/ordersPage/OrderCardContent.tsx");
+    expect(card).toContain('notice === "created" && order.status === "draft"');
+  });
+
+  it("Н2: заголовок порожнього списку замовлень за вибраним періодом", () => {
+    const one = { dateFrom: "2026-12-04", dateTo: "2026-12-04" };
+    expect(emptyOrdersTitle({ day: "today", ...one })).toBe("Замовлень на цей день немає");
+    expect(emptyOrdersTitle({ day: "range", ...one })).toBe("Замовлень на цей день немає");
+    expect(emptyOrdersTitle({ day: "week", dateFrom: "2026-11-30", dateTo: "2026-12-06" })).toBe(
+      "Замовлень за цей тиждень немає",
+    );
+    expect(emptyOrdersTitle({ day: "range", dateFrom: "2026-12-01", dateTo: "2026-12-10" })).toBe(
+      "Замовлень за цей період немає",
+    );
+    const page = read("src/components/ordersPage/OrdersPageContent.tsx");
+    expect(page).toContain("title={emptyOrdersTitle(filters)}");
+  });
+
+  it("Н3: посилання мають область натискання від 44 px (Chip.tsx не змінюємо, D257)", () => {
+    for (const file of [
+      "src/components/ordersPage/ClientPicker.tsx",
+      "src/components/auditPage/AuditEntryCard.tsx",
+      "src/components/financePage/MonthNav.tsx",
+    ]) {
+      expect(read(file), file).toMatch(/<MainLink[^>]*className="[^"]*min-h-11/);
+    }
+  });
+
+  it("Н5: липка шапка не закриває поле, до якого прокручує браузер", () => {
+    expect(read("src/app/globals.css")).toMatch(/scroll-padding-top:\s*calc\(4rem/);
+  });
+
+  it("Н8: після зміни ціни картка не пише «зафіксовано при підтвердженні»", () => {
+    const list = read("src/components/ordersPage/OrderItemsList.tsx");
+    expect(list).toContain("Чинна ціна після зміни");
+    expect(list).toMatch(/priceChanges && priceChanges\.length > 0\s*\?\s*`Чинна ціна/);
+  });
+
+  it("Н10: помилки рядків виписки без подвійної крапки", () => {
+    const tab = read("src/components/paymentsPage/ImportTab.tsx");
+    expect(tab).toContain('item.message.replace(/\\.$/, "")');
+  });
+
+  it("сканер: у «Потребують уваги» всередині Notification немає <div> (абзац <p>)", () => {
+    const scanner = read("src/components/boxesPage/BoxScanner.tsx");
+    for (const block of scanner.split("<Notification").slice(1)) {
+      const body = block.slice(0, block.indexOf("</Notification>"));
+      expect(body).not.toMatch(/<div[\s>]/);
+    }
+  });
+});

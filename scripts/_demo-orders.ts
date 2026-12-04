@@ -276,6 +276,8 @@ export async function addDemoOrders(
       kgSold: spec.kg,
       price: spec.price,
       deliveryMethod: spec.delivery,
+      // Спосіб оплати обов'язковий для підтвердження (D258).
+      paymentKind: "fop",
       comment: spec.comment,
       internalComment: DEMO_ORDER_MARK,
     });

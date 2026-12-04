@@ -54,6 +54,8 @@ export async function setupOrderTests() {
       orderDate: ORDER_DATE,
       iceTypeId: ice16,
       kgSold: 30,
+      // Без способу оплати замовлення не підтверджується (D258); «не вказано» задають явно.
+      paymentKind: "fop",
       ...overrides,
     });
 

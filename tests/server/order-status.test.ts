@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { auditLog, orderItems, orderPriceChanges, orders } from "@/db/schema";
+import { auditLog, clientAddresses, orderItems, orderPriceChanges, orders } from "@/db/schema";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
 import {
@@ -32,6 +32,44 @@ describe("замовлення: переходи статусів і зміна 
     (await getOrder(t.db, t.users.owner, id))!.history.map(
       (h) => `${h.fromStatus ?? "∅"}>${h.toStatus}`,
     );
+
+  describe("чернетка Нової Пошти з бота чи сайту (№10, D260)", () => {
+    it("без адреси чи телефону +380 не підтверджується; з ними підтверджується", async () => {
+      const id = await draft();
+      await t.db
+        .update(orders)
+        .set({ deliveryMethod: "np", draftPayload: {}, recipientPhone: null })
+        .where(eq(orders.id, id));
+      await expect(transitionOrder(t.db, t.users.manager, id, "confirmed")).rejects.toThrow(
+        "Оберіть адресу Нової Пошти",
+      );
+      const [address] = await t.db
+        .insert(clientAddresses)
+        .values({
+          clientId: t.client.id,
+          kind: "np_warehouse",
+          cityText: "Львів",
+          npWarehouseNumber: "5",
+        })
+        .returning();
+      await t.db.update(orders).set({ addressId: address!.id }).where(eq(orders.id, id));
+      await expect(transitionOrder(t.db, t.users.manager, id, "confirmed")).rejects.toThrow(
+        "телефон отримувача",
+      );
+      await t.db.update(orders).set({ recipientPhone: "+380501112233" }).where(eq(orders.id, id));
+      expect((await transitionOrder(t.db, t.users.manager, id, "confirmed")).status).toBe(
+        "confirmed",
+      );
+    });
+
+    it("замовлення з форми (без даних розбору) ця перевірка не зачіпає", async () => {
+      const id = await draft();
+      await t.db.update(orders).set({ deliveryMethod: "np" }).where(eq(orders.id, id));
+      expect((await transitionOrder(t.db, t.users.manager, id, "confirmed")).status).toBe(
+        "confirmed",
+      );
+    });
+  });
 
   describe("крок назад на «Оплачено» (D69)", () => {
     it("повернення з «Закрито» на «Оплачено» не закриває замовлення знову", async () => {

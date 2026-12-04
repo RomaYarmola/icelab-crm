@@ -324,7 +324,8 @@ describe("готівка: запис, оплата, сторно, підсумо
       await recordCashEntry(t.db, t.users.owner, { orderId: paid, amount: "2250" });
       const [paidEntry] = await entriesOf(paid);
       await expect(reverseCashEntry(t.db, t.users.owner, paidEntry!.id, "Помилка")).rejects.toThrow(
-        "поверніть замовлення",
+        // Н7: підказка називає поточний статус (тут уже «Закрито») і шлях назад.
+        "в статусі «Закрито»",
       );
     });
 

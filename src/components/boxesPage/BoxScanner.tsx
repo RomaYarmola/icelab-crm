@@ -82,6 +82,15 @@ const sendBatch: SendBatch = async (items) => {
 
 type OrdersSource = "live" | "cached" | "none";
 
+const MODE_LABELS: Record<ScanMode, string> = {
+  issue: "Видача",
+  return: "Повернення",
+  find: "Знайдено",
+};
+
+/** Відповідь сервера на код, якого немає в реєстрі (`recordBoxEvent`). */
+const BOX_NOT_FOUND = "Бокс не знайдено.";
+
 /**
  * Сканер боксів (B9, ТЗ 6.7, §9, D107, D110, D112): режим «Видача» чи «Повернення», камера (дозвіл
  * питається за натисканням), ручний ввід коду, рядок про кожен скан і лічильник «3 з 4». Кожен
@@ -103,6 +112,7 @@ export default function BoxScanner() {
   const [flash, setFlash] = useState<"ok" | "error" | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
+  const [canCreateBoxes, setCanCreateBoxes] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const stopRef = useRef<(() => void) | null>(null);
@@ -175,8 +185,13 @@ export default function BoxScanner() {
       try {
         const response = await fetch("/api/boxes/orders");
         if (response.ok) {
-          const data = (await response.json()) as { date: string; orders: BoxIssueOrder[] };
+          const data = (await response.json()) as {
+            date: string;
+            orders: BoxIssueOrder[];
+            canCreateBoxes?: boolean;
+          };
           fresh = data.orders;
+          setCanCreateBoxes(data.canCreateBoxes === true);
           await storeRef.current.meta?.set("orders", data);
         }
       } catch {
@@ -192,6 +207,7 @@ export default function BoxScanner() {
         if (cached) {
           list = cached.orders;
           source = "cached";
+          setCanCreateBoxes((cached as { canCreateBoxes?: boolean }).canCreateBoxes === true);
         }
       }
       setOrders(list ?? []);
@@ -372,21 +388,21 @@ export default function BoxScanner() {
         </Notification>
       ) : null}
 
-      <div role="group" aria-label="Режим" className="grid grid-cols-2 gap-2">
-        {(["issue", "return"] as const).map((value) => (
+      <div role="group" aria-label="Режим" className="grid grid-cols-3 gap-2">
+        {(["issue", "return", "find"] as const).map((value) => (
           <button
             key={value}
             type="button"
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
             className={cn(
-              "min-h-13 rounded-field border px-4 text-lead font-bold transition",
+              "min-h-13 rounded-field border px-2 text-lead font-bold transition",
               mode === value
                 ? "border-transparent bg-navy text-white"
                 : "border-grey-field bg-grey-light text-navy",
             )}
           >
-            {value === "issue" ? "Видача" : "Повернення"}
+            {MODE_LABELS[value]}
           </button>
         ))}
       </div>
@@ -422,8 +438,10 @@ export default function BoxScanner() {
             />
           </>
         )
-      ) : (
+      ) : mode === "return" ? (
         <Text variant="muted">Скануйте бокс, який привіз клієнт: систему сама знайде клієнта.</Text>
+      ) : (
+        <Text variant="muted">Скануйте бокс, що числився втраченим: він повернеться на склад.</Text>
       )}
 
       {mode === "issue" && order ? (
@@ -500,11 +518,12 @@ export default function BoxScanner() {
           <Text variant="label">Потребують уваги</Text>
           {attention.map((item) => (
             <Notification key={item.queueId} variant="error">
-              <div className="flex flex-col gap-2">
+              {/* Усередині абзацу Notification лише рядкові теги (блоковий тег у p ламає гідратацію). */}
+              <span className="flex flex-col gap-2">
                 <span>
                   <strong>{item.code}</strong>: {item.message}
                 </span>
-                <div className="flex gap-2">
+                <span className="flex gap-2">
                   <MainButton
                     fullWidth={false}
                     size="sm"
@@ -530,8 +549,8 @@ export default function BoxScanner() {
                   >
                     Видалити
                   </MainButton>
-                </div>
-              </div>
+                </span>
+              </span>
             </Notification>
           ))}
         </section>
@@ -546,6 +565,17 @@ export default function BoxScanner() {
             }
           >
             <strong>{entry.code}</strong>: {entry.message}
+            {canCreateBoxes && entry.message === BOX_NOT_FOUND ? (
+              <>
+                {" "}
+                <Link
+                  href="/boxes/new"
+                  className="inline-flex min-h-11 items-center font-semibold text-blue underline"
+                >
+                  Створити нові бокси
+                </Link>
+              </>
+            ) : null}
           </Notification>
         ))}
       </section>

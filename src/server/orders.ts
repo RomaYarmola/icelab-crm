@@ -52,6 +52,8 @@ import {
   saveOrderBoxLines,
 } from "./order-boxes";
 import { ForbiddenError, type AppUser, requirePermission, requireRole } from "./guards";
+import { recordChangeNote } from "./order-change-note";
+import { assertManualOrder, assertOrderDateAllowed } from "./order-manual-rules";
 import { DEFAULT_UNIT, newItemSchema } from "./order-item-schema";
 import { canDeleteDraft, editPolicy, suggestMarkupPercent } from "./order-rules";
 import {
@@ -399,6 +401,12 @@ export async function createOrder(
   db: AnyPgDatabase,
   actor: AppUser,
   input: CreateOrderInput,
+  /**
+   * `manual`: замовлення з форми, діють правила ТЗ 6.3 (дата, кг, спосіб оплати, джерело, Нова
+   * Пошта). Чернетки з бота й сайту створюються без них. `npAddressPending`: позначка «адреса
+   * потребує уточнення» (не зберігається: Нова Пошта без адреси й так не дає створити ТТН).
+   */
+  options: { manual?: boolean; npAddressPending?: boolean; now?: Date } = {},
 ): Promise<CreatedOrder> {
   requirePermission(actor, "orders", "write", { anyLocation: true });
   requireRole(actor, "owner", "manager");
@@ -441,6 +449,19 @@ export async function createOrder(
   assertDeliveryAllowed(productLines, method);
   const deliveryPrice = parseDeliveryPrice(data.deliveryPrice);
   assertDeliveryPriceAllowed(deliveryPrice, method);
+  if (options.manual) {
+    assertOrderDateAllowed(actor.role, data.orderDate, options.now);
+    assertManualOrder({
+      kgSold: parseDecimal(kgSold),
+      hasOtherGoods: boxSales.length > 0 || productLines.length > 0,
+      paymentKind: data.paymentKind,
+      sourceId: data.sourceId,
+      deliveryMethod: method,
+      addressId: data.addressId,
+      npAddressPending: options.npAddressPending === true,
+      recipientPhone,
+    });
+  }
   const auto = await autoValues(db, {
     clientId: data.clientId,
     iceTypeId,
@@ -531,7 +552,8 @@ export async function updateOrder(
   actor: AppUser,
   orderId: string,
   patch: UpdateOrderInput,
-  options: { note?: string } = {},
+  /** `manual`: зміна з форми, нова дата перевіряється за ТЗ 6.3 (№5); чернетки з бота ні. */
+  options: { note?: string; manual?: boolean; now?: Date } = {},
 ): Promise<void> {
   const data = parseInput(updateOrderSchema, patch);
   const order = await loadOrderRow(db, orderId);
@@ -541,9 +563,20 @@ export async function updateOrder(
   const changed = Object.fromEntries(
     Object.entries(data).filter(([, value]) => value !== undefined),
   ) as typeof data;
+  // Форма надсилає клієнта завжди, коли його можна вибрати: той самий клієнт це не зміна.
+  if (changed.clientId === order.clientId) delete changed.clientId;
+  // Дату перевіряємо лише тоді, коли її справді змінюють (старі замовлення лишаються редагованими).
+  const dateChanged = changed.orderDate !== undefined && changed.orderDate !== order.orderDate;
   const keys = Object.keys(changed);
   if (keys.length === 0) return;
   const touches = (...names: string[]) => names.some((name) => name in changed);
+
+  if (options.manual && dateChanged) {
+    assertOrderDateAllowed(actor.role, changed.orderDate!, options.now);
+  }
+  if (changed.paymentKind === "unknown" && order.paymentKind !== "unknown") {
+    throw new ValidationError("Оберіть спосіб оплати.");
+  }
 
   if (touches(...CORE_KEYS)) {
     if (policy.core === "none") throw new ForbiddenError("Ці поля вже не можна змінювати.");
@@ -804,6 +837,12 @@ export async function updateOrder(
       if (boxSalesPrepared) await saveBoxSaleItems(tx, order.id, boxSalesPrepared);
       if (productsPrepared !== undefined) await saveProductLines(tx, order.id, productsPrepared);
       if (deliveryPrice !== undefined) await saveDeliveryItem(tx, order.id, deliveryPrice);
+      await recordChangeNote(tx, {
+        orderId: order.id,
+        status: order.status,
+        actorId: actor.id,
+        note: options.note,
+      });
       // Позиція «Лід» іде за полями замовлення (D55).
       const itemSet: Partial<typeof orderItems.$inferInsert> = {};
       if (touches("kgSold")) itemSet.qty = kgSold;
@@ -818,6 +857,37 @@ export async function updateOrder(
     },
     { note: options.note },
   );
+}
+
+const definedPaymentKind = z.enum(
+  ["cash", "fop", "company"],
+  "Оберіть спосіб оплати: готівка, ФОП чи ТОВ.",
+);
+
+/**
+ * Дозаповнює спосіб оплати в замовленні, де його не вказали (D258, пункт 4): лише власник, у будь-
+ * якому статусі (і після відправки), лише з «Не вказано» на визначений. Решта полів не змінюється.
+ */
+export async function setOrderPaymentKind(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  orderId: string,
+  kind: string,
+): Promise<void> {
+  requireRole(actor, "owner");
+  const paymentKindValue = parseInput(definedPaymentKind, kind);
+  const order = await loadOrderRow(db, orderId);
+  await withActor(db, actor.id, async (tx) => {
+    const [current] = await tx
+      .select({ paymentKind: orders.paymentKind })
+      .from(orders)
+      .where(eq(orders.id, order.id))
+      .for("update");
+    if (!current || current.paymentKind !== "unknown") {
+      throw new ValidationError("Спосіб оплати вже вказано: змініть його у формі замовлення.");
+    }
+    await tx.update(orders).set({ paymentKind: paymentKindValue }).where(eq(orders.id, order.id));
+  });
 }
 
 /** Видаляє чернетку (м'яко). Решту замовлень не видаляють, а скасовують (D58). */

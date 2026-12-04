@@ -21,6 +21,7 @@ import OrderHistory from "./OrderHistory";
 import OrderPayments, { type OrderPaymentView } from "./OrderPayments";
 import OrderShipment, { type ShipmentActions } from "./OrderShipment";
 import OrderItemsList from "./OrderItemsList";
+import OrderPaymentKindForm from "./OrderPaymentKindForm";
 import OrderPriceForm from "./OrderPriceForm";
 import OrderSummary from "./OrderSummary";
 import OrderTransitions from "./OrderTransitions";
@@ -36,8 +37,8 @@ interface OrderCardContentProps {
     canDeleteDraft: boolean;
     /** Роль може змінювати щось у замовленні (кнопка «Змінити»). */
     canEdit: boolean;
-    /** Роль керує додатковими позиціями (власник і менеджер, поки основні поля відкриті). */
-    /** Зміни позицій потребують причини: замовлення вже у виробництві. */
+    /** Власник дозаповнює спосіб оплати замовлення з «Не вказано» (D258). */
+    canSetPaymentKind?: boolean;
   };
   actions: OrderCardActions;
   /** Посилання «Готівка» на екран готівки (ролі, що читають готівку, по готівкових замовленнях). */
@@ -81,7 +82,7 @@ export default function OrderCardContent({
     <div className="flex max-w-xl flex-col gap-6">
       <BackLink href="/orders">Замовлення</BackLink>
 
-      {notice === "created" ? (
+      {notice === "created" && order.status === "draft" ? (
         <Notification variant="success">Замовлення створено як чернетку.</Notification>
       ) : null}
       {isCancelled ? (
@@ -141,6 +142,9 @@ export default function OrderCardContent({
       ) : null}
       {bankPayments ? <OrderPayments payments={bankPayments} /> : null}
       {canChangePrice ? <OrderPriceForm orderId={order.id} action={actions.changePrice} /> : null}
+      {permissions.canSetPaymentKind && actions.setPaymentKind ? (
+        <OrderPaymentKindForm orderId={order.id} action={actions.setPaymentKind} />
+      ) : null}
 
       <OrderHistory history={order.history} />
       {changeHistory ? (

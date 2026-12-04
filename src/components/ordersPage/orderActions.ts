@@ -5,4 +5,6 @@ export interface OrderCardActions {
   transition: FormAction;
   changePrice: FormAction;
   remove: FormAction;
+  /** «Вказати спосіб оплати» (власник, замовлення з «Не вказано», D258). */
+  setPaymentKind?: FormAction;
 }
