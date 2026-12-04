@@ -35,7 +35,9 @@ describe("ручне тестування 12.2026: екрани", () => {
   it("№3: сканер має третій режим «Знайдено»", () => {
     const scanner = read("src/components/boxesPage/BoxScanner.tsx");
     expect(scanner).toContain('find: "Знайдено"');
-    expect(scanner).toContain("grid-cols-3");
+    // Три кнопки за шириною підпису з перенесенням: у рівні третини «Повернення» на телефоні не влазить.
+    expect(scanner).toContain('aria-label="Режим" className="flex flex-wrap gap-2"');
+    expect(scanner).toContain("min-h-13 flex-auto");
   });
 
   it("№7: при невідомому коді сканер пропонує створити бокси (лише тим, кому можна)", () => {
@@ -53,6 +55,15 @@ describe("ручне тестування 12.2026: екрани", () => {
     expect(select).toContain("data-initial={initial}");
     expect(select).toContain("hiddenRef.current?.dataset.initial");
     expect(select).toMatch(/setTimeout\(/);
+  });
+
+  it("№10: позначка «адреса потребує уточнення» є і при зміні, і переживає скидання форми", () => {
+    const form = read("src/components/ordersPage/OrderForm.tsx");
+    expect(form).toContain("{isNp && !addressId && needsNpAddress ? (");
+    expect(form).toContain("defaultChecked={npAddressPending}");
+    expect(form).toContain("required={needsNpPhone}");
+    // Прибрану адресу надсилаємо навіть тоді, коли списку адрес на екрані немає.
+    expect(form).toContain('{clearsAddress ? <input type="hidden" name="addressId" value="" />');
   });
 
   it("Н6: «Замовлення створено як чернетку» лише поки воно чернетка", () => {

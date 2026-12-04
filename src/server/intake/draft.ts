@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { canChargeDelivery } from "@/constants/orders";
-import { clients, orderSources, products } from "@/db/schema";
+import { clients, orders, orderSources, products } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { normalizeClientCode } from "@/utils/clientCode";
 import { isIsoDate } from "@/utils/isoDate";
@@ -65,7 +65,17 @@ export type DraftBuild = {
   clientId: string;
   /** Клієнта не визначено: у чернетці «Новий клієнт». */
   isPlaceholder: boolean;
+  /** Клієнт, якого впізнано в самому повідомленні; `null`, якщо не впізнано. */
+  recognizedClientId: string | null;
   unclear: string[];
+};
+
+/** Клієнт чернетки, яку оновлює змінене повідомлення. */
+export type PreviousClient = {
+  /** Справжній клієнт, що зараз у чернетці (його міг вибрати менеджер); `null`: «Новий клієнт». */
+  draftClientId: string | null;
+  /** Клієнт, якого востаннє впізнано в самому повідомленні. */
+  namedClientId: string | null;
 };
 
 const PAYMENT_KINDS = { cash: "cash", fop: "fop", company: "company" } as const;
@@ -104,6 +114,33 @@ async function resolveClient(
   return null;
 }
 
+/** Що з клієнтом чернетки перед її оновленням за зміненим повідомленням. */
+export async function loadPreviousClient(
+  db: AnyPgDatabase,
+  orderId: string,
+): Promise<PreviousClient | undefined> {
+  const [row] = await db
+    .select({
+      clientId: orders.clientId,
+      isPlaceholder: clients.isPlaceholder,
+      payload: orders.draftPayload,
+    })
+    .from(orders)
+    .innerJoin(clients, eq(clients.id, orders.clientId))
+    .where(eq(orders.id, orderId));
+  if (!row) return undefined;
+  const payload = row.payload as {
+    namedClientId?: string | null;
+    parsed?: ParseResult;
+  } | null;
+  // Чернетки, створені раніше, запису про названого клієнта не мають: впізнаємо з їхнього розбору.
+  let namedClientId = payload?.namedClientId;
+  if (namedClientId === undefined) {
+    namedClientId = payload?.parsed?.client ? await resolveClient(db, payload.parsed.client) : null;
+  }
+  return { draftClientId: row.isPlaceholder ? null : row.clientId, namedClientId };
+}
+
 /** Будує вхід для `createOrder` з результату розбору. Нічого не записує. */
 export async function buildDraft(
   db: AnyPgDatabase,
@@ -114,6 +151,11 @@ export async function buildDraft(
     messageDay: string;
     dictionaries: DraftDictionaries;
     sourceCode?: "telegram" | "site";
+    /**
+     * Лише для зміненого повідомлення: клієнт чернетки (його міг вибрати менеджер) лишається, доки
+     * в повідомленні не з'явиться інший упізнаний клієнт, ніж був названий раніше.
+     */
+    previous?: PreviousClient;
   },
 ): Promise<DraftBuild> {
   const unclear = [...parsed.unclear];
@@ -131,12 +173,23 @@ export async function buildDraft(
     kg_sold: whole(parsed.kg_sold, "Продано"),
     kg_to_produce: whole(parsed.kg_to_produce, "Виготовити"),
   };
-  const resolved = await resolveClient(db, parsed.client);
+  const recognized = await resolveClient(db, parsed.client);
+  const namedAnew = recognized !== null && recognized !== context.previous?.namedClientId;
+  const kept = namedAnew ? null : (context.previous?.draftClientId ?? null);
+  const resolved = kept ?? recognized;
   const isPlaceholder = resolved === null;
   const clientId = resolved ?? (await ensurePlaceholderClient(db));
+  const guess = parsed.client.name_guess ? `: «${parsed.client.name_guess}»` : "";
   if (isPlaceholder) {
-    const guess = parsed.client.name_guess ? `: «${parsed.client.name_guess}»` : "";
     unclear.push(`Клієнта не визначено${guess}. Оберіть клієнта перед підтвердженням.`);
+  } else if (!recognized) {
+    unclear.push(
+      `Клієнта в повідомленні не визначено${guess}. Лишили клієнта з чернетки, перевірте.`,
+    );
+  } else if (recognized !== resolved) {
+    unclear.push(
+      "У повідомленні інший клієнт, ніж у чернетці. Лишили клієнта з чернетки, перевірте.",
+    );
   }
 
   let orderDate = parsed.order_date;
@@ -274,5 +327,5 @@ export async function buildDraft(
       );
     }
   }
-  return { input, clientId, isPlaceholder, unclear };
+  return { input, clientId, isPlaceholder, recognizedClientId: recognized, unclear };
 }

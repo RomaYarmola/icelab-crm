@@ -221,6 +221,19 @@ export default function OrderForm({
       : undefined;
   const addressId = autoAddressId ?? values.addressId;
   const chosenAddress = addresses.find((address) => address.id === addressId) ?? null;
+  // Адресу прибрали (змінили клієнта чи вибрали «Не вибрано»), а списку, з якого її вибирати, немає:
+  // порожнє значення надсилаємо прихованим полем, інакше в замовленні лишиться стара адреса.
+  const clearsAddress =
+    !isCreate &&
+    defaults.addressId !== "" &&
+    !addressId &&
+    addressesResult?.key === clientId &&
+    shownAddresses.length === 0;
+  // Нова Пошта (D260): у новому замовленні адреса (чи позначка) й телефон потрібні завжди, а в
+  // наявному коли спосіб став Новою Поштою чи адресу змінили. Записаний телефон стерти не можна.
+  const needsNpAddress =
+    isCreate || defaults.deliveryMethod !== "np" || addressId !== defaults.addressId;
+  const needsNpPhone = needsNpAddress || defaults.recipientPhone !== "";
 
   // Бокси клієнта: обираємо, коли тара клієнтська (D164).
   const [ownBoxesResult, setOwnBoxesResult] = useState<{
@@ -619,12 +632,15 @@ export default function OrderForm({
             <Text variant="muted">Спочатку оберіть клієнта, щоб вибрати його адресу.</Text>
           )
         ) : null}
-        {isCreate && isNp && !addressId ? (
+        {clearsAddress ? <input type="hidden" name="addressId" value="" /> : null}
+        {isNp && !addressId && needsNpAddress ? (
           <label className="flex min-h-11 items-center gap-3 text-body text-navy">
             <input
               type="checkbox"
               name="npAddressPending"
-              checked={npAddressPending}
+              // Не `checked`: скидання форми після дії (і після помилки) зняло б позначку, а
+              // `defaultChecked`, що йде за станом, повертає її.
+              defaultChecked={npAddressPending}
               onChange={(event) => setNpAddressPending(event.target.checked)}
               className="size-5 shrink-0 accent-navy"
             />
@@ -638,7 +654,7 @@ export default function OrderForm({
             value={values.recipientPhone}
             onChange={(event) => set("recipientPhone", event.target.value)}
             hint="Для Нової Пошти обов'язковий: український номер +380."
-            required={isCreate}
+            required={needsNpPhone}
           />
         ) : null}
         {!fromSaved && shownAddresses.length > 0 ? (

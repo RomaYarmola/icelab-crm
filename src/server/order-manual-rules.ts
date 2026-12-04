@@ -29,6 +29,24 @@ export function assertOrderDateAllowed(role: UserRole, date: string, now: Date =
 /** Телефон отримувача для Нової Пошти: український мобільний у форматі +380XXXXXXXXX. */
 export const isUaPhone = (phone: string | null | undefined) => /^\+380\d{9}$/.test(phone ?? "");
 
+/** Нова Пошта: збережена адреса клієнта або позначка «адреса потребує уточнення» (D260). */
+function assertNpAddress(addressId: string | null | undefined, npAddressPending: boolean) {
+  if (!addressId && !npAddressPending) {
+    throw new ValidationError(
+      "Для Нової Пошти оберіть адресу клієнта або позначте «Адреса потребує уточнення».",
+    );
+  }
+}
+
+/** Нова Пошта: телефон отримувача у форматі +380XXXXXXXXX (D260). */
+function assertNpPhone(phone: string | null | undefined) {
+  if (!isUaPhone(phone)) {
+    throw new ValidationError(
+      "Для Нової Пошти потрібен телефон отримувача у форматі +380XXXXXXXXX.",
+    );
+  }
+}
+
 export type ManualOrderFacts = {
   kgSold: number;
   /** Є продаж боксів чи товар без льоду (D174, D176): тоді замовлення можливе без кг. */
@@ -53,15 +71,31 @@ export function assertManualOrder(facts: ManualOrderFacts) {
   }
   if (!facts.sourceId) throw new ValidationError("Оберіть джерело замовлення.");
   if (facts.deliveryMethod === "np") {
-    if (!facts.addressId && !facts.npAddressPending) {
-      throw new ValidationError(
-        "Для Нової Пошти оберіть адресу клієнта або позначте «Адреса потребує уточнення».",
-      );
-    }
-    if (!isUaPhone(facts.recipientPhone)) {
-      throw new ValidationError(
-        "Для Нової Пошти потрібен телефон отримувача у форматі +380XXXXXXXXX.",
-      );
-    }
+    assertNpAddress(facts.addressId, facts.npAddressPending);
+    assertNpPhone(facts.recipientPhone);
+  }
+}
+
+export type DeliveryFacts = {
+  deliveryMethod: string;
+  addressId: string | null;
+  recipientPhone: string | null;
+};
+
+/**
+ * Нова Пошта при зміні замовлення з форми (D260): адресу чи позначку вимагаємо, коли спосіб став
+ * Новою Поштою або адресу змінили, телефон ще й тоді, коли змінили сам телефон. Замовлення без цих
+ * даних (старі, чернетки з бота й сайту) редагуються далі, доки цих полів не чіпають.
+ */
+export function assertManualNpChange(
+  before: DeliveryFacts,
+  after: DeliveryFacts,
+  npAddressPending: boolean,
+) {
+  if (after.deliveryMethod !== "np") return;
+  const addressChanged = before.deliveryMethod !== "np" || after.addressId !== before.addressId;
+  if (addressChanged) assertNpAddress(after.addressId, npAddressPending);
+  if (addressChanged || after.recipientPhone !== before.recipientPhone) {
+    assertNpPhone(after.recipientPhone);
   }
 }

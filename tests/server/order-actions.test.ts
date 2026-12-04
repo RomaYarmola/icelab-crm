@@ -15,7 +15,7 @@ import {
   updateOrderAction,
 } from "@/app/(app)/orders/actions";
 import { getDb } from "@/db/client";
-import { orderSources, orders } from "@/db/schema";
+import { clientAddresses, orderSources, orders } from "@/db/schema";
 import { requireUser } from "@/server/auth";
 import type { UserRole } from "@/server/permissions";
 import { INITIAL_FORM_STATE, type FormState } from "@/utils/formState";
@@ -146,6 +146,74 @@ describe("серверні дії розділу «Замовлення»", () =
       expect((await run(updateOrderAction, { id, paymentKind: "" })).message).toBe(
         "Оберіть спосіб оплати.",
       );
+    });
+
+    it("зміна на Нову Пошту чи її даних: адреса чи позначка й телефон +380 (D260)", async () => {
+      const edit = (id: string, fields: Record<string, string>) =>
+        run(updateOrderAction, { id, deliveryMethod: "np", ...fields });
+      // Самовивіз → Нова Пошта.
+      const pickup = await t.create({ deliveryMethod: "pickup" });
+      expect((await edit(pickup.id, {})).message).toContain("Адреса потребує уточнення");
+      expect((await edit(pickup.id, { npAddressPending: "on" })).message).toContain("+380");
+      expect((await row(pickup.id)).deliveryMethod).toBe("pickup");
+      expect(
+        (await edit(pickup.id, { npAddressPending: "on", recipientPhone: "050 123 45 67" })).status,
+      ).toBe("success");
+      // Записаний телефон не стирають і не міняють на іноземний; позначку вдруге не питаємо.
+      expect((await edit(pickup.id, { recipientPhone: "" })).message).toContain("+380");
+      expect((await edit(pickup.id, { recipientPhone: "+48 501 234 567" })).message).toContain(
+        "+380",
+      );
+      expect(
+        await edit(pickup.id, { recipientPhone: "+380501234567", kgSold: "40" }),
+      ).toMatchObject({ status: "success" });
+      expect(await row(pickup.id)).toMatchObject({
+        kgSold: "40.000",
+        recipientPhone: "+380501234567",
+      });
+    });
+
+    it("Нова Пошта без даних (старе замовлення, чернетка з бота) редагується, доки їх не чіпають", async () => {
+      const { id } = await t.create({ deliveryMethod: "np" });
+      expect(
+        await run(updateOrderAction, {
+          id,
+          deliveryMethod: "np",
+          recipientPhone: "",
+          kgSold: "40",
+        }),
+      ).toMatchObject({ status: "success" });
+      expect(await row(id)).toMatchObject({ kgSold: "40.000", recipientPhone: null });
+      // Телефон додають без позначки: адресу тут не змінювали.
+      expect(await run(updateOrderAction, { id, recipientPhone: "0501234567" })).toMatchObject({
+        status: "success",
+      });
+    });
+
+    it("Нова Пошта: адресу прибирають лише з позначкою, телефон береться з нової адреси", async () => {
+      const [address] = await t.db
+        .insert(clientAddresses)
+        .values({
+          clientId: t.client.id,
+          kind: "np_warehouse",
+          label: "Склад",
+          cityText: "Львів",
+          recipientPhone: "+380671112233",
+        })
+        .returning();
+      const { id } = await t.create({ deliveryMethod: "pickup" });
+      // Телефон береться з вибраної адреси, поле телефону форма тоді не надсилає.
+      expect(
+        await run(updateOrderAction, { id, deliveryMethod: "np", addressId: address!.id }),
+      ).toMatchObject({ status: "success" });
+      expect(await row(id)).toMatchObject({ recipientPhone: "+380671112233" });
+      expect((await run(updateOrderAction, { id, addressId: "" })).message).toContain(
+        "Адреса потребує уточнення",
+      );
+      expect(
+        await run(updateOrderAction, { id, addressId: "", npAddressPending: "on" }),
+      ).toMatchObject({ status: "success" });
+      expect((await row(id)).addressId).toBeNull();
     });
 
     it("роль без права отримує відмову, а не збій", async () => {

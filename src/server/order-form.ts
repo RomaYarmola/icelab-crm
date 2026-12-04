@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { ADDRESS_KIND_LABELS } from "@/constants/clients";
 import { clientAddresses, clientOwnBoxes, orders } from "@/db/schema";
@@ -149,7 +149,8 @@ export async function getOrderPricing(
 }
 
 /**
- * Джерело останнього замовлення, яке створив цей користувач: підставляється в нове (ТЗ 6.3, D260).
+ * Джерело останнього замовлення, яке цей користувач створив у формі: підставляється в нове (ТЗ 6.3,
+ * D260). У чернеток із бота й сайту джерело визначає канал, а не людина, тому вони не враховуються.
  * Приховане з довідника джерело не пропонуємо: його немає серед варіантів форми.
  */
 export async function lastSourceIdOf(
@@ -160,7 +161,9 @@ export async function lastSourceIdOf(
   const [row] = await db
     .select({ sourceId: orders.sourceId })
     .from(orders)
-    .where(and(eq(orders.createdBy, actor.id), isNotNull(orders.sourceId)))
+    .where(
+      and(eq(orders.createdBy, actor.id), isNotNull(orders.sourceId), isNull(orders.draftPayload)),
+    )
     .orderBy(desc(orders.createdAt))
     .limit(1);
   return row?.sourceId && allowedIds.includes(row.sourceId) ? row.sourceId : null;

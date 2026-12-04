@@ -7,11 +7,13 @@ import {
   clients,
   orderBoxes,
   orderItems,
+  orderSources,
   orders,
 } from "@/db/schema";
 import { findForbiddenFields } from "@/server/dto";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
+import { lastSourceIdOf } from "@/server/order-form";
 import { transitionOrder } from "@/server/order-status";
 import {
   createOrder,
@@ -39,6 +41,16 @@ describe("замовлення: створення, зміна, список, к
   const itemsOf = (orderId: string) =>
     t.db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   const row = async (id: string) => (await t.db.select().from(orders).where(eq(orders.id, id)))[0]!;
+
+  it("джерело за замовчуванням: з останнього замовлення з форми, не з бота чи сайту (D260)", async () => {
+    const [first, second] = await t.db.select({ id: orderSources.id }).from(orderSources).limit(2);
+    const allowed = [first!.id, second!.id];
+    await t.create({ sourceId: first!.id });
+    const incoming = await t.create({ sourceId: second!.id });
+    await t.db.update(orders).set({ draftPayload: {} }).where(eq(orders.id, incoming.id));
+    expect(await lastSourceIdOf(t.db, t.users.manager, allowed)).toBe(first!.id);
+    expect(await lastSourceIdOf(t.db, t.users.manager, [second!.id])).toBeNull();
+  });
 
   describe("створення чернетки (D52, D53, D55)", () => {
     it("чернетка з номером, позицією «Лід», ціною з прайсу й сумою", async () => {

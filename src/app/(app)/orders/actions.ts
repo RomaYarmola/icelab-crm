@@ -258,6 +258,7 @@ export async function updateOrderAction(
       await updateOrder(getDb(), actor, id, readUpdateFields(formData), {
         note: readOptionalText(formData, "note") ?? undefined,
         manual: true,
+        npAddressPending: formData.get("npAddressPending") === "on",
       });
       refresh(id);
       notifyOrderChangedToday(getDb(), id, actor.id);

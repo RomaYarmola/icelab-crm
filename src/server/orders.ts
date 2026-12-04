@@ -53,7 +53,11 @@ import {
 } from "./order-boxes";
 import { ForbiddenError, type AppUser, requirePermission, requireRole } from "./guards";
 import { recordChangeNote } from "./order-change-note";
-import { assertManualOrder, assertOrderDateAllowed } from "./order-manual-rules";
+import {
+  assertManualNpChange,
+  assertManualOrder,
+  assertOrderDateAllowed,
+} from "./order-manual-rules";
 import { DEFAULT_UNIT, newItemSchema } from "./order-item-schema";
 import { canDeleteDraft, editPolicy, suggestMarkupPercent } from "./order-rules";
 import {
@@ -552,8 +556,11 @@ export async function updateOrder(
   actor: AppUser,
   orderId: string,
   patch: UpdateOrderInput,
-  /** `manual`: зміна з форми, нова дата перевіряється за ТЗ 6.3 (№5); чернетки з бота ні. */
-  options: { note?: string; manual?: boolean; now?: Date } = {},
+  /**
+   * `manual`: зміна з форми, нова дата перевіряється за ТЗ 6.3 (№5), а Нова Пошта за D260; чернетки
+   * з бота ні. `npAddressPending`: позначка «адреса потребує уточнення», як при створенні.
+   */
+  options: { note?: string; manual?: boolean; npAddressPending?: boolean; now?: Date } = {},
 ): Promise<void> {
   const data = parseInput(updateOrderSchema, patch);
   const order = await loadOrderRow(db, orderId);
@@ -722,6 +729,19 @@ export async function updateOrder(
   const kgSold = changed.kgSold ?? order.kgSold;
   const deliveryMethodValue = changed.deliveryMethod ?? order.deliveryMethod;
   const orderDate = changed.orderDate ?? order.orderDate;
+  // Порівнюємо підсумок із записаним, а не надіслані поля: форма надсилає адресу й телефон завжди.
+  if (options.manual) {
+    assertManualNpChange(
+      order,
+      {
+        deliveryMethod: deliveryMethodValue,
+        addressId: "addressId" in set ? (set.addressId ?? null) : order.addressId,
+        recipientPhone:
+          "recipientPhone" in set ? (set.recipientPhone ?? null) : order.recipientPhone,
+      },
+      options.npAddressPending === true,
+    );
+  }
   // Бокси на продаж: позиції замовлення замінюємо повністю (ціни з прайсу боксів на дату замовлення).
   const productsPrepared =
     "products" in changed

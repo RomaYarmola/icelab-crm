@@ -388,7 +388,8 @@ export default function BoxScanner() {
         </Notification>
       ) : null}
 
-      <div role="group" aria-label="Режим" className="grid grid-cols-3 gap-2">
+      {/* Кнопки за шириною підпису: на вузькому телефоні «Повернення» не вміщається в третину. */}
+      <div role="group" aria-label="Режим" className="flex flex-wrap gap-2">
         {(["issue", "return", "find"] as const).map((value) => (
           <button
             key={value}
@@ -396,7 +397,7 @@ export default function BoxScanner() {
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
             className={cn(
-              "min-h-13 rounded-field border px-2 text-lead font-bold transition",
+              "min-h-13 flex-auto rounded-field border px-1 text-lead font-bold transition",
               mode === value
                 ? "border-transparent bg-navy text-white"
                 : "border-grey-field bg-grey-light text-navy",

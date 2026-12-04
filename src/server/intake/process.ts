@@ -13,7 +13,7 @@ import {
   type ClaudeResponse,
   type ClaudeUsage,
 } from "./claude";
-import { buildDraft, type DraftBuild } from "./draft";
+import { buildDraft, type DraftBuild, loadPreviousClient } from "./draft";
 import { buildClaudeRequest, kyivDay, loadClientLines, loadDictionaries } from "./prompt";
 import { checkParseResult, type ParseResult } from "./schema";
 
@@ -205,12 +205,20 @@ export async function processIntakeMessage(
       }
     }
 
+    const previous = message.orderId ? await loadPreviousClient(txDb, message.orderId) : undefined;
     const draft = await buildDraft(txDb, parsed, {
       locationId: message.locationId,
       messageDay,
       dictionaries,
+      previous,
     });
-    const payload = { parsed, unclear: draft.unclear, isPlaceholder: draft.isPlaceholder };
+    const payload = {
+      parsed,
+      unclear: draft.unclear,
+      isPlaceholder: draft.isPlaceholder,
+      // Кого повідомлення назвало востаннє: розбір без упізнаного клієнта цього не стирає.
+      namedClientId: draft.recognizedClientId ?? previous?.namedClientId ?? null,
+    };
     const usage = response?.usage;
 
     let orderId = message.orderId;
@@ -232,6 +240,8 @@ export async function processIntakeMessage(
       try {
         await updateOrder(txDb, author, orderId, {
           clientId: draft.input.clientId,
+          // Інший клієнт: адреса в чернетці належала попередньому, і з нею правка не застосується.
+          addressId: draft.input.clientId === existing.clientId ? undefined : null,
           orderDate: draft.input.orderDate,
           iceTypeId: draft.input.iceTypeId,
           kgSold: draft.input.kgSold,
@@ -243,7 +253,9 @@ export async function processIntakeMessage(
           boxTypeId: draft.input.boxTypeId,
           boxCount: draft.input.boxCount,
           boxOwnership: draft.input.boxOwnership,
-          paymentKind: draft.input.paymentKind,
+          // Коли в тексті способу оплати немає, не чіпаємо той, що вже в чернетці: назад у
+          // «Не вказано» його не повертають (D258).
+          paymentKind: draft.input.paymentKind === "unknown" ? undefined : draft.input.paymentKind,
           comment: draft.input.comment,
         });
       } catch (error) {
