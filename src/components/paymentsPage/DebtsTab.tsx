@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
+import { DELIVERY_METHOD_LABELS, PAYMENT_KIND_LABELS } from "@/constants/orders";
 import type { ClientDebt } from "@/server/payment-views";
 import {
   amountField,
@@ -42,7 +42,7 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
     return (
       <EmptyState
         title="Боргів немає"
-        description={`Тут клієнти, у яких відправлене замовлення не оплачене ${debtDays} дн. і більше.`}
+        description={`Тут клієнти, у яких відправлене замовлення не оплачене ${debtDays} дн. і більше, з будь-яким способом оплати.`}
       />
     );
   }
@@ -141,7 +141,8 @@ function DebtCard({
             <span className="min-w-0 break-words">
               № {order.number ?? "—"} · {formatIsoDate(order.orderDate)} ·{" "}
               {formatMoney(parseDecimal(order.remaining))} ·{" "}
-              {DELIVERY_METHOD_LABELS[order.deliveryMethod]}, {order.days} дн.
+              {DELIVERY_METHOD_LABELS[order.deliveryMethod]}, {order.days} дн. · оплата:{" "}
+              {PAYMENT_KIND_LABELS[order.paymentKind].toLowerCase()}
             </span>
           </label>
         ))}

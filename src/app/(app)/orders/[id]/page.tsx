@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   changeOrderPriceAction,
   deleteDraftOrderAction,
+  setPaymentKindAction,
   transitionOrderAction,
 } from "@/app/(app)/orders/actions";
 import OrderCardContent from "@/components/ordersPage/OrderCardContent";
@@ -73,6 +74,7 @@ export default async function OrderPage({
         canDeleteDraft: canDeleteDraft(order.status, user.role),
         canEdit:
           policy.core !== "none" || policy.produce || policy.comment || policy.internalComment,
+        canSetPaymentKind: user.role === "owner" && order.paymentKind === "unknown",
       }}
       cashHref={cashLinkFor(user.role, order)}
       changeHistory={changeHistory}
@@ -96,6 +98,7 @@ export default async function OrderPage({
         transition: transitionOrderAction,
         changePrice: changeOrderPriceAction,
         remove: deleteDraftOrderAction,
+        setPaymentKind: setPaymentKindAction,
       }}
     />
   );

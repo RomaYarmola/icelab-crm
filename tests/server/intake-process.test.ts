@@ -593,6 +593,7 @@ describe("розбір заявки: підказка, чернетка, обр�
       "55.000",
     );
     // Підтверджене замовлення вже не чернетка: зміни не застосовуємо.
+    await t.db.update(orders).set({ paymentKind: "fop" }).where(eq(orders.id, first.orderId));
     await transitionOrder(t.db, t.users.owner, first.orderId, "confirmed");
     await t.db
       .update(intakeMessages)

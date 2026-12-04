@@ -57,9 +57,9 @@ export default function NpSettingsContent({
               Перевірено {formatDateTime(new Date(view.lastCheck.at))}.
             </span>
           </Notification>
-        ) : (
+        ) : view.hasKey ? (
           <Text variant="muted">З’єднання ще не перевіряли.</Text>
-        )}
+        ) : null}
         <ConnectionCheck action={actions.check} disabled={!view.hasKey} />
       </section>
 

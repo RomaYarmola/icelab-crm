@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { integrationLogs } from "@/db/schema";
-import { callNp, NpError, redactSecrets } from "@/server/np/client";
+import { callNp, maskPhonesInText, NpError, redactSecrets } from "@/server/np/client";
 import { createTestDb } from "../db/harness";
 
 /** Відповідь Нової Пошти для підміненого `fetch`. */
@@ -110,6 +110,29 @@ describe("клієнт Нової Пошти (B10, D122, D123)", () => {
     const dump = JSON.stringify(rows);
     expect(dump).not.toContain(SECRET);
     expect(dump).not.toContain("+380501112233");
+  });
+
+  it("телефони в журналі замасковані: поля запиту й тексти помилок, номер ТТН лишається (№8)", () => {
+    expect(
+      redactSecrets({
+        methodProperties: {
+          Phone: "380501234567",
+          SendersPhone: "+380671112233",
+          RecipientsPhone: "0931234567",
+          IntDocNumber: "20450000123456",
+        },
+      }),
+    ).toEqual({
+      methodProperties: {
+        Phone: "380*******67",
+        SendersPhone: "+380*******33",
+        RecipientsPhone: "093*****67",
+        IntDocNumber: "20450000123456",
+      },
+    });
+    expect(maskPhonesInText("Телефон +380501234567 і (050) 123-45-67, ТТН 20450000123456")).toBe(
+      "Телефон +380*******67 і 050*****67, ТТН 20450000123456",
+    );
   });
 
   it("redactSecrets прибирає ключ на будь-якій глибині", () => {

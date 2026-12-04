@@ -126,3 +126,37 @@ export async function transferBoxAction(
     { success: "Бокс переміщено.", values: { toLocationId } },
   );
 }
+
+const STATUS_ACTIONS = {
+  lose: "Бокс позначено втраченим.",
+  find: "Бокс повернено на склад.",
+  retire: "Бокс списано.",
+} as const;
+
+/**
+ * «Втрачено», «Знайдено», «Списати» на картці бокса (ТЗ 5.2, D106). Хто й у якому стані може,
+ * перевіряє `recordBoxEvent`; примітка необов'язкова (для списання це причина).
+ */
+export async function boxStatusAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  const code = readText(formData, "code");
+  const action = readText(formData, "boxAction");
+  const note = readText(formData, "note").trim();
+  if (!(action in STATUS_ACTIONS)) return { status: "error", message: "Невідома дія." };
+  const done = STATUS_ACTIONS[action as keyof typeof STATUS_ACTIONS];
+  return runFormAction(
+    async () => {
+      await recordBoxEvent(getDb(), actor, {
+        code,
+        action: action as keyof typeof STATUS_ACTIONS,
+        note: note || null,
+      });
+      revalidatePath(`/boxes/${code}`);
+      revalidatePath("/boxes", "layout");
+    },
+    { success: done, values: { note } },
+  );
+}

@@ -343,6 +343,20 @@ describe("бокси: створення, події, закриття замо�
   });
 
   describe("продаж, втрата, знайдено, списання, переміщення", () => {
+    it("втрата знімає борг: оплачене замовлення закривається (№3, D109)", async () => {
+      const [code] = await batch(1);
+      const orderId = await orderInProduction();
+      await recordBoxEvent(t.db, lead(), { code: code!, action: "issue", orderId });
+      await transitionOrder(t.db, lead(), orderId, "packed");
+      await transitionOrder(t.db, lead(), orderId, "shipped");
+      await transitionOrder(t.db, owner(), orderId, "paid", { note: "Оплата" });
+      await recordBoxEvent(t.db, owner(), { code: code!, action: "lose" });
+      expect((await row(code!)).status).toBe("lost");
+      expect((await t.db.select().from(orders).where(eq(orders.id, orderId)))[0]!.status).toBe(
+        "closed",
+      );
+    });
+
     it("продаж: власник і старший локації; проданий бокс більше не видати й не повернути", async () => {
       const [code] = await batch(1);
       const orderId = await orderInProduction();

@@ -64,6 +64,15 @@ describe("налаштування Нової Пошти (B10, PR 1)", () => {
     expect(view.lastCheck?.ok).toBe(false);
   });
 
+  it("Н1: після зняття ключа давній успіх не показується, а помилка лишається", async () => {
+    vi.stubEnv("NOVA_POSHTA_API_KEY", "k-12345678");
+    vi.stubGlobal("fetch", () => reply([{ Ref: "s1", Description: "ФОП Тест" }]));
+    await checkNpConnection(t.db, owner());
+    expect((await getNpSettings(t.db, owner())).lastCheck?.ok).toBe(true);
+    vi.stubEnv("NOVA_POSHTA_API_KEY", "");
+    expect((await getNpSettings(t.db, owner())).lastCheck).toBeNull();
+  });
+
   it("перевірка з'єднання з ключем: успіх, кількість відправників, ключа в базі немає", async () => {
     vi.stubEnv("NOVA_POSHTA_API_KEY", "ключ-тест-12345");
     vi.stubGlobal("fetch", () => reply([{ Ref: "s1", Description: "ФОП Тест" }]));

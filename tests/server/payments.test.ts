@@ -67,16 +67,22 @@ describe("платежі: автозіставлення, ручне, ігнор
     until: "confirmed" | "shipped" = "shipped",
     overrides: Parameters<typeof t.create>[0] = {},
   ) => {
+    // «Не вказано» буває лише в старих замовленнях: без способу оплати підтвердити не можна (D258).
+    const legacyUnknown = overrides.paymentKind === "unknown";
     const { id } = await t.create({
       paymentKind: "fop",
       orderDate: new Date().toISOString().slice(0, 10),
       ...overrides,
+      ...(legacyUnknown ? { paymentKind: "fop" } : {}),
     });
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "shipped") {
       await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       await transitionOrder(t.db, t.users.owner, id, "shipped");
+    }
+    if (legacyUnknown) {
+      await t.db.update(orders).set({ paymentKind: "unknown" }).where(eq(orders.id, id));
     }
     return id;
   };

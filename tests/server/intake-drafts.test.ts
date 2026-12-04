@@ -37,7 +37,7 @@ describe("вкладка «Чернетки» (B11, PR 4)", () => {
       recipient_name: null,
       recipient_phone: null,
     },
-    payment_hint: null,
+    payment_hint: "fop",
     comment: null,
     unclear: ["перевірте дату"],
     ...overrides,

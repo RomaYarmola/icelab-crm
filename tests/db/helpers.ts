@@ -62,7 +62,7 @@ export async function makeOrder(
 ) {
   const [row] = await db
     .insert(orders)
-    .values({ orderDate: "2026-11-09", ...overrides })
+    .values({ orderDate: "2026-11-09", paymentKind: "fop", ...overrides })
     .returning();
   return row!;
 }

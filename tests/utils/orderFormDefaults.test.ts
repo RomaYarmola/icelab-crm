@@ -3,14 +3,21 @@ import { buildCreateDefaults, buildEditDefaults } from "@/components/ordersPage/
 import type { OrderCardView } from "@/server/order-views";
 
 describe("початкові значення форми замовлення", () => {
-  it("нове замовлення: сьогоднішня дата, вибрана локація, решта порожня чи за замовчуванням", () => {
-    expect(buildCreateDefaults({ today: "2026-11-13", locationId: "loc-1" })).toEqual({
+  it("нове замовлення: дата й локація зі сторінки, джерело й оплата підставлені, решта порожня", () => {
+    expect(
+      buildCreateDefaults({
+        date: "2026-11-14",
+        locationId: "loc-1",
+        sourceId: "src-1",
+        paymentKind: "fop",
+      }),
+    ).toEqual({
       locationId: "loc-1",
-      orderDate: "2026-11-13",
+      orderDate: "2026-11-14",
       iceTypeId: "",
       kgSold: "",
       kgToProduce: "",
-      sourceId: "",
+      sourceId: "src-1",
       deliveryMethod: "pickup",
       deliveryPrice: "",
       addressId: "",
@@ -22,7 +29,7 @@ describe("початкові значення форми замовлення", 
       boxSales: [],
       products: [],
       boxOwnership: "ours",
-      paymentKind: "unknown",
+      paymentKind: "fop",
       comment: "",
       internalComment: "",
     });
@@ -86,8 +93,13 @@ describe("початкові значення форми замовлення", 
       internalComment: undefined,
     } as unknown as OrderCardView;
     expect(buildEditDefaults(limited)).toMatchObject({
-      paymentKind: "unknown",
+      paymentKind: "",
       internalComment: "",
     });
+  });
+
+  it("«Не вказано» у формі зміни стає порожнім: спосіб треба вибрати (№4, D258)", () => {
+    const unknown = { ...order, paymentKind: "unknown" } as unknown as OrderCardView;
+    expect(buildEditDefaults(unknown).paymentKind).toBe("");
   });
 });

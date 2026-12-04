@@ -132,6 +132,7 @@ export async function listClients(
       managerId: clients.managerId,
       managerName: profiles.fullName,
       isOneTime: clients.isOneTime,
+      legalType: clients.legalType,
       primaryPhone: sql<string | null>`(
         select cc.phone from client_contacts cc
         where cc.client_id = ${clients.id} and cc.phone is not null

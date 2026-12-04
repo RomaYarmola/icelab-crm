@@ -249,14 +249,20 @@ describe("заявки з сайту (B11, PR 4)", () => {
       ok: false,
       status: 422,
     });
+    // Н11: відповіді українською, без англійських технічних текстів zod.
     expect(await receiveSiteLead(t.db, { lead: {} }, { now: NOW })).toMatchObject({
       ok: false,
       status: 400,
+      error: "Вкажіть телефон.",
     });
     expect(await receiveSiteLead(t.db, "рядок", { now: NOW })).toMatchObject({
       ok: false,
       status: 400,
+      error: "Некоректний запит.",
     });
+    expect(
+      await receiveSiteLead(t.db, lead({ phone: uniquePhone(), name: 5 as never }), { now: NOW }),
+    ).toMatchObject({ ok: false, status: 400, error: "Некоректний запит: поле «lead.name»." });
     expect(await t.db.select().from(siteLeads)).toHaveLength(0);
   });
 
@@ -301,8 +307,10 @@ describe("заявки з сайту (B11, PR 4)", () => {
       transitionOrder(t.db, t.users.manager, result.draftId, "confirmed"),
     ).rejects.toThrow("Оберіть склад");
 
+    // Менеджер обирає склад і спосіб оплати (без нього не підтвердити, D258).
     await updateOrder(t.db, t.users.manager, result.draftId, {
       locationId: (await load()).locationId,
+      paymentKind: "fop",
     });
     const after = (await load()).draftPayload as { locationPending: boolean; unclear: string[] };
     expect(after.locationPending).toBe(false);

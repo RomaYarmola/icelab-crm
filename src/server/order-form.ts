@@ -1,7 +1,7 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { ADDRESS_KIND_LABELS } from "@/constants/clients";
-import { clientAddresses, clientOwnBoxes } from "@/db/schema";
+import { clientAddresses, clientOwnBoxes, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate } from "@/utils/isoDate";
 import { type ClientListItem } from "./client-views";
@@ -146,4 +146,25 @@ export async function getOrderPricing(
     pricePerKg: resolved?.pricePerKg ?? null,
     markupPercent: suggestMarkupPercent({ clientOverridePercent: context.markupOverride }),
   };
+}
+
+/**
+ * Джерело останнього замовлення, яке цей користувач створив у формі: підставляється в нове (ТЗ 6.3,
+ * D260). У чернеток із бота й сайту джерело визначає канал, а не людина, тому вони не враховуються.
+ * Приховане з довідника джерело не пропонуємо: його немає серед варіантів форми.
+ */
+export async function lastSourceIdOf(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  allowedIds: readonly string[],
+): Promise<string | null> {
+  const [row] = await db
+    .select({ sourceId: orders.sourceId })
+    .from(orders)
+    .where(
+      and(eq(orders.createdBy, actor.id), isNotNull(orders.sourceId), isNull(orders.draftPayload)),
+    )
+    .orderBy(desc(orders.createdAt))
+    .limit(1);
+  return row?.sourceId && allowedIds.includes(row.sourceId) ? row.sourceId : null;
 }

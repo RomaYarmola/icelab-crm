@@ -23,6 +23,8 @@ export type ClientListItem = {
   managerId: string | null;
   managerName: string | null;
   isOneTime: boolean;
+  /** Тип клієнта: у формі замовлення з нього підставляється спосіб оплати (D258). */
+  legalType?: "person" | "fop" | "company" | null;
   /** Основний телефон (або перший, якщо основного немає). */
   primaryPhone: string | null;
   isDeleted: boolean;

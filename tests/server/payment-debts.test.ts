@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bankAccounts, orders, paymentMatches, payments, settings } from "@/db/schema";
+import { recordCashEntry, reverseCashEntry } from "@/server/cash";
 import { ForbiddenError } from "@/server/guards";
 import { transitionOrder } from "@/server/order-status";
 import {
@@ -62,16 +63,22 @@ describe("борги, вибір замовлень, реквізити, поя�
     until: "confirmed" | "shipped" = "shipped",
     overrides: Parameters<typeof t.create>[0] = {},
   ) => {
+    // «Не вказано» буває лише в старих замовленнях: без способу оплати підтвердити не можна (D258).
+    const legacyUnknown = overrides.paymentKind === "unknown";
     const { id } = await t.create({
       paymentKind: "fop",
       orderDate: new Date().toISOString().slice(0, 10),
       ...overrides,
+      ...(legacyUnknown ? { paymentKind: "fop" } : {}),
     });
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "shipped") {
       await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       await transitionOrder(t.db, t.users.owner, id, "shipped");
+    }
+    if (legacyUnknown) {
+      await t.db.update(orders).set({ paymentKind: "unknown" }).where(eq(orders.id, id));
     }
     return id;
   };
@@ -86,9 +93,8 @@ describe("борги, вибір замовлень, реквізити, поя�
       expect(debts[0]!.orders[0]).toMatchObject({ id, days: 1, remaining: "2250.00" });
     });
 
-    it("не борг: оплачене, готівкове, ще не відправлене; часткова оплата зменшує залишок", async () => {
+    it("не борг: оплачене, ще не відправлене; часткова оплата зменшує залишок", async () => {
       await bankOrder("confirmed");
-      await bankOrder("shipped", { paymentKind: "cash" });
       const partial = await bankOrder();
       const p = await pay({ amount: "1000.00" });
       await matchPaymentToOrders(t.db, t.users.owner, p, [partial]);
@@ -100,6 +106,22 @@ describe("борги, вибір замовлень, реквізити, поя�
       const full = await pay({ amount: "1250.00" });
       await matchPaymentToOrders(t.db, t.users.owner, full, [partial]);
       expect(await listDebts(t.db, t.users.owner, later)).toEqual([]);
+    });
+
+    it("готівкові й без способу оплати теж борги; прийнята готівка зменшує, сторнована ні (№4, D258)", async () => {
+      const cash = await bankOrder("shipped", { paymentKind: "cash" });
+      const unknown = await bankOrder("shipped", { paymentKind: "unknown" });
+      const entry = await recordCashEntry(t.db, t.users.owner, { orderId: cash, amount: "1000" });
+      await recordCashEntry(t.db, t.users.owner, { orderId: cash, amount: "200" });
+      await reverseCashEntry(t.db, t.users.owner, entry.entryId, "Помилка");
+      const [debt] = await listDebts(t.db, t.users.owner, new Date(Date.now() + 2 * DAY));
+      expect(debt!.orders.map((order) => [order.id, order.paymentKind, order.remaining])).toEqual(
+        expect.arrayContaining([
+          [cash, "cash", "2050.00"],
+          [unknown, "unknown", "2250.00"],
+        ]),
+      );
+      expect(debt!.total).toBe("4300.00");
     });
 
     it("поріг можна змінити в налаштуванні; найбільший борг першим", async () => {

@@ -7,11 +7,13 @@ import {
   clients,
   orderBoxes,
   orderItems,
+  orderSources,
   orders,
 } from "@/db/schema";
 import { findForbiddenFields } from "@/server/dto";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
+import { lastSourceIdOf } from "@/server/order-form";
 import { transitionOrder } from "@/server/order-status";
 import {
   createOrder,
@@ -39,6 +41,16 @@ describe("замовлення: створення, зміна, список, к
   const itemsOf = (orderId: string) =>
     t.db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   const row = async (id: string) => (await t.db.select().from(orders).where(eq(orders.id, id)))[0]!;
+
+  it("джерело за замовчуванням: з останнього замовлення з форми, не з бота чи сайту (D260)", async () => {
+    const [first, second] = await t.db.select({ id: orderSources.id }).from(orderSources).limit(2);
+    const allowed = [first!.id, second!.id];
+    await t.create({ sourceId: first!.id });
+    const incoming = await t.create({ sourceId: second!.id });
+    await t.db.update(orders).set({ draftPayload: {} }).where(eq(orders.id, incoming.id));
+    expect(await lastSourceIdOf(t.db, t.users.manager, allowed)).toBe(first!.id);
+    expect(await lastSourceIdOf(t.db, t.users.manager, [second!.id])).toBeNull();
+  });
 
   describe("створення чернетки (D52, D53, D55)", () => {
     it("чернетка з номером, позицією «Лід», ціною з прайсу й сумою", async () => {
@@ -423,6 +435,29 @@ describe("замовлення: створення, зміна, список, к
       return id;
     };
 
+    it("чернетка з «Новий клієнт»: вибір клієнта перераховує ціну, далі підтвердження (№2)", async () => {
+      const placeholder = await makeClient(t.db, { name: "Новий клієнт", isPlaceholder: true });
+      const real = await makeClient(t.db, { name: "Кав'ярня з сайту" });
+      const { changeClientPrice } = await import("@/server/prices");
+      await changeClientPrice(t.db, t.users.owner, {
+        clientId: real.id,
+        iceTypeId: t.ice16,
+        pricePerKg: "64",
+        validFrom: "2026-01-01",
+      });
+      const { id } = await t.create({ clientId: placeholder.id });
+      await expect(transitionOrder(t.db, t.users.manager, id, "confirmed")).rejects.toThrow(
+        "Новий клієнт",
+      );
+      // Той самий клієнт у формі не вважається зміною.
+      await updateOrder(t.db, t.users.manager, id, { clientId: placeholder.id });
+      await updateOrder(t.db, t.users.manager, id, { clientId: real.id });
+      expect((await row(id)).clientId).toBe(real.id);
+      expect((await itemsOf(id)).find((item) => item.kind === "ice")?.price).toBe("64.00");
+      await transitionOrder(t.db, t.users.manager, id, "confirmed");
+      expect((await row(id)).status).toBe("confirmed");
+    });
+
     it("у чернетці зміна кг тягне за собою «виготовити», позицію й суму", async () => {
       const own = await makeClient(t.db, { name: "Надбавка 10", markupPercentOverride: "10.00" });
       const { id } = await t.create({ clientId: own.id, deliveryMethod: "np" });
@@ -523,8 +558,22 @@ describe("замовлення: створення, зміна, список, к
       await expect(updateOrder(t.db, t.users.owner, id, { kgSold: 20 })).rejects.toThrow(
         "вкажіть причину",
       );
-      await updateOrder(t.db, t.users.owner, id, { kgSold: 20 }, { note: "Клієнт зменшив обсяг" });
+      await updateOrder(
+        t.db,
+        t.users.owner,
+        id,
+        { kgSold: 20 },
+        { note: "  Клієнт зменшив обсяг " },
+      );
       expect((await row(id)).kgSold).toBe("20.000");
+      // №1: причина, автор і статус лишаються в історії замовлення.
+      const { history } = (await getOrder(t.db, t.users.owner, id))!;
+      expect(history.at(-1)).toMatchObject({
+        fromStatus: "in_production",
+        toStatus: "in_production",
+        note: "Клієнт зменшив обсяг",
+        changedByName: expect.any(String),
+      });
     });
 
     it("старший локації міняє лише «виготовити» і коментар у своїй локації", async () => {

@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
-import { clients, orders, paymentMatches, payments, settings } from "@/db/schema";
+import { cashEntries, clients, orders, paymentMatches, payments, settings } from "@/db/schema";
 import { withActor } from "@/db/actor";
 import { todayIso } from "@/utils/isoDate";
 import { ValidationError } from "./errors";
@@ -378,6 +378,8 @@ export type DebtOrder = {
   /** Скільки днів минуло від відправки чи видачі. */
   days: number;
   deliveryMethod: "pickup" | "our_delivery" | "np" | "bus" | "other";
+  /** Спосіб оплати: для готівки й «не вказано» без реквізитів і посилань (D262). */
+  paymentKind: "cash" | "fop" | "company" | "unknown";
 };
 
 export type ClientDebt = {
@@ -391,8 +393,9 @@ export type ClientDebt = {
 const dayNumber = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 
 /**
- * Борги (D196): відправлені замовлення з оплатою ФОП чи компанії без повної оплати, старші за
- * поріг днів від відправки (Нова Пошта) чи видачі (решта). Згруповані по клієнтах, найбільший борг першим.
+ * Борги (D196, D258): відправлені замовлення з будь-яким способом оплати без повної оплати, старші
+ * за поріг днів від відправки (Нова Пошта) чи видачі (решта). Оплачене: зіставлені банківські платежі
+ * й прийнята готівка (без сторнованої). Згруповані по клієнтах, найбільший борг першим.
  */
 export async function listDebts(
   db: AnyPgDatabase,
@@ -409,31 +412,31 @@ export async function listDebts(
       total: orders.total,
       shippedAt: orders.shippedAt,
       deliveryMethod: orders.deliveryMethod,
+      paymentKind: orders.paymentKind,
       clientId: clients.id,
       clientName: clients.name,
       clientCode: clients.code,
     })
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
-    .where(
-      and(
-        isNull(orders.deletedAt),
-        eq(orders.status, "shipped"),
-        inArray(orders.paymentKind, ["fop", "company"]),
-      ),
-    );
+    .where(and(isNull(orders.deletedAt), eq(orders.status, "shipped")));
   if (rows.length === 0) return [];
-  const paid = await db
+  const orderIds = rows.map((row) => row.id);
+  const bankPaid = await db
     .select({ orderId: paymentMatches.orderId, sum: sql<string>`sum(${paymentMatches.amount})` })
     .from(paymentMatches)
-    .where(
-      inArray(
-        paymentMatches.orderId,
-        rows.map((row) => row.id),
-      ),
-    )
+    .where(inArray(paymentMatches.orderId, orderIds))
     .groupBy(paymentMatches.orderId);
-  const paidBy = new Map(paid.map((row) => [row.orderId, toKopecks(row.sum)]));
+  // Часткова готівка теж зменшує борг; сторнована не рахується.
+  const cashPaid = await db
+    .select({ orderId: cashEntries.orderId, sum: sql<string>`sum(${cashEntries.amount})` })
+    .from(cashEntries)
+    .where(and(inArray(cashEntries.orderId, orderIds), isNull(cashEntries.reversedAt)))
+    .groupBy(cashEntries.orderId);
+  const paidBy = new Map<string, number>();
+  for (const row of [...bankPaid, ...cashPaid]) {
+    paidBy.set(row.orderId, (paidBy.get(row.orderId) ?? 0) + toKopecks(row.sum));
+  }
   const today = dayNumber(todayIso(now));
 
   const byClient = new Map<string, ClientDebt & { totalK: number }>();
@@ -457,6 +460,7 @@ export async function listDebts(
       remaining: kopecksToUah(remaining),
       days,
       deliveryMethod: row.deliveryMethod,
+      paymentKind: row.paymentKind,
     });
     entry.totalK += remaining;
     byClient.set(row.clientId, entry);

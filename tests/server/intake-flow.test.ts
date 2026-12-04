@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST as retryPost } from "@/app/api/cron/intake-retry/route";
 import {
+  clientAddresses,
   clients,
   intakeMessages,
   locations,
@@ -19,7 +20,9 @@ import {
   parseCallbackData,
   processAndReply,
 } from "@/server/intake/telegram-flow";
+import { updateOrder } from "@/server/orders";
 import { handleUpdate } from "@/server/telegram/updates";
+import { makeClient } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 type Sent = {
@@ -65,7 +68,7 @@ describe("чернетка в Telegram: відповідь бота й кноп�
       recipient_name: null,
       recipient_phone: null,
     },
-    payment_hint: null,
+    payment_hint: "fop",
     comment: null,
     unclear: [],
     ...overrides,
@@ -295,6 +298,20 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     expect(edited).toHaveLength(0);
   });
 
+  it("чернетка без способу оплати створюється, але кнопка «Підтвердити» пояснює, що зробити (№4, D258)", async () => {
+    reset();
+    const noPayment = await draft(parsed({ payment_hint: null }));
+    expect((await orderOf(noPayment.orderId)).paymentKind).toBe("unknown");
+    const outcome = await handleCallback(
+      t.db,
+      callback(callbackData(noPayment.orderId, "confirm")),
+      deps,
+    );
+    expect(outcome).toMatchObject({ kind: "error" });
+    expect(answers.at(-1)!.text).toContain("Вкажіть спосіб оплати");
+    expect((await orderOf(noPayment.orderId)).status).toBe("draft");
+  });
+
   it("«Відхилити»: чернетка видалена, заявка «відхилено», повторно відповідає, що вже відхилено", async () => {
     reset();
     const { row, orderId, number } = await draft();
@@ -364,6 +381,132 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     expect(outcome).toMatchObject({ status: "drafted", updated: true, orderId });
     expect(sent[0]!.text.startsWith("Чернетку оновлено за зміненим повідомленням.")).toBe(true);
     expect(sent[0]!.text).toContain("55 кг");
+  });
+
+  const edit = async (messageId: string, result: ParseResult) => {
+    await t.db
+      .update(intakeMessages)
+      .set({ parseStatus: "new", text: "Кафе завтра 55 кг" })
+      .where(eq(intakeMessages.id, messageId));
+    return processAndReply(t.db, messageId, { ...deps, claude: claude(result) });
+  };
+
+  it("змінене повідомлення без способу оплати не стирає той, що вказав менеджер", async () => {
+    const { row, orderId } = await draft(parsed({ payment_hint: null }));
+    expect((await orderOf(orderId)).paymentKind).toBe("unknown");
+    await updateOrder(t.db, t.users.manager, orderId, { paymentKind: "cash" });
+    reset();
+    const outcome = await edit(row.id, parsed({ payment_hint: null, kg_sold: 55 }));
+    expect(outcome).toMatchObject({ status: "drafted", updated: true, orderId });
+    expect(await orderOf(orderId)).toMatchObject({ kgSold: "55.000", paymentKind: "cash" });
+  });
+
+  it("спосіб оплати зник з виправленого повідомлення: чернетка оновлена, спосіб лишився", async () => {
+    const { row, orderId } = await draft(parsed({ payment_hint: "fop" }));
+    reset();
+    const outcome = await edit(row.id, parsed({ payment_hint: null, kg_sold: 55 }));
+    expect(outcome).toMatchObject({ status: "drafted", updated: true, orderId });
+    expect(await orderOf(orderId)).toMatchObject({ kgSold: "55.000", paymentKind: "fop" });
+  });
+
+  it("новий спосіб оплати у виправленому повідомленні замінює попередній", async () => {
+    const { row, orderId } = await draft(parsed({ payment_hint: "fop" }));
+    reset();
+    await edit(row.id, parsed({ payment_hint: "cash" }));
+    expect((await orderOf(orderId)).paymentKind).toBe("cash");
+  });
+
+  const unknownClient = { code: null, name_guess: "Невідомий бар", confidence: 0.3 };
+
+  it("змінене повідомлення без упізнаного клієнта не повертає «Новий клієнт»", async () => {
+    const { row, orderId } = await draft(parsed({ client: unknownClient }));
+    await updateOrder(t.db, t.users.manager, orderId, { clientId: t.client.id });
+    reset();
+    await edit(row.id, parsed({ client: unknownClient, kg_sold: 55 }));
+    const order = await orderOf(orderId);
+    expect(order).toMatchObject({ clientId: t.client.id, kgSold: "55.000" });
+    expect(order.draftPayload).toMatchObject({ isPlaceholder: false });
+    expect(sent[0]!.text).toContain(
+      "Клієнта в повідомленні не визначено: «Невідомий бар». Лишили клієнта з чернетки",
+    );
+    expect(sent[0]!.buttons![0]!.map((b) => b.text)).toContain("Підтвердити");
+  });
+
+  it("клієнта ще не вибрали: після правки чернетка лишається з «Новий клієнт»", async () => {
+    const { row, orderId } = await draft(parsed({ client: unknownClient }));
+    const placeholder = (await orderOf(orderId)).clientId;
+    reset();
+    await edit(row.id, parsed({ client: unknownClient, kg_sold: 55 }));
+    expect(await orderOf(orderId)).toMatchObject({ clientId: placeholder, kgSold: "55.000" });
+    expect(sent[0]!.text).toContain("Клієнта не визначено: «Невідомий бар»");
+  });
+
+  it("клієнт, названий у виправленому повідомленні, замінює «Новий клієнт»", async () => {
+    const { row, orderId } = await draft(parsed({ client: unknownClient }));
+    reset();
+    await edit(row.id, parsed());
+    expect((await orderOf(orderId)).clientId).toBe(t.client.id);
+  });
+
+  /** Другий клієнт зі своєю адресою: на нього менеджер змінює клієнта чернетки. */
+  const secondClient = async () => {
+    const client = await makeClient(t.db, { name: "Другий клієнт" });
+    const [address] = await t.db
+      .insert(clientAddresses)
+      .values({ clientId: client.id, kind: "delivery", cityText: "Київ", addressText: "вул. А, 1" })
+      .returning();
+    return { client, addressId: address!.id };
+  };
+
+  it("клієнт, якого змінив менеджер, лишається, доки в повідомленні клієнт той самий", async () => {
+    const { row, orderId } = await draft();
+    const other = await secondClient();
+    await updateOrder(t.db, t.users.manager, orderId, {
+      clientId: other.client.id,
+      addressId: other.addressId,
+    });
+    const expected = { clientId: other.client.id, addressId: other.addressId };
+    reset();
+    const outcome = await edit(row.id, parsed({ kg_sold: 55 }));
+    expect(outcome).toMatchObject({ status: "drafted", updated: true });
+    expect(await orderOf(orderId)).toMatchObject({ ...expected, kgSold: "55.000" });
+    expect(sent[0]!.text).toContain("У повідомленні інший клієнт, ніж у чернетці");
+    // Розбір без клієнта не робить того самого клієнта в наступній правці «новим».
+    await edit(row.id, parsed({ client: unknownClient, kg_sold: 56 }));
+    await edit(row.id, parsed({ kg_sold: 57 }));
+    expect(await orderOf(orderId)).toMatchObject({ ...expected, kgSold: "57.000" });
+  });
+
+  it("інший клієнт у виправленому повідомленні замінює клієнта чернетки й чужу адресу", async () => {
+    const { row, orderId } = await draft();
+    const other = await secondClient();
+    await updateOrder(t.db, t.users.manager, orderId, {
+      clientId: other.client.id,
+      addressId: other.addressId,
+    });
+    const third = await makeClient(t.db, { name: "Третій клієнт" });
+    const client = { code: third.code, name_guess: null, confidence: 0.9 };
+    const outcome = await edit(row.id, parsed({ client, kg_sold: 55 }));
+    expect(outcome).toMatchObject({ status: "drafted", updated: true });
+    expect(await orderOf(orderId)).toMatchObject({
+      clientId: third.id,
+      addressId: null,
+      kgSold: "55.000",
+    });
+  });
+
+  it("чернетка без запису про названого клієнта: його впізнають з попереднього розбору", async () => {
+    const { row, orderId } = await draft();
+    const { namedClientId, ...old } = (await orderOf(orderId)).draftPayload as Record<
+      string,
+      unknown
+    >;
+    expect(namedClientId).toBe(t.client.id);
+    await t.db.update(orders).set({ draftPayload: old }).where(eq(orders.id, orderId));
+    const other = await secondClient();
+    await updateOrder(t.db, t.users.manager, orderId, { clientId: other.client.id });
+    await edit(row.id, parsed({ kg_sold: 55 }));
+    expect((await orderOf(orderId)).clientId).toBe(other.client.id);
   });
 
   it("запасний розклад: без секрету 401", async () => {

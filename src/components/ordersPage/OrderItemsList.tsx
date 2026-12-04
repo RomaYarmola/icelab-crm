@@ -64,7 +64,10 @@ export default function OrderItemsList({
       ) : null}
       {lockedPrice && !isBoxesOnly ? (
         <Text variant="muted">
-          Ціну зафіксовано при підтвердженні: {formatPricePerKg(lockedPrice)}.
+          {/* Після «Змінити ціну» це вже не ціна з підтвердження (Н8): пишемо, що вона чинна. */}
+          {priceChanges && priceChanges.length > 0
+            ? `Чинна ціна після зміни: ${formatPricePerKg(lockedPrice)}.`
+            : `Ціну зафіксовано при підтвердженні: ${formatPricePerKg(lockedPrice)}.`}
         </Text>
       ) : null}
       {priceChanges && priceChanges.length > 0 ? (

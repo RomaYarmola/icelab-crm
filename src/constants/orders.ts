@@ -38,6 +38,16 @@ export const BOX_OWNERSHIP_LABELS = {
   sold: "Продана клієнту",
 } as const;
 
+/** Спосіб оплати з типу клієнта (D258): ФОП → «ФОП», ТОВ → «ТОВ», фізособа й без типу: вибір вручну. */
+export function paymentKindForLegalType(
+  legalType: string | null | undefined,
+): "" | "fop" | "company" {
+  return legalType === "fop" ? "fop" : legalType === "company" ? "company" : "";
+}
+
+/** Способи оплати, з яких вибирають у формі (без «Не вказано», D258). */
+export const SELECTABLE_PAYMENT_KINDS = ["cash", "fop", "company"] as const;
+
 export const PAYMENT_KIND_LABELS = {
   cash: "Готівка",
   fop: "ФОП",

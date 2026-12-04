@@ -95,4 +95,35 @@ describe("повідомлення клієнтові з боргом (D197)", (
       expect(text).toContain("2) ");
     });
   });
+
+  it("готівка й «не вказано»: сума й номери без реквізитів і посилань; змішаний борг окремо (D262)", () => {
+    const cashOnly = buildDebtMessage(
+      [
+        { number: 80, orderDate: "2026-11-13", remaining: "500.00", paymentKind: "cash" },
+        { number: 58, orderDate: "2026-11-13", remaining: "700.00", paymentKind: "unknown" },
+      ],
+      "Рахунок: UA00",
+      ["https://ibanoplata.com/iban-qr/x"],
+    );
+    expect(cashOnly).toMatch(/До сплати: 1\s200/);
+    expect(cashOnly).toContain("№58 від 13.11.2026");
+    expect(cashOnly).not.toMatch(/призначенні|Реквізити|посиланням/);
+    expect(
+      splitPaymentGroups([
+        { number: 80, orderDate: "2026-11-13", remaining: "500.00", paymentKind: "cash" },
+      ]),
+    ).toEqual([]);
+
+    const mixed = buildDebtMessage(
+      [
+        { number: 80, orderDate: "2026-11-13", remaining: "500.00", paymentKind: "cash" },
+        { number: 90, orderDate: "2026-11-14", remaining: "1000.00", paymentKind: "fop" },
+      ],
+      "Рахунок: UA00",
+    );
+    expect(mixed).toContain("«Оплата за замовлення №90»");
+    expect(mixed).toContain("Інші замовлення:\n№80 від 13.11.2026");
+    expect(mixed).toContain("Реквізити для оплати:");
+    expect(mixed).not.toContain("№80, ");
+  });
 });

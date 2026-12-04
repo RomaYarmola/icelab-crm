@@ -384,9 +384,10 @@ export async function recordBoxEvent(
         boxStatus: planned.next.status,
         orderId: planned.events.at(-1)?.orderId ?? null,
       },
-      // Замовлення, з яких бокс пішов у «не в клієнта»: їх можна було закрити.
+      // Замовлення, з яких бокс пішов у «не в клієнта» (повернення, продаж, втрата): їх можна
+      // було закрити (D109).
       releasedOrderIds: planned.events
-        .filter((e) => e.event === "returned" || e.event === "sold")
+        .filter((e) => e.event === "returned" || e.event === "sold" || e.event === "lost")
         .map((e) => e.orderId)
         .filter((id): id is string => id !== null),
     };

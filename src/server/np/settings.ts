@@ -69,9 +69,11 @@ export async function getNpSettings(db: AnyPgDatabase, actor: AppUser): Promise<
   const labels = await Promise.all(
     locationRows.map((row) => readSetting<SenderLabels>(db, senderLabelKey(row.code))),
   );
+  const hasKey = getNpApiKey() !== null;
   return {
-    hasKey: getNpApiKey() !== null,
-    lastCheck,
+    hasKey,
+    // Без ключа давній успіх уже не чинний (Н1): не показуємо його як «З'єднання працює».
+    lastCheck: !hasKey && lastCheck?.ok ? null : lastCheck,
     locations: locationRows.map((row, index) => ({
       locationId: row.id,
       code: row.code,

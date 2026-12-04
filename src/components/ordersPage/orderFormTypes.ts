@@ -5,7 +5,13 @@ import type { OrderProductOption } from "@/server/order-products";
 import type { FormAction } from "../clientsPage/clientActions";
 
 /** Клієнт, вибраний у формі замовлення. */
-export type PickedClient = { id: string; code: string; name: string };
+export type PickedClient = {
+  id: string;
+  code: string;
+  name: string;
+  /** Тип клієнта: з нього підставляється спосіб оплати (D258). */
+  legalType?: "person" | "fop" | "company" | null;
+};
 
 /** Рядок тари у формі: вид бокса (наш тип або бокс клієнта) і кількість рядком. */
 export interface BoxLineDraft {

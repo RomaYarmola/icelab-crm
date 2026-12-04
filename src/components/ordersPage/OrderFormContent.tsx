@@ -19,6 +19,8 @@ interface OrderFormContentProps {
   initialClient: PickedClient | null;
   policy?: EditPolicy;
   currentPrice?: string | null;
+  /** Найраніша дата нового замовлення для цієї ролі (ТЗ 6.3). */
+  minDate?: string;
   canSeeInternal: boolean;
   actions: OrderFormActions;
 }

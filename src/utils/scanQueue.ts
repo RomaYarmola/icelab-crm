@@ -7,7 +7,7 @@
 
 export const QUEUE_BATCH_SIZE = 20;
 
-export type QueueAction = "issue" | "return";
+export type QueueAction = "issue" | "return" | "find";
 
 export type QueueItem = {
   /** Номер скана (uuid): ключ ідемпотентності на сервері. */

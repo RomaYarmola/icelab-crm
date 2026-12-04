@@ -212,6 +212,14 @@
     scrollbar-gutter: stable;
   }
 
+  /*
+    Липка шапка (64 px, рамка й виріз екрана) не повинна закривати поле, до якого браузер прокручує
+    сторінку: при фокусі чи підказці «Заповніть це поле» (Н5). Плюс 16 px повітря над полем.
+  */
+  html {
+    scroll-padding-top: calc(4rem + 1px + env(safe-area-inset-top) + 1rem);
+  }
+
   body:has(dialog[open]) {
     overflow: hidden;
   }

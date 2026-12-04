@@ -10,6 +10,7 @@ import {
   cashReceivingProblem,
   kopecksToUah,
   parseCashAmount,
+  reversalBlockedHint,
   summarizeCash,
 } from "./cash-rules";
 import { loadCashSummary, loadCashTolerance, settleCashPayment } from "./cash-settlement";
@@ -159,11 +160,8 @@ export async function reverseCashEntry(
       .from(orders)
       .where(eq(orders.id, entry.orderId))
       .for("update");
-    if (order && (order.status === "paid" || order.status === "closed")) {
-      throw new ValidationError(
-        "Замовлення вже оплачене. Щоб сторнувати запис, спершу поверніть замовлення зі статусу «Оплачено» на крок назад.",
-      );
-    }
+    const blocked = order ? reversalBlockedHint(order.status) : null;
+    if (blocked) throw new ValidationError(blocked);
     await tx
       .update(cashEntries)
       .set({ reversedAt: new Date(), reversedBy: actor.id, reversalReason: why })

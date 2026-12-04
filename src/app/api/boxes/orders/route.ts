@@ -17,7 +17,9 @@ export async function GET() {
   try {
     const date = todayIso();
     const orders = await listBoxIssueOrders(getDb(), user, date);
-    return Response.json({ date, orders }, { headers: noStore });
+    // Власник і старший локації на невідомий код бачать перехід до створення боксів (D261).
+    const canCreateBoxes = user.role === "owner" || user.role === "location_lead";
+    return Response.json({ date, orders, canCreateBoxes }, { headers: noStore });
   } catch (error) {
     if (error instanceof ForbiddenError) {
       return Response.json({ error: error.message }, { status: 403, headers: noStore });

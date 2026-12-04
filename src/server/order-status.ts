@@ -8,6 +8,7 @@ import { settlePayment } from "./cash-settlement";
 import { ValidationError } from "./errors";
 import { ForbiddenError, type AppUser, requirePermission } from "./guards";
 import { checkTransition, isReadyToClose, STATUS_TIMESTAMP_COLUMN } from "./order-rules";
+import { isUaPhone } from "./order-manual-rules";
 import { loadOrderRow } from "./orders";
 import { parsePricePerKg } from "./price-rules";
 import { resolvePrice } from "./prices";
@@ -110,6 +111,25 @@ export async function transitionOrder(
             throw new ValidationError("Вкажіть тип льоду, перш ніж підтвердити.");
           if (!boxesOnly && !(parseDecimal(current.kgSold) > 0)) {
             throw new ValidationError("Вкажіть, скільки кілограмів продано, перш ніж підтвердити.");
+          }
+          // Спосіб оплати обов'язковий (D258): чернетки з сайту й бота без нього не підтверджуються.
+          if (current.paymentKind === "unknown") {
+            throw new ValidationError(
+              "Вкажіть спосіб оплати («Змінити замовлення»), перш ніж підтвердити.",
+            );
+          }
+          // Чернетка Нової Пошти з бота чи сайту (№10, D260): без адреси й телефону +380 не підтверджується.
+          if (current.deliveryMethod === "np" && current.draftPayload != null) {
+            if (!current.addressId) {
+              throw new ValidationError(
+                "Оберіть адресу Нової Пошти («Змінити замовлення»), перш ніж підтвердити.",
+              );
+            }
+            if (!isUaPhone(current.recipientPhone)) {
+              throw new ValidationError(
+                "Вкажіть телефон отримувача у форматі +380XXXXXXXXX («Змінити замовлення»), перш ніж підтвердити.",
+              );
+            }
           }
           if (boxesOnly) {
             // Ціни боксів уже в позиціях; ціни за кг немає, у знімок йде нуль.

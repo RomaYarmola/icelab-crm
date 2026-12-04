@@ -4,6 +4,7 @@ import {
   cashReceivingProblem,
   canSettleByCash,
   parseCashAmount,
+  reversalBlockedHint,
   summarizeCash,
   toKopecks,
 } from "@/server/cash-rules";
@@ -138,5 +139,13 @@ describe("готівка: правила (D67)", () => {
       expect(canSettleByCash("in_production", "pickup")).toBe(false);
       expect(canSettleByCash("confirmed", "pickup")).toBe(false);
     });
+  });
+
+  it("Н7: підказка про сторно називає поточний статус і шлях назад", () => {
+    expect(reversalBlockedHint("shipped")).toBeNull();
+    expect(reversalBlockedHint("paid")).toContain("«Оплачено»");
+    const closed = reversalBlockedHint("closed")!;
+    expect(closed).toContain("в статусі «Закрито»");
+    expect(closed).toContain("у «Оплачено», а потім ще на крок назад");
   });
 });

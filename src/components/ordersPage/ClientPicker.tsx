@@ -103,7 +103,14 @@ export default function ClientPicker({ value, onChange, searchClients, error }: 
             <li key={client.id}>
               <button
                 type="button"
-                onClick={() => onChange({ id: client.id, code: client.code, name: client.name })}
+                onClick={() =>
+                  onChange({
+                    id: client.id,
+                    code: client.code,
+                    name: client.name,
+                    legalType: client.legalType,
+                  })
+                }
                 className="flex min-h-11 w-full flex-col gap-0.5 rounded-field border border-grey-border bg-grey-light px-4 py-2 text-left transition active:scale-[99%] lg:hover:border-grey-field"
               >
                 <span className="text-body font-semibold text-navy">{client.name}</span>
@@ -118,7 +125,7 @@ export default function ClientPicker({ value, onChange, searchClients, error }: 
       ) : null}
       <Text variant="muted">
         Немає в списку?{" "}
-        <MainLink href="/clients/new" isExternal>
+        <MainLink href="/clients/new" isExternal className="inline-flex min-h-11 items-center">
           Створити нового клієнта
         </MainLink>{" "}
         (відкриється в новій вкладці).
