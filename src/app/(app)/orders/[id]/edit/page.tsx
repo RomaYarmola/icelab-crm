@@ -14,12 +14,12 @@ import OrderFormContent from "@/components/ordersPage/OrderFormContent";
 import { buildEditDefaults } from "@/components/ordersPage/orderFormDefaults";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
-import { listOrderProducts } from "@/server/order-products";
-import { currentBoxPrices } from "@/server/product-prices";
+import { getOrderFormPrices } from "@/server/order-form";
 import { getClientFormOptions } from "@/server/client-options";
 import { listActiveLocations } from "@/server/locations";
 import { editPolicy } from "@/server/order-rules";
-import { getOrder } from "@/server/orders";
+import { getEditProduceContext, getOrder } from "@/server/orders";
+import { can } from "@/server/permissions";
 
 export const metadata: Metadata = { title: "Змінити замовлення" };
 
@@ -41,7 +41,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     redirect(`/orders/${id}`);
   }
 
-  const [options, locations] = await Promise.all([
+  const [options, locations, prices, produce] = await Promise.all([
     // Приховані значення довідників, що вже стоять у замовленні, лишаються у виборі (D247).
     getClientFormOptions(db, user, [
       order.iceTypeId,
@@ -49,6 +49,8 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       ...order.boxLines.map((line) => line.boxTypeId),
     ]),
     listActiveLocations(db),
+    getOrderFormPrices(db, user),
+    getEditProduceContext(db, user, order.id),
   ]);
   // Поточна ціна за кг для підказки: лише тим, хто бачить гроші (позиція «Лід» без ціни не прийшла б).
   const currentPrice =
@@ -64,14 +66,15 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         iceTypes: options.iceTypes,
         sources: options.sources,
         boxTypes: options.boxTypes,
-        boxPrices: await currentBoxPrices(db),
-        products: await listOrderProducts(db),
+        ...prices,
       }}
-      defaults={buildEditDefaults(order, await listOrderProducts(db))}
+      defaults={buildEditDefaults(order, prices.products)}
       initialClient={{ id: order.clientId, code: order.clientCode, name: order.clientName }}
       policy={policy}
       currentPrice={currentPrice}
+      produce={produce}
       canSeeInternal={order.internalComment !== undefined}
+      canSeeMoney={can(user.role, "order_money", "read")}
       actions={{
         submit: updateOrderAction,
         searchClients: searchClientsForOrderAction,

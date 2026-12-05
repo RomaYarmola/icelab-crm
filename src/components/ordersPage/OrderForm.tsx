@@ -13,6 +13,7 @@ import {
 import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
 import type { ClientAddressOption, ClientOwnBoxOption, OrderPricing } from "@/server/order-form";
 import type { EditPolicy } from "@/server/order-rules";
+import type { EditProduceContext } from "@/server/orders";
 import { INLINE_HINTS } from "@/constants/hints";
 import { ORDER_STATUS_LABELS } from "@/constants/orders";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
@@ -30,7 +31,12 @@ import MainLink from "../shared/links/MainLink";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import ClientPicker from "./ClientPicker";
-import { addressesFor, fieldsForClient, selectedAddressId } from "./orderFormClient";
+import {
+  addressesFor,
+  fieldsForClient,
+  produceAfterEdit,
+  selectedAddressId,
+} from "./orderFormClient";
 import OrderBoxesField from "./OrderBoxesField";
 import OrderBoxSalesField from "./OrderBoxSalesField";
 import OrderProductsField from "./OrderProductsField";
@@ -62,10 +68,14 @@ interface OrderFormProps {
   policy?: EditPolicy;
   /** Для `edit`: поточна ціна за кг (рядок бази) для підказки; без неї підказки про ціну немає. */
   currentPrice?: string | null;
+  /** Для `edit`: чи записане «виготовити» є підказкою й яка надбавка в клієнта зараз. */
+  produce?: EditProduceContext;
   /** Для `create`: найраніша дозволена дата (ТЗ 6.3: учора для власника, сьогодні для менеджера). */
   minDate?: string;
   /** Внутрішній коментар бачать і міняють лише власник і менеджер. */
   canSeeInternal: boolean;
+  /** Без права на гроші (старший локації, D44) форма не показує ні полів цін, ні суми. */
+  canSeeMoney: boolean;
   actions: OrderFormActions;
   submitLabel: string;
 }
@@ -93,8 +103,10 @@ export default function OrderForm({
   initialClient,
   policy = CREATE_POLICY,
   currentPrice,
+  produce,
   minDate,
   canSeeInternal,
+  canSeeMoney,
   actions,
   submitLabel,
 }: OrderFormProps) {
@@ -199,7 +211,8 @@ export default function OrderForm({
       isCurrent = false;
     };
   }, [clientId, actions]);
-  const addresses = addressesResult?.key === clientId ? addressesResult.data : [];
+  const addressesLoaded = addressesResult?.key === clientId;
+  const addresses = addressesLoaded ? addressesResult.data : [];
 
   // Адреси доставки: для Нової Пошти лише збережені адреси Нової Пошти (відділення, поштомат чи
   // кур'єр); їх додають у картці клієнта. Нове замовлення одразу підставляє адресу за замовчуванням,
@@ -226,7 +239,7 @@ export default function OrderForm({
     !isCreate &&
     defaults.addressId !== "" &&
     !addressId &&
-    addressesResult?.key === clientId &&
+    addressesLoaded &&
     shownAddresses.length === 0;
   // Нова Пошта (D260): у новому замовленні адреса (чи позначка) й телефон потрібні завжди, а в
   // наявному коли спосіб став Новою Поштою чи адресу змінили. Записаний телефон стерти не можна.
@@ -354,12 +367,23 @@ export default function OrderForm({
     maxKg += capacity * count;
   }
   if (maxKg === 0) maxKg = null;
-  const suggestedToProduce = computeKgToProduce(kg, pricing?.markupPercent ?? 0, maxKg);
-  const toProduceShown = toProduceTouched
-    ? values.kgToProduce
-    : suggestedToProduce > 0
-      ? String(suggestedToProduce)
-      : values.kgToProduce;
+  // У зміні поле показує записане число, доки не змінять того, від чого залежить підказка (П14).
+  const produceState = isCreate
+    ? null
+    : produceAfterEdit({
+        suggested: produce?.suggested === true,
+        savedClientId: initialClient?.id ?? "",
+        saved: defaults,
+        clientId,
+        values,
+      });
+  // Надбавка нового клієнта приходить разом із ціною, свого вже передала сторінка зміни.
+  const percent =
+    isCreate || clientChanged ? (pricing?.markupPercent ?? 0) : (produce?.markupPercent ?? 0);
+  const suggestedToProduce = computeKgToProduce(kg, percent, maxKg);
+  const showsSuggestion =
+    !toProduceTouched && (isCreate ? suggestedToProduce > 0 : produceState === "recalculated");
+  const toProduceShown = showsSuggestion ? String(suggestedToProduce) : values.kgToProduce;
 
   const manualPrice = price.trim() === "" ? null : parseDecimal(price);
   const autoPrice = pricing?.pricePerKg ? parseDecimal(pricing.pricePerKg) : null;
@@ -406,7 +430,15 @@ export default function OrderForm({
   const coreLocked = policy.core === "none";
   const isDisabled = !isCreate && coreLocked;
   const priceLocked = policy.price !== "free";
-  const percent = pricing?.markupPercent ?? 0;
+  const produceHint = toProduceTouched
+    ? "Виправлено вручну: надбавка вже не перераховується."
+    : produceState === "unchanged"
+      ? `Записане в замовленні.${policy.produce ? " Можна змінити." : ""}`
+      : produceState === "kept"
+        ? "Записане число не є підказкою, тому само не перераховується. Можна змінити."
+        : percent > 0
+          ? `Підказка: продано ${formatNumber(kg || 0)} кг + надбавка ${percent}%. Можна змінити.`
+          : "Підказка: без надбавки. Можна змінити.";
 
   return (
     <Form action={formAction}>
@@ -495,49 +527,45 @@ export default function OrderForm({
             setToProduceTouched(true);
             set("kgToProduce", event.target.value);
           }}
-          hint={
-            toProduceTouched
-              ? "Виправлено вручну: надбавка вже не перераховується."
-              : percent > 0
-                ? `Підказка: продано ${formatNumber(kg || 0)} кг + надбавка ${percent}%. Можна змінити.`
-                : "Підказка: без надбавки. Можна змінити."
-          }
+          hint={produceHint}
         />
         <Text variant="muted">{INLINE_HINTS.orderKg}</Text>
       </fieldset>
 
-      <fieldset
-        disabled={isDisabled || priceLocked}
-        className="flex min-w-0 flex-col gap-4 border-0 p-0"
-      >
-        <CustomizedInput
-          // Порожня ціна не надсилається: тоді діє ціна за прайсом.
-          name={price.trim() === "" ? "" : "price"}
-          label="Ціна, ₴/кг"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder={
-            autoPrice !== null
-              ? String(autoPrice)
-              : currentPriceNumber !== null
-                ? String(currentPriceNumber)
-                : "75"
-          }
-          value={price}
-          onChange={(event) => setPrice(event.target.value)}
-          hint={
-            priceLocked && !isCreate
-              ? "Після підтвердження ціну змінює власник через «Змінити ціну» на картці замовлення."
-              : pricing?.pricePerKg
-                ? `Ціна ${formatPricePerKg(pricing.pricePerKg)} (${priceSourceLabel(pricing.source)}). Залиште порожнім, щоб взяти її, або вкажіть свою.`
-                : isCreate && client && values.iceTypeId && pricing
-                  ? "Для цього клієнта й типу льоду ціни немає: внесіть її в прайс чи в картку клієнта або вкажіть тут."
-                  : currentPriceNumber !== null
-                    ? `Зараз ${formatPricePerKg(currentPriceNumber)}. Вкажіть, щоб змінити.`
-                    : "Ціну підставимо за прайсом, коли оберете клієнта й тип льоду."
-          }
-        />
-      </fieldset>
+      {canSeeMoney ? (
+        <fieldset
+          disabled={isDisabled || priceLocked}
+          className="flex min-w-0 flex-col gap-4 border-0 p-0"
+        >
+          <CustomizedInput
+            // Порожня ціна не надсилається: тоді діє ціна за прайсом.
+            name={price.trim() === "" ? "" : "price"}
+            label="Ціна, ₴/кг"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={
+              autoPrice !== null
+                ? String(autoPrice)
+                : currentPriceNumber !== null
+                  ? String(currentPriceNumber)
+                  : "75"
+            }
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
+            hint={
+              priceLocked && !isCreate
+                ? "Після підтвердження ціну змінює власник через «Змінити ціну» на картці замовлення."
+                : pricing?.pricePerKg
+                  ? `Ціна ${formatPricePerKg(pricing.pricePerKg)} (${priceSourceLabel(pricing.source)}). Залиште порожнім, щоб взяти її, або вкажіть свою.`
+                  : isCreate && client && values.iceTypeId && pricing
+                    ? "Для цього клієнта й типу льоду ціни немає: внесіть її в прайс чи в картку клієнта або вкажіть тут."
+                    : currentPriceNumber !== null
+                      ? `Зараз ${formatPricePerKg(currentPriceNumber)}. Вкажіть, щоб змінити.`
+                      : "Ціну підставимо за прайсом, коли оберете клієнта й тип льоду."
+            }
+          />
+        </fieldset>
+      ) : null}
 
       {isCreate && duplicates.length > 0 ? (
         <div
@@ -577,7 +605,7 @@ export default function OrderForm({
           value={values.deliveryMethod}
           onChange={(event) => set("deliveryMethod", event.target.value)}
         />
-        {chargesDelivery ? (
+        {canSeeMoney && chargesDelivery ? (
           <CustomizedInput
             name="deliveryPrice"
             label="Платна доставка, ₴"
@@ -617,20 +645,29 @@ export default function OrderForm({
               ) : null}
             </>
           ) : clientId ? (
-            <Text variant="muted">
-              {isNp
-                ? "У клієнта немає збережених адрес Нової Пошти."
-                : "У клієнта немає збережених адрес доставки."}{" "}
-              <Link
-                href={`/clients/${clientId}?tab=addresses`}
-                target="_blank"
-                className="font-semibold text-navy underline"
-              >
-                Додайте адресу в картці клієнта
-              </Link>{" "}
-              (вкладка «Адреси») і поверніться сюди: список оновиться після повторного вибору
-              клієнта.
-            </Text>
+            // Поки список не прийшов, не кажемо, що адрес немає. У полях лише для читання
+            // (старший локації, D58) додати адресу не пропонуємо: вибрати її тут не можна.
+            addressesLoaded ? (
+              <Text variant="muted">
+                {isNp
+                  ? "У клієнта немає збережених адрес Нової Пошти."
+                  : "У клієнта немає збережених адрес доставки."}
+                {isDisabled ? null : (
+                  <>
+                    {" "}
+                    <Link
+                      href={`/clients/${clientId}?tab=addresses`}
+                      target="_blank"
+                      className="font-semibold text-navy underline"
+                    >
+                      Додайте адресу в картці клієнта
+                    </Link>{" "}
+                    (вкладка «Адреси») і поверніться сюди: список оновиться після повторного вибору
+                    клієнта.
+                  </>
+                )}
+              </Text>
+            ) : null
           ) : (
             <Text variant="muted">Спочатку оберіть клієнта, щоб вибрати його адресу.</Text>
           )
@@ -725,6 +762,7 @@ export default function OrderForm({
           lines={values.products}
           onChange={(lines) => set("products", lines)}
           products={options.products ?? []}
+          showPrices={canSeeMoney}
         />
 
         <SectionTitle>Продаж боксів</SectionTitle>
@@ -733,6 +771,7 @@ export default function OrderForm({
           onChange={(sales) => set("boxSales", sales)}
           boxTypes={options.boxTypes.filter((type) => !type.isClientOwned && type.kind !== "dewar")}
           prices={options.boxPrices ?? {}}
+          showPrices={canSeeMoney}
         />
 
         <CustomizedSelect
@@ -808,12 +847,14 @@ export default function OrderForm({
         />
       ) : null}
 
-      <Card className="flex items-baseline justify-between gap-3">
-        <Text variant="label">Сума замовлення</Text>
-        <Text variant="kpi" className="font-extrabold">
-          {formatMoney(parseDecimal(total))}
-        </Text>
-      </Card>
+      {canSeeMoney ? (
+        <Card className="flex items-baseline justify-between gap-3">
+          <Text variant="label">Сума замовлення</Text>
+          <Text variant="kpi" className="font-extrabold">
+            {formatMoney(parseDecimal(total))}
+          </Text>
+        </Card>
+      ) : null}
 
       <FormMessage state={state} />
       <MainButton

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NAV_ITEMS, type NavItemId } from "@/constants/navigation";
 import { USER_ROLES, type UserRole } from "@/server/permissions";
@@ -8,7 +10,6 @@ import {
   homePathFor,
   isActivePath,
   navItemsFor,
-  sideExtraNavItemsFor,
 } from "@/utils/navigation";
 
 const ids = (role: UserRole, placement: "bar" | "side") =>
@@ -247,7 +248,9 @@ describe("«Експорт усього» у меню (B8, D94)", () => {
 });
 
 describe("екрани в бічній панелі комп'ютера після розділів", () => {
-  const ids = (role: UserRole) => sideExtraNavItemsFor(role).map((item) => item.id);
+  // Бічна панель бере ті самі екрани, що й меню «Ще» телефона: меню користувача від lg приховане,
+  // тож іншого шляху до них на комп'ютері немає (повторна перевірка 05.12.2026, П12).
+  const ids = (role: UserRole) => accountNavItemsFor(role).map((item) => item.id);
 
   it("власник: «Прайс», «Журнал змін», «Експорт даних», «Користувачі»", () => {
     expect(ids("owner")).toEqual([
@@ -263,18 +266,21 @@ describe("екрани в бічній панелі комп'ютера післ
     ]);
   });
 
-  it("бухгалтер лише «Журнал змін», решта ролей нічого", () => {
-    expect(ids("accountant")).toEqual(["analytics", "audit"]);
-    expect(ids("manager")).toEqual(["analytics"]);
+  it("менеджер і бухгалтер дивляться «Прайс» (D44), решта ролей нічого", () => {
+    expect(ids("accountant")).toEqual(["analytics", "prices", "audit"]);
+    expect(ids("manager")).toEqual(["analytics", "prices"]);
     for (const role of ["location_lead", "production", "driver"] as const) {
       expect(ids(role), role).toEqual([]);
     }
   });
 
-  it("на телефоні вони лишаються в меню «Ще» власника", () => {
-    expect(accountNavItemsFor("owner").map((item) => item.id)).toEqual(
-      expect.arrayContaining(["prices", "audit", "export", "users", "directories", "np", "intake"]),
+  it("бічна панель і меню телефона складені з одного списку", () => {
+    const shell = readFileSync(
+      join(process.cwd(), "src/components/shared/layout/AppShell.tsx"),
+      "utf8",
     );
+    expect(shell).toContain("items={[...sections, ...accountItems]}");
+    expect(shell).toContain("renderMoreMenu([...phoneOverflow, ...accountItems])");
   });
 
   it("екран називається «Експорт даних»", () => {

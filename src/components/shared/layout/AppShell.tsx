@@ -7,12 +7,7 @@ import type { AppUser } from "@/server/guards";
 import type { LocationFilter } from "@/server/locations";
 import { roleLabelOf } from "@/server/permissions";
 import { getInitial } from "@/utils/initials";
-import {
-  accountNavItemsFor,
-  extraNavItemsFor,
-  navItemsFor,
-  sideExtraNavItemsFor,
-} from "@/utils/navigation";
+import { accountNavItemsFor, extraNavItemsFor, navItemsFor } from "@/utils/navigation";
 import Tag from "../chips/Tag";
 import Container from "../container/Container";
 import Header from "../header/Header";
@@ -64,7 +59,7 @@ export default function AppShell({
   return (
     <div className="min-h-dvh bg-white lg:pl-72">
       <SideNav
-        items={[...sections, ...sideExtraNavItemsFor(user)]}
+        items={[...sections, ...accountItems]}
         userName={user.fullName}
         userDescription={`${roleLabel} · ${locationLabel}`}
         signOutAction={signOutAction}

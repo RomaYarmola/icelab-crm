@@ -130,29 +130,6 @@ export function accountNavItemsFor(subject: Subject): NavItem[] {
     .map((id) => NAV_ITEMS[id]);
 }
 
-/**
- * Екрани бічної панелі комп'ютера після розділів: «Прайс» і «Користувачі» лише власнику, «Журнал
- * змін» і «Експорт даних» тим, хто має на них право. На телефоні вони в меню «Ще»
- * (`accountNavItemsFor`). «Готівка» і «Прайс» менеджера та бухгалтера лишаються в меню профілю.
- */
-export function sideExtraNavItemsFor(subject: Subject): NavItem[] {
-  if (!canUseWeb(roleOf(subject))) return [];
-  const ids = (
-    [
-      "analytics",
-      "finance",
-      "prices",
-      "audit",
-      "export",
-      "users",
-      "directories",
-      "np",
-      "intake",
-    ] as const
-  ).filter((id) => id !== "prices" || roleOf(subject) === "owner");
-  return ids.filter((id) => canSeeSection(subject, id)).map((id) => NAV_ITEMS[id]);
-}
-
 /** Розділи, які доступні ролі, але не вмістились у нижню панель телефона: вони в меню «Ще». */
 export function extraNavItemsFor(subject: Subject): NavItem[] {
   const inBar = new Set(navItemsFor(subject, "bar").map((item) => item.id));

@@ -26,7 +26,7 @@ import type { AnyPgDatabase } from "@/db/types";
 import type { OrderStatus } from "@/constants/constants";
 import { canChargeDelivery } from "@/constants/orders";
 import { isIsoDate } from "@/utils/isoDate";
-import { computeKgToProduce, parseDecimal } from "@/utils/orderMath";
+import { computeKgToProduce, parseDecimal, produceInputsChanged } from "@/utils/orderMath";
 import { normalizePhone } from "@/utils/phone";
 import { clientSearchCondition } from "./clients";
 import { parseInput, ValidationError } from "./errors";
@@ -386,6 +386,45 @@ async function autoValues(
 /** Окрема надбавка клієнта для підказки у формі замовлення (`order-form.ts`). */
 export async function loadMarkupContext(db: AnyPgDatabase, clientId: string) {
   return loadClientContext(db, clientId);
+}
+
+/** Чи записане «виготовити» досі є підказкою: виправлене вручну не перераховується (D53). */
+async function isProduceSuggested(db: AnyPgDatabase, order: OrderRow, lines: BoxLine[]) {
+  const suggestion = computeKgToProduce(
+    parseDecimal(order.kgSold),
+    parseDecimal(order.markupPercentApplied ?? "0"),
+    await linesCapacity(db, lines),
+  );
+  return parseDecimal(order.kgToProduce) === suggestion;
+}
+
+/** Що формі зміни треба знати, щоб показати «виготовити» так, як його запише сервер (D53). */
+export type EditProduceContext = {
+  /** Записане число досі є підказкою: його перерахують, коли зміняться кг, тара, клієнт чи доставка. */
+  suggested: boolean;
+  /** Надбавка в картці клієнта зараз: з нею рахуватиметься нова підказка. */
+  markupPercent: number;
+};
+
+export async function getEditProduceContext(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  orderId: string,
+): Promise<EditProduceContext> {
+  const order = await loadOrderRow(db, orderId);
+  requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
+  // Не `loadClientContext`: видалений клієнт не має заважати відкрити форму.
+  const [client] = await db
+    .select({ markup: clients.markupPercentOverride })
+    .from(clients)
+    .where(eq(clients.id, order.clientId))
+    .limit(1);
+  return {
+    suggested: await isProduceSuggested(db, order, await loadOrderBoxLines(db, order.id)),
+    markupPercent: suggestMarkupPercent({
+      clientOverridePercent: client?.markup ? parseDecimal(client.markup) : null,
+    }),
+  };
 }
 
 function iceItemTitle(iceTypeName: string | null): string {
@@ -808,30 +847,20 @@ export async function updateOrder(
     };
   }
 
-  // «Виготовити»: перераховуємо лише якщо воно було підказаним, а не виправленим вручну (D53).
+  // «Виготовити»: перераховуємо лише коли змінилось те, від чого залежить підказка, і лише якщо воно
+  // було підказаним, а не виправленим вручну (D53). Інакше нова надбавка з картки клієнта переписала б
+  // його при будь-якому збереженні форми.
   const oldLines = await loadOrderBoxLines(db, order.id);
-  const oldCapacity = await linesCapacity(db, oldLines);
-  const wasSuggested =
-    parseDecimal(order.kgToProduce) ===
-    computeKgToProduce(
-      parseDecimal(order.kgSold),
-      parseDecimal(order.markupPercentApplied ?? "0"),
-      oldCapacity,
-    );
-  if (
-    !touches("kgToProduce") &&
-    wasSuggested &&
-    touches(
-      "kgSold",
-      "deliveryMethod",
-      "clientId",
-      "boxes",
-      "boxTypeId",
-      "boxCount",
-      "clientOwnBoxId",
-      "boxOwnership",
-    )
-  ) {
+  const inputsChanged = produceInputsChanged(
+    {
+      clientId: order.clientId,
+      kgSold: order.kgSold,
+      deliveryMethod: order.deliveryMethod,
+      boxes: oldLines,
+    },
+    { clientId, kgSold, deliveryMethod: deliveryMethodValue, boxes: boxLines ?? oldLines },
+  );
+  if (!touches("kgToProduce") && inputsChanged && (await isProduceSuggested(db, order, oldLines))) {
     const auto = await autoValues(db, {
       clientId,
       iceTypeId,

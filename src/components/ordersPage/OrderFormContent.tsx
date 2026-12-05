@@ -1,4 +1,5 @@
 import type { EditPolicy } from "@/server/order-rules";
+import type { EditProduceContext } from "@/server/orders";
 import BackLink from "../shared/links/BackLink";
 import SectionTitle from "../shared/titles/SectionTitle";
 import OrderForm from "./OrderForm";
@@ -19,9 +20,13 @@ interface OrderFormContentProps {
   initialClient: PickedClient | null;
   policy?: EditPolicy;
   currentPrice?: string | null;
+  /** Для зміни: що знати про записане «виготовити». */
+  produce?: EditProduceContext;
   /** Найраніша дата нового замовлення для цієї ролі (ТЗ 6.3). */
   minDate?: string;
   canSeeInternal: boolean;
+  /** Ціни й суми: старший локації їх не бачить (D44). */
+  canSeeMoney: boolean;
   actions: OrderFormActions;
 }
 

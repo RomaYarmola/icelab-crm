@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addressesFor,
   fieldsForClient,
+  produceAfterEdit,
   selectedAddressId,
 } from "@/components/ordersPage/orderFormClient";
 import { buildCreateDefaults } from "@/components/ordersPage/orderFormDefaults";
@@ -70,5 +71,54 @@ describe("форма замовлення: поля клієнта після й
     const back = fieldsForClient(changed, saved);
     expect(back.addressId).toBe("post");
     expect(back.boxLines).toEqual([{ ...ours, count: "5" }, theirs]);
+  });
+});
+
+describe("форма зміни: коли рахується нове «виготовити» (П14)", () => {
+  const line = (key: number, boxTypeId: string, count: string) => ({
+    key,
+    owner: "ours" as const,
+    boxTypeId,
+    clientOwnBoxId: "",
+    count,
+  });
+  const saved = {
+    ...buildCreateDefaults({ date: "2026-12-05", locationId: "l1" }),
+    kgSold: "30",
+    kgToProduce: "33",
+    boxLines: [line(1, "a", "1"), line(2, "b", "2")],
+  };
+  const after = (
+    patch: Partial<typeof saved>,
+    extra: { suggested?: boolean; client?: string } = {},
+  ) =>
+    produceAfterEdit({
+      suggested: extra.suggested ?? true,
+      savedClientId: "c1",
+      saved,
+      clientId: extra.client ?? "c1",
+      values: { ...saved, ...patch },
+    });
+
+  it("без змін того, від чого воно залежить, лишається записане", () => {
+    expect(after({})).toBe("unchanged");
+    expect(after({ comment: "інше", orderDate: "2026-12-09" })).toBe("unchanged");
+    expect(after({ kgSold: "30,0" })).toBe("unchanged");
+    expect(after({ boxLines: [line(2, "b", "2"), line(1, "a", "1"), line(3, "", "")] })).toBe(
+      "unchanged",
+    );
+    for (const kgSold of ["", "  ", "3о"]) expect(after({ kgSold }), kgSold).toBe("unchanged");
+    expect(after({}, { client: "" })).toBe("unchanged");
+  });
+
+  it("зміна кг, тари, доставки чи клієнта дає нову підказку", () => {
+    expect(after({ kgSold: "40" })).toBe("recalculated");
+    expect(after({ boxLines: [line(1, "a", "2"), line(2, "b", "2")] })).toBe("recalculated");
+    expect(after({ deliveryMethod: "np" })).toBe("recalculated");
+    expect(after({}, { client: "c2" })).toBe("recalculated");
+  });
+
+  it("виправлене вручну не перераховується", () => {
+    expect(after({ kgSold: "40" }, { suggested: false })).toBe("kept");
   });
 });
