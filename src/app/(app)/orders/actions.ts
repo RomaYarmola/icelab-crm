@@ -248,6 +248,10 @@ export async function updateOrderAction(
   return runFormAction(
     async () => {
       const id = readId(formData);
+      // «Змінити» біля клієнта без нового вибору: поле надіслане порожнім.
+      if (formData.has("clientId") && !readOptionalText(formData, "clientId")) {
+        throw new ValidationError("Оберіть клієнта.");
+      }
       // Спосіб оплати обов'язковий у формі (D258): поле надіслане, але не вибране.
       if (
         formData.has("paymentKind") &&

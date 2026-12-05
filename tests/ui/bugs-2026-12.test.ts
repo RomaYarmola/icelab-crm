@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import Notification from "@/components/shared/notification/Notification";
 import { emptyOrdersTitle } from "@/utils/orderListParams";
 
 /**
@@ -110,11 +113,17 @@ describe("ручне тестування 12.2026: екрани", () => {
     expect(tab).toContain('item.message.replace(/\\.$/, "")');
   });
 
-  it("сканер: у «Потребують уваги» всередині Notification немає <div> (абзац <p>)", () => {
-    const scanner = read("src/components/boxesPage/BoxScanner.tsx");
-    for (const block of scanner.split("<Notification").slice(1)) {
-      const body = block.slice(0, block.indexOf("</Notification>"));
-      expect(body).not.toMatch(/<div[\s>]/);
-    }
+  it("П6: вміст Notification лежить не в абзаці, тож списки всередині не ламають гідратацію", () => {
+    const html = renderToStaticMarkup(
+      createElement(Notification, null, createElement("ul", null, createElement("li", null, "x"))),
+    );
+    expect(html).toContain("<div><ul><li>x</li></ul></div>");
+    expect(html).not.toContain("<p>");
+  });
+
+  it("«Змінити» клієнта в замовленні без вибору надсилає порожнє поле", () => {
+    const form = read("src/components/ordersPage/OrderForm.tsx");
+    expect(form).toContain('<input type="hidden" name="clientId" value="" />');
+    expect(form).toContain("if (isCreate || !next || next.id === fieldsClientId) return;");
   });
 });

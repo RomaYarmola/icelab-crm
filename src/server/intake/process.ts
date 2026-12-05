@@ -14,6 +14,7 @@ import {
   type ClaudeUsage,
 } from "./claude";
 import { buildDraft, type DraftBuild, loadPreviousClient } from "./draft";
+import { patchFromEdit } from "./edit";
 import { buildClaudeRequest, kyivDay, loadClientLines, loadDictionaries } from "./prompt";
 import { checkParseResult, type ParseResult } from "./schema";
 
@@ -27,6 +28,11 @@ import { checkParseResult, type ParseResult } from "./schema";
 /** Денний ліміт викликів Claude (ТЗ 8.3, допущення 500); змінюється налаштуванням `claude.daily_limit`. */
 export const DEFAULT_DAILY_LIMIT = 500;
 const LIMIT_KEY = "claude.daily_limit";
+/** Чому правку повідомлення не застосовано: пишемо в саму заявку (D145). */
+export const NOT_DRAFT_NOTE = "замовлення вже не чернетка, зміни не застосовано";
+/** Позначка в «Неясно» чернетки, коли змінене повідомлення не розібрали через ліміт. */
+export const LIMIT_EDIT_NOTE =
+  "Повідомлення змінено, але денний ліміт розбору вичерпано: поля чернетки лишились попередні. Звірте їх із текстом заявки.";
 
 export type ProcessOutcome =
   | {
@@ -38,7 +44,13 @@ export type ProcessOutcome =
       /** Інші дні з того ж повідомлення: окремі чернетки (D159). */
       extraOrderIds: string[];
     }
-  | { status: "limit"; orderId: string; number: number | null }
+  | {
+      status: "limit";
+      orderId: string;
+      number: number | null;
+      /** Змінене повідомлення: чернетка вже була, і її поля не переписано. */
+      edited: boolean;
+    }
   | { status: "failed"; reason: string }
   | { status: "skipped"; reason: string }
   | { status: "noop"; reason: string };
@@ -120,9 +132,36 @@ const EMPTY_PARSE: ParseResult = {
 };
 
 /**
+ * Повідомлення змінили, коли ліміт розбору вже вичерпано. Порожній розбір стер би в чернетці
+ * кілограми, лід і доставку, тому поля не чіпаємо, а в «Неясно» кажемо звірити їх із текстом.
+ * Токени попереднього розбору лишаються: за ними рахується ліміт.
+ */
+async function keepDraftOnLimit(
+  db: AnyPgDatabase,
+  authorId: string,
+  messageId: string,
+  order: typeof orders.$inferSelect,
+): Promise<ProcessOutcome> {
+  const payload = order.draftPayload as { unclear?: string[] } | null;
+  const unclear = (payload?.unclear ?? []).filter((line) => line !== LIMIT_EDIT_NOTE);
+  await withActor(db, authorId, (tx) =>
+    tx
+      .update(orders)
+      .set({ draftPayload: { ...payload, unclear: [...unclear, LIMIT_EDIT_NOTE] } })
+      .where(eq(orders.id, order.id)),
+  );
+  await db
+    .update(intakeMessages)
+    .set({ parseStatus: "parsed", parseError: "денний ліміт розбору, зміни не застосовано" })
+    .where(eq(intakeMessages.id, messageId));
+  return { status: "limit", orderId: order.id, number: order.number, edited: true };
+}
+
+/**
  * Розбирає повідомлення зі статусом «нове» і створює чернетку замовлення (чи оновлює наявну).
  * Помилка Claude не губить заявку: повідомлення стає «не вдалося», і менеджер створить замовлення
- * в CRM сам. Після денного ліміту чернетка створюється порожньою з текстом заявки в коментарі.
+ * в CRM сам. Після денного ліміту нова чернетка створюється порожньою з текстом заявки в коментарі,
+ * а наявну змінене повідомлення не переписує.
  */
 export async function processIntakeMessage(
   db: AnyPgDatabase,
@@ -159,7 +198,9 @@ export async function processIntakeMessage(
       .select()
       .from(locations)
       .where(eq(locations.id, message.locationId));
-    const messageDay = kyivDay(now);
+    // «Завтра» й типова дата рахуються від дня самого повідомлення (ТЗ 8.3), а не від дня, коли
+    // його розбираємо повторно (правка, запасний розклад).
+    const messageDay = kyivDay(message.createdAt);
     const dictionaries = await loadDictionaries(txDb);
 
     // Ліміт викликів: чернетка порожня з текстом заявки (ТЗ 8.3), Claude не питаємо.
@@ -205,13 +246,37 @@ export async function processIntakeMessage(
       }
     }
 
-    const previous = message.orderId ? await loadPreviousClient(txDb, message.orderId) : undefined;
-    const draft = await buildDraft(txDb, parsed, {
-      locationId: message.locationId,
-      messageDay,
-      dictionaries,
-      previous,
-    });
+    // Змінене повідомлення: оновлюємо чернетку, лише поки вона чернетка.
+    const [existing] = message.orderId
+      ? await tx.select().from(orders).where(eq(orders.id, message.orderId))
+      : [];
+    if (message.orderId && (!existing || existing.status !== "draft" || existing.deletedAt)) {
+      await tx
+        .update(intakeMessages)
+        .set({ parseStatus: "parsed", parseError: NOT_DRAFT_NOTE })
+        .where(eq(intakeMessages.id, message.id));
+      return { status: "noop" as const, reason: "замовлення вже не чернетка" };
+    }
+    if (limited && existing) return keepDraftOnLimit(txDb, author.id, message.id, existing);
+
+    const previous = existing ? await loadPreviousClient(txDb, existing.id) : undefined;
+    const context = { locationId: message.locationId, messageDay, dictionaries };
+    const draft = await buildDraft(txDb, parsed, { ...context, previous });
+    let edit: ReturnType<typeof patchFromEdit> | null = null;
+    if (existing) {
+      const base = (existing.draftPayload as { parsed?: ParseResult } | null)?.parsed;
+      edit = patchFromEdit({
+        before: base ? { parsed: base, draft: await buildDraft(txDb, base, context) } : null,
+        after: { parsed, draft },
+        order: {
+          clientId: existing.clientId,
+          deliveryMethod: existing.deliveryMethod,
+          hasAddress: existing.addressId !== null,
+          isPlaceholder: previous?.draftClientId === null,
+        },
+      });
+      draft.unclear.push(...edit.notes);
+    }
     const payload = {
       parsed,
       unclear: draft.unclear,
@@ -224,40 +289,9 @@ export async function processIntakeMessage(
     let orderId = message.orderId;
     let number: number | null = null;
     let updated = false;
-    if (orderId) {
-      // Змінене повідомлення: оновлюємо чернетку, лише поки вона чернетка.
-      const [existing] = await tx.select().from(orders).where(eq(orders.id, orderId));
-      if (!existing || existing.status !== "draft" || existing.deletedAt) {
-        await tx
-          .update(intakeMessages)
-          .set({
-            parseStatus: "parsed",
-            parseError: "замовлення вже не чернетка, зміни не застосовано",
-          })
-          .where(eq(intakeMessages.id, message.id));
-        return { status: "noop" as const, reason: "замовлення вже не чернетка" };
-      }
+    if (orderId && existing && edit) {
       try {
-        await updateOrder(txDb, author, orderId, {
-          clientId: draft.input.clientId,
-          // Інший клієнт: адреса в чернетці належала попередньому, і з нею правка не застосується.
-          addressId: draft.input.clientId === existing.clientId ? undefined : null,
-          orderDate: draft.input.orderDate,
-          iceTypeId: draft.input.iceTypeId,
-          kgSold: draft.input.kgSold,
-          deliveryMethod: draft.input.deliveryMethod,
-          deliveryText: draft.input.deliveryText,
-          timeWindow: draft.input.timeWindow,
-          recipientName: draft.input.recipientName,
-          recipientPhone: draft.input.recipientPhone,
-          boxTypeId: draft.input.boxTypeId,
-          boxCount: draft.input.boxCount,
-          boxOwnership: draft.input.boxOwnership,
-          // Коли в тексті способу оплати немає, не чіпаємо той, що вже в чернетці: назад у
-          // «Не вказано» його не повертають (D258).
-          paymentKind: draft.input.paymentKind === "unknown" ? undefined : draft.input.paymentKind,
-          comment: draft.input.comment,
-        });
+        await updateOrder(txDb, author, orderId, edit.patch);
       } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
         await tx
@@ -334,13 +368,21 @@ export async function processIntakeMessage(
         parseResult: payload,
         parseError: null,
         orderId,
-        tokensIn: usage ? usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens : null,
-        tokensOut: usage?.outputTokens ?? null,
-        costUsd: usage ? estimateCostUsd(usage).toFixed(5) : null,
+        // Повторний розбір (правка повідомлення) коштує окремо: токени й вартість додаються.
+        tokensIn: usage
+          ? (message.tokensIn ?? 0) +
+            usage.inputTokens +
+            usage.cacheReadTokens +
+            usage.cacheWriteTokens
+          : message.tokensIn,
+        tokensOut: usage ? (message.tokensOut ?? 0) + usage.outputTokens : message.tokensOut,
+        costUsd: usage
+          ? (Number(message.costUsd ?? 0) + estimateCostUsd(usage)).toFixed(5)
+          : message.costUsd,
       })
       .where(eq(intakeMessages.id, message.id));
 
-    if (limited) return { status: "limit" as const, orderId: orderId!, number };
+    if (limited) return { status: "limit" as const, orderId: orderId!, number, edited: false };
     return {
       status: "drafted" as const,
       orderId: orderId!,
