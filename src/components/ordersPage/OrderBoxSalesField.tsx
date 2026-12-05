@@ -13,6 +13,8 @@ interface OrderBoxSalesFieldProps {
   boxTypes: { id: string; name: string }[];
   /** Чинні ціни прайсу боксів: тип → ціна за штуку. */
   prices: Record<string, string>;
+  /** Поле ціни лише тим, хто бачить гроші (D44). */
+  showPrices: boolean;
   disabled?: boolean;
 }
 
@@ -26,6 +28,7 @@ export default function OrderBoxSalesField({
   onChange,
   boxTypes,
   prices,
+  showPrices,
   disabled,
 }: OrderBoxSalesFieldProps) {
   const update = (key: number, patch: Partial<BoxSaleDraft>) =>
@@ -70,23 +73,25 @@ export default function OrderBoxSalesField({
               disabled={disabled}
               onChange={(event) => update(sale.key, { qty: event.target.value })}
             />
-            <CustomizedInput
-              name=""
-              label="Ціна за штуку, ₴"
-              inputMode="decimal"
-              autoComplete="off"
-              value={sale.price}
-              placeholder={auto ? String(Number(auto)) : ""}
-              disabled={disabled}
-              onChange={(event) => update(sale.key, { price: event.target.value })}
-              hint={
-                auto
-                  ? "Порожнє поле: ціна за прайсом боксів."
-                  : sale.boxTypeId
-                    ? "У прайсі боксів для цього виду немає ціни: вкажіть її тут."
-                    : undefined
-              }
-            />
+            {showPrices ? (
+              <CustomizedInput
+                name=""
+                label="Ціна за штуку, ₴"
+                inputMode="decimal"
+                autoComplete="off"
+                value={sale.price}
+                placeholder={auto ? String(Number(auto)) : ""}
+                disabled={disabled}
+                onChange={(event) => update(sale.key, { price: event.target.value })}
+                hint={
+                  auto
+                    ? "Порожнє поле: ціна за прайсом боксів."
+                    : sale.boxTypeId
+                      ? "У прайсі боксів для цього виду немає ціни: вкажіть її тут."
+                      : undefined
+                }
+              />
+            ) : null}
             {!disabled ? (
               <MainButton
                 variant="outline"

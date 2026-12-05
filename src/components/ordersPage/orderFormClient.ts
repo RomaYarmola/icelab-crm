@@ -1,9 +1,10 @@
 import { isNpAddressKind } from "@/constants/clients";
+import { parseDecimal, produceInputsChanged } from "@/utils/orderMath";
 import type { OrderFormValues } from "./orderFormTypes";
 
 /**
- * Залежності полів форми замовлення від клієнта й способу отримання: які адреси годяться і що
- * лишається в полях, коли клієнта в наявному замовленні змінили.
+ * Залежності полів форми замовлення: які адреси годяться для способу отримання, що лишається в полях,
+ * коли клієнта в наявному замовленні змінили, і коли там рахується нове «виготовити».
  */
 
 type Address = { id: string; kind: string };
@@ -50,4 +51,37 @@ export function fieldsForClient(
     ...(saved?.boxLines.filter((line) => line.owner === "client") ?? []),
   ].map((line, index) => ({ ...line, key: index + 1 }));
   return { ...current, addressId: saved?.addressId ?? "", boxLines };
+}
+
+/**
+ * Що буде з «виготовити», коли зберегти зміну замовлення, не виправляючи його вручну: `unchanged`
+ * (нічого, від чого воно залежить, не міняли), `kept` (міняли, але записане число не є підказкою) чи
+ * `recalculated` (буде нова підказка). Порожні кг не зміна (сервер лишає записані), нечислові теж:
+ * їх він не прийме.
+ */
+export function produceAfterEdit(input: {
+  /** Чи записане число досі є підказкою. */
+  suggested: boolean;
+  savedClientId: string;
+  saved: OrderFormValues;
+  clientId: string;
+  values: OrderFormValues;
+}): "unchanged" | "kept" | "recalculated" {
+  const inputs = (clientId: string, values: OrderFormValues) => ({
+    clientId,
+    kgSold: Number.isFinite(parseDecimal(values.kgSold)) ? values.kgSold : input.saved.kgSold,
+    deliveryMethod: values.deliveryMethod,
+    boxes: values.boxLines.map((line) => ({
+      boxTypeId: line.boxTypeId,
+      clientOwnBoxId: line.clientOwnBoxId,
+      count: parseInt(line.count, 10),
+    })),
+  });
+  const changed = produceInputsChanged(
+    inputs(input.savedClientId, input.saved),
+    // «Змінити» біля клієнта без нового вибору: такої форми сервер не прийме.
+    inputs(input.clientId || input.savedClientId, input.values),
+  );
+  if (!changed) return "unchanged";
+  return input.suggested ? "recalculated" : "kept";
 }

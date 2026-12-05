@@ -8,14 +8,17 @@ import { type ClientListItem } from "./client-views";
 import { listClients } from "./clients";
 import { parseInput, ValidationError } from "./errors";
 import { type AppUser, requirePermission, requireRole } from "./guards";
+import { listOrderProducts, type OrderProductOption } from "./order-products";
 import { suggestMarkupPercent } from "./order-rules";
 import { loadMarkupContext } from "./orders";
+import { can } from "./permissions";
 import { resolvePrice, type ResolvedPrice } from "./prices";
+import { currentBoxPrices } from "./product-prices";
 
 /**
  * Підказки для форми замовлення (D52, D53, D57): пошук клієнта, адреси клієнта і те, що система
- * підставить сама: ціна за прайсом і надбавка. Лише читання; користуються власник і менеджер, які
- * створюють замовлення.
+ * підставить сама: ціна за прайсом і надбавка. Лише читання; пошук клієнта й ціна потрібні власнику
+ * й менеджеру, які створюють замовлення, а збережені адреси й бокси клієнта ще й формі зміни.
  */
 
 const uuid = z.uuid("Некоректний ідентифікатор.");
@@ -24,6 +27,15 @@ const CLIENT_SEARCH_LIMIT = 8;
 function requireOrderAuthor(actor: AppUser) {
   requirePermission(actor, "orders", "write", { anyLocation: true });
   requireRole(actor, "owner", "manager");
+}
+
+/**
+ * Форму зміни відкриває і старший локації (D58): без адрес і боксів клієнта вона показувала б, що їх
+ * немає. Картку клієнта з ними він і так бачить.
+ */
+function requireOrderEditor(actor: AppUser) {
+  requirePermission(actor, "orders", "write", { anyLocation: true });
+  requirePermission(actor, "clients", "read");
 }
 
 /** Клієнти для вибору в замовленні: код, назва, телефон (за кодом, назвою, телефоном чи контактом). */
@@ -53,7 +65,7 @@ export async function listClientOwnBoxOptions(
   actor: AppUser,
   clientId: string,
 ): Promise<ClientOwnBoxOption[]> {
-  requireOrderAuthor(actor);
+  requireOrderEditor(actor);
   const id = parseInput(uuid, clientId);
   return db
     .select({
@@ -84,7 +96,7 @@ export async function listClientAddressOptions(
   actor: AppUser,
   clientId: string,
 ): Promise<ClientAddressOption[]> {
-  requireOrderAuthor(actor);
+  requireOrderEditor(actor);
   const id = parseInput(uuid, clientId);
   const rows = await db
     .select()
@@ -146,6 +158,23 @@ export async function getOrderPricing(
     pricePerKg: resolved?.pricePerKg ?? null,
     markupPercent: suggestMarkupPercent({ clientOverridePercent: context.markupOverride }),
   };
+}
+
+/**
+ * Прайс боксів і товарів для форми замовлення. Ціни лише ролям із правом на прайс (D44): форма зміни
+ * відкрита й старшому локації, а все передане в неї потрапляє в браузер. Товари він отримує без цін:
+ * за ними форма впізнає позиції замовлення.
+ */
+export async function getOrderFormPrices(
+  db: AnyPgDatabase,
+  actor: AppUser,
+): Promise<{ boxPrices: Record<string, string>; products: OrderProductOption[] }> {
+  requirePermission(actor, "orders", "write", { anyLocation: true });
+  const products = await listOrderProducts(db);
+  if (!can(actor.role, "default_prices", "read")) {
+    return { boxPrices: {}, products: products.map((product) => ({ ...product, price: null })) };
+  }
+  return { boxPrices: await currentBoxPrices(db), products };
 }
 
 /**

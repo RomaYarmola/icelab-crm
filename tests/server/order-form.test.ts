@@ -1,11 +1,12 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { clientAddresses, orderItems } from "@/db/schema";
+import { clientAddresses, clientOwnBoxes, orderItems } from "@/db/schema";
 import { findForbiddenFields } from "@/server/dto";
 import { ForbiddenError } from "@/server/guards";
 import {
   getOrderPricing,
   listClientAddressOptions,
+  listClientOwnBoxOptions,
   searchClientsForOrder,
 } from "@/server/order-form";
 import { createOrder } from "@/server/orders";
@@ -82,15 +83,31 @@ describe("підказки для форми замовлення", () => {
       expect(options[1]?.kind).toBe("np_warehouse");
     });
 
-    it("клієнт без адрес: порожній список; некоректний id відхиляється; ролі", async () => {
+    it("клієнт без адрес: порожній список; некоректний id відхиляється", async () => {
       const bare = await makeClient(t.db, { name: "Без адрес" });
       expect(await listClientAddressOptions(t.db, t.users.manager, bare.id)).toEqual([]);
       await expect(listClientAddressOptions(t.db, t.users.manager, "ні")).rejects.toThrow(
         "Некоректний ідентифікатор.",
       );
-      await expect(listClientAddressOptions(t.db, t.users.accountant, bare.id)).rejects.toThrow(
-        ForbiddenError,
-      );
+    });
+
+    it("адреси й бокси клієнта читають ті, хто змінює замовлення, зокрема старший локації", async () => {
+      const client = await makeClient(t.db, { name: "Для зміни" });
+      await t.db
+        .insert(clientAddresses)
+        .values({ clientId: client.id, kind: "delivery", label: "Склад", cityText: "Київ" });
+      await t.db.insert(clientOwnBoxes).values({ clientId: client.id, name: "Синій" });
+      for (const role of USER_ROLES) {
+        const addresses = listClientAddressOptions(t.db, t.users[role], client.id);
+        const ownBoxes = listClientOwnBoxOptions(t.db, t.users[role], client.id);
+        if (role === "owner" || role === "manager" || role === "location_lead") {
+          await expect(addresses, role).resolves.toMatchObject([{ text: "Склад: Київ" }]);
+          await expect(ownBoxes, role).resolves.toMatchObject([{ name: "Синій" }]);
+        } else {
+          await expect(addresses, role).rejects.toThrow(ForbiddenError);
+          await expect(ownBoxes, role).rejects.toThrow(ForbiddenError);
+        }
+      }
     });
   });
 

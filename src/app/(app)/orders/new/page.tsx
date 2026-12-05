@@ -14,15 +14,13 @@ import OrderFormContent from "@/components/ordersPage/OrderFormContent";
 import { buildCreateDefaults } from "@/components/ordersPage/orderFormDefaults";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
-import { listOrderProducts } from "@/server/order-products";
-import { currentBoxPrices } from "@/server/product-prices";
 import { getClientFormOptions } from "@/server/client-options";
 import { getClient } from "@/server/clients";
 import { getLocationFilter } from "@/server/location-filter";
 import { listActiveLocations } from "@/server/locations";
 import { paymentKindForLegalType } from "@/constants/orders";
 import { minOrderDate } from "@/server/order-manual-rules";
-import { lastSourceIdOf } from "@/server/order-form";
+import { getOrderFormPrices, lastSourceIdOf } from "@/server/order-form";
 import { can } from "@/server/permissions";
 import { addDays, isIsoDate, todayIso } from "@/utils/isoDate";
 
@@ -43,11 +41,12 @@ export default async function NewOrderPage({
   }
 
   const db = getDb();
-  const [query, options, locations, locationFilter] = await Promise.all([
+  const [query, options, locations, locationFilter, prices] = await Promise.all([
     searchParams,
     getClientFormOptions(db, user),
     listActiveLocations(db),
     getLocationFilter(),
+    getOrderFormPrices(db, user),
   ]);
 
   const clientId = z.uuid().safeParse(query.client).success ? query.client! : null;
@@ -70,8 +69,7 @@ export default async function NewOrderPage({
         iceTypes: options.iceTypes,
         sources: options.sources,
         boxTypes: options.boxTypes,
-        boxPrices: await currentBoxPrices(db),
-        products: await listOrderProducts(db),
+        ...prices,
       }}
       defaults={buildCreateDefaults({
         date: query.date && isIsoDate(query.date) ? query.date : tomorrow,
@@ -91,6 +89,7 @@ export default async function NewOrderPage({
       }
       minDate={minOrderDate(user.role)}
       canSeeInternal
+      canSeeMoney
       actions={{
         submit: createOrderAction,
         searchClients: searchClientsForOrderAction,

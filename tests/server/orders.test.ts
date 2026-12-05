@@ -10,6 +10,7 @@ import {
   orderSources,
   orders,
 } from "@/db/schema";
+import { updateClient } from "@/server/clients";
 import { findForbiddenFields } from "@/server/dto";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
@@ -475,6 +476,27 @@ describe("замовлення: створення, зміна, список, к
       await updateOrder(t.db, t.users.manager, id, { kgToProduce: 50 });
       await updateOrder(t.db, t.users.manager, id, { kgSold: 40 });
       expect((await row(id)).kgToProduce).toBe("50.000");
+    });
+
+    it("збереження без зміни кг і тари «виготовити» не чіпає, хоч надбавку в картці вже змінили (П14)", async () => {
+      const own = await makeClient(t.db, { name: "Надбавка пізніше" });
+      const [first, second] = await t.db.select({ id: boxTypes.id }).from(boxTypes).limit(2);
+      const lines = [
+        { boxTypeId: first!.id, count: 3 },
+        { boxTypeId: second!.id, count: 3 },
+      ];
+      const { id } = await t.create({ clientId: own.id, deliveryMethod: "pickup", boxes: lines });
+      await updateClient(t.db, t.users.manager, own.id, { markupPercentOverride: "10" });
+      // Форма надсилає кг, спосіб отримання й тару при кожному збереженні.
+      const resent = {
+        kgSold: "30",
+        deliveryMethod: "pickup" as const,
+        boxes: [...lines].reverse(),
+      };
+      await updateOrder(t.db, t.users.manager, id, { ...resent, comment: "Зателефонувати" });
+      expect(await row(id)).toMatchObject({ kgToProduce: "30.000", markupPercentApplied: "0.00" });
+      await updateOrder(t.db, t.users.manager, id, { ...resent, boxes: [], kgSold: "40" });
+      expect(await row(id)).toMatchObject({ kgToProduce: "44.000", markupPercentApplied: "10.00" });
     });
 
     it("спосіб доставки на надбавку не впливає: вона лише з картки клієнта", async () => {

@@ -310,15 +310,25 @@ export default function OrdersPreview({
   const current = ORDER_STATUS_ORDER.find((item) => item === status) ?? "draft";
   const isOffice = role === "owner" || role === "manager";
   const policy = editPolicy(current, role);
+  const canSeeMoney = can(role, "order_money", "read");
+  // Як `getOrderFormPrices`: без права на прайс форма цін не отримує (D44).
+  const formOptions = can(role, "default_prices", "read")
+    ? FORM_OPTIONS
+    : {
+        ...FORM_OPTIONS,
+        boxPrices: {},
+        products: FORM_OPTIONS.products?.map((product) => ({ ...product, price: null })),
+      };
 
   if (screen === "new-order") {
     return (
       <OrderFormContent
         mode="create"
-        options={FORM_OPTIONS}
+        options={formOptions}
         defaults={buildCreateDefaults({ date: TODAY, locationId: "preview-kyiv" })}
         initialClient={null}
         canSeeInternal={isOffice}
+        canSeeMoney={canSeeMoney}
         actions={{ submit: action, ...formActions }}
       />
     );
@@ -342,12 +352,15 @@ export default function OrdersPreview({
         mode="edit"
         orderId={order.id}
         orderNumber={order.number}
-        options={FORM_OPTIONS}
+        options={formOptions}
         defaults={buildEditDefaults(order)}
         initialClient={{ id: order.clientId, code: order.clientCode, name: order.clientName }}
         policy={policy}
         currentPrice={order.pricePerKgSnapshot ?? order.items[0]?.price ?? null}
+        // Як у прикладі замовлення: 30 кг і надбавка 10% дають записані 33.
+        produce={{ suggested: true, markupPercent: 10 }}
         canSeeInternal={order.internalComment !== undefined}
+        canSeeMoney={canSeeMoney}
         actions={{ submit: action, ...formActions }}
       />
     );

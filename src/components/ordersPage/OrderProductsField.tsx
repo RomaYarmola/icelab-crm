@@ -12,6 +12,8 @@ interface OrderProductsFieldProps {
   onChange: (lines: ProductLineDraft[]) => void;
   /** Товари без типів, які можна додати (рідкий азот та майбутні). */
   products: OrderProductOption[];
+  /** Поле ціни лише тим, хто бачить гроші (D44). */
+  showPrices: boolean;
   disabled?: boolean;
 }
 
@@ -24,6 +26,7 @@ export default function OrderProductsField({
   lines,
   onChange,
   products,
+  showPrices,
   disabled,
 }: OrderProductsFieldProps) {
   const update = (key: number, patch: Partial<ProductLineDraft>) =>
@@ -75,23 +78,25 @@ export default function OrderProductsField({
                   : undefined
               }
             />
-            <CustomizedInput
-              name=""
-              label={`Ціна за ${product?.unit ?? "одиницю"}, ₴`}
-              inputMode="decimal"
-              autoComplete="off"
-              value={line.price}
-              placeholder={product?.price ? String(Number(product.price)) : ""}
-              disabled={disabled}
-              onChange={(event) => update(line.key, { price: event.target.value })}
-              hint={
-                product?.price
-                  ? "Порожнє поле: ціна за прайсом."
-                  : product
-                    ? "У прайсі для цього товару немає ціни: вкажіть її тут."
-                    : undefined
-              }
-            />
+            {showPrices ? (
+              <CustomizedInput
+                name=""
+                label={`Ціна за ${product?.unit ?? "одиницю"}, ₴`}
+                inputMode="decimal"
+                autoComplete="off"
+                value={line.price}
+                placeholder={product?.price ? String(Number(product.price)) : ""}
+                disabled={disabled}
+                onChange={(event) => update(line.key, { price: event.target.value })}
+                hint={
+                  product?.price
+                    ? "Порожнє поле: ціна за прайсом."
+                    : product
+                      ? "У прайсі для цього товару немає ціни: вкажіть її тут."
+                      : undefined
+                }
+              />
+            ) : null}
             {!disabled ? (
               <MainButton
                 variant="outline"

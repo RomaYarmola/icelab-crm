@@ -41,6 +41,41 @@ export function computeKgToProduce(
   return Math.max(capped, atLeastSold);
 }
 
+/** Те, від чого залежить підказане «виготовити» в наявному замовленні (D53, D165). */
+export type ProduceInputs = {
+  clientId: string;
+  kgSold: string | number;
+  deliveryMethod: string;
+  boxes: { boxTypeId?: string | null; clientOwnBoxId?: string | null; count: number }[];
+};
+
+/** Склад тари одним рядком: порядок і повторені рядки значення не мають, неповні пропускаємо. */
+function boxesKey(boxes: ProduceInputs["boxes"]): string {
+  const counts = new Map<string, number>();
+  for (const box of boxes) {
+    if (!(box.count > 0) || (!box.boxTypeId && !box.clientOwnBoxId)) continue;
+    const key = `${box.boxTypeId ?? ""}|${box.clientOwnBoxId ?? ""}`;
+    counts.set(key, (counts.get(key) ?? 0) + box.count);
+  }
+  return [...counts]
+    .map(([key, count]) => `${key}|${count}`)
+    .sort()
+    .join(";");
+}
+
+/**
+ * Чи змінилось те, від чого залежить «виготовити». Однаково рахують форма й сервер: форма надсилає кг,
+ * спосіб отримання й тару при кожному збереженні, тож порівнюємо значення, а не надіслані поля.
+ */
+export function produceInputsChanged(before: ProduceInputs, after: ProduceInputs): boolean {
+  return (
+    before.clientId !== after.clientId ||
+    parseDecimal(before.kgSold) !== parseDecimal(after.kgSold) ||
+    before.deliveryMethod !== after.deliveryMethod ||
+    boxesKey(before.boxes) !== boxesKey(after.boxes)
+  );
+}
+
 /** Сума позиції: `round(кількість × ціна, 2)`, у гривнях рядком «2250.00» (як рахує база, D12). */
 export function lineAmount(qty: number, pricePerUnit: number): string {
   const grams = Math.round(qty * GRAMS);
