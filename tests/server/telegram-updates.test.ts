@@ -116,7 +116,7 @@ describe("події Telegram: приймання й прив'язка (B11, PR 
       .where(eq(profiles.id, t.users.accountant.id));
   });
 
-  it("повторна подія не дублює; змінене повідомлення оновлює текст, поки заявку не розібрано", async () => {
+  it("повторна подія не дублює; змінене повідомлення оновлює текст заявки", async () => {
     const original = message();
     await run(update(original));
     expect((await run(update(original))).kind).toBe("ignored");
@@ -124,10 +124,23 @@ describe("події Telegram: приймання й прив'язка (B11, PR 
     const edited = await run(update({ ...original, text: "ДСВ завтра 45 кг" }, true));
     expect(edited.kind).toBe("updated");
     expect((await t.db.select().from(intakeMessages))[0]!.text).toBe("ДСВ завтра 45 кг");
-    // Вже розібрану заявку редагування не чіпає.
+    // Розібрана заявка без чернетки (замовлення вже немає): на розбір не йде, лише новий текст.
     await t.db.update(intakeMessages).set({ parseStatus: "parsed" });
     expect((await run(update({ ...original, text: "інше" }, true))).kind).toBe("ignored");
-    expect((await t.db.select().from(intakeMessages))[0]!.text).toBe("ДСВ завтра 45 кг");
+    expect((await t.db.select().from(intakeMessages))[0]).toMatchObject({
+      text: "інше",
+      parseStatus: "parsed",
+    });
+    // Невдалу заявку правка повертає на розбір.
+    await t.db.update(intakeMessages).set({ parseStatus: "failed", parseError: "збій" });
+    expect((await run(update({ ...original, text: "ДСВ завтра 50 кг" }, true))).kind).toBe(
+      "updated",
+    );
+    expect((await t.db.select().from(intakeMessages))[0]).toMatchObject({
+      text: "ДСВ завтра 50 кг",
+      parseStatus: "new",
+      parseError: null,
+    });
   });
 
   it("голосове від менеджера зберігається як пропущене (поки не підтримуємо)", async () => {

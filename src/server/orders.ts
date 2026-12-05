@@ -322,6 +322,7 @@ async function npFactsOfAddress(
   addressId: string | null | undefined,
 ): Promise<{
   kind: "warehouse" | "courier";
+  addressKind: string;
   recipientName: string | null;
   recipientPhone: string | null;
 } | null> {
@@ -338,6 +339,7 @@ async function npFactsOfAddress(
   if (!row) return null;
   return {
     kind: row.kind === "np_address" ? "courier" : "warehouse",
+    addressKind: row.kind,
     recipientName: row.recipientName,
     recipientPhone: row.recipientPhone,
   };
@@ -462,6 +464,7 @@ export async function createOrder(
       sourceId: data.sourceId,
       deliveryMethod: method,
       addressId: data.addressId,
+      addressKind: npFacts?.addressKind ?? null,
       npAddressPending: options.npAddressPending === true,
       recipientPhone,
     });
@@ -694,12 +697,14 @@ export async function updateOrder(
 
   // Вид відправки Новою Поштою: з вибраної збереженої адреси (кур'єр чи відділення), а для інших
   // способів знімаємо. Отримувача підставляємо з адреси, якщо його не вказано.
+  let addressKind: string | null = null;
   {
     const method = changed.deliveryMethod ?? order.deliveryMethod;
     if (method !== "np" && order.npDeliveryKind !== null) set.npDeliveryKind = null;
     if (method === "np" || method === "our_delivery") {
       const addressId = "addressId" in changed ? changed.addressId : order.addressId;
       const facts = await npFactsOfAddress(db, addressId);
+      addressKind = facts?.addressKind ?? null;
       if (method === "np") {
         const kind =
           facts?.kind ??
@@ -736,6 +741,7 @@ export async function updateOrder(
       {
         deliveryMethod: deliveryMethodValue,
         addressId: "addressId" in set ? (set.addressId ?? null) : order.addressId,
+        addressKind,
         recipientPhone:
           "recipientPhone" in set ? (set.recipientPhone ?? null) : order.recipientPhone,
       },

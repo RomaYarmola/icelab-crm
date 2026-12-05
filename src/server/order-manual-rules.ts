@@ -1,3 +1,4 @@
+import { isNpAddressKind } from "@/constants/clients";
 import { addDays, todayIso } from "@/utils/isoDate";
 import { ValidationError } from "./errors";
 import type { UserRole } from "./permissions";
@@ -29,11 +30,23 @@ export function assertOrderDateAllowed(role: UserRole, date: string, now: Date =
 /** Телефон отримувача для Нової Пошти: український мобільний у форматі +380XXXXXXXXX. */
 export const isUaPhone = (phone: string | null | undefined) => /^\+380\d{9}$/.test(phone ?? "");
 
-/** Нова Пошта: збережена адреса клієнта або позначка «адреса потребує уточнення» (D260). */
-function assertNpAddress(addressId: string | null | undefined, npAddressPending: boolean) {
+/** Вибрана адреса й позначка «потребує уточнення» замовлення Новою Поштою. */
+type NpAddressFacts = {
+  addressId: string | null | undefined;
+  /** Вид вибраної збереженої адреси; `null`, коли адреси не вибрано. */
+  addressKind: string | null;
+};
+
+/** Нова Пошта: збережена адреса клієнта її виду або позначка «адреса потребує уточнення» (D260). */
+function assertNpAddress({ addressId, addressKind }: NpAddressFacts, npAddressPending: boolean) {
   if (!addressId && !npAddressPending) {
     throw new ValidationError(
       "Для Нової Пошти оберіть адресу клієнта або позначте «Адреса потребує уточнення».",
+    );
+  }
+  if (addressKind !== null && !isNpAddressKind(addressKind)) {
+    throw new ValidationError(
+      "Ця адреса не для Нової Пошти: оберіть відділення, поштомат чи адресу для кур'єра.",
     );
   }
 }
@@ -55,6 +68,7 @@ export type ManualOrderFacts = {
   sourceId: string | null | undefined;
   deliveryMethod: string;
   addressId: string | null | undefined;
+  addressKind: string | null;
   /** Позначка «адреса потребує уточнення» для Нової Пошти без збереженої адреси. */
   npAddressPending: boolean;
   /** Телефон отримувача після підстановки з адреси. */
@@ -71,7 +85,7 @@ export function assertManualOrder(facts: ManualOrderFacts) {
   }
   if (!facts.sourceId) throw new ValidationError("Оберіть джерело замовлення.");
   if (facts.deliveryMethod === "np") {
-    assertNpAddress(facts.addressId, facts.npAddressPending);
+    assertNpAddress(facts, facts.npAddressPending);
     assertNpPhone(facts.recipientPhone);
   }
 }
@@ -89,12 +103,12 @@ export type DeliveryFacts = {
  */
 export function assertManualNpChange(
   before: DeliveryFacts,
-  after: DeliveryFacts,
+  after: DeliveryFacts & NpAddressFacts,
   npAddressPending: boolean,
 ) {
   if (after.deliveryMethod !== "np") return;
   const addressChanged = before.deliveryMethod !== "np" || after.addressId !== before.addressId;
-  if (addressChanged) assertNpAddress(after.addressId, npAddressPending);
+  if (addressChanged) assertNpAddress(after, npAddressPending);
   if (addressChanged || after.recipientPhone !== before.recipientPhone) {
     assertNpPhone(after.recipientPhone);
   }

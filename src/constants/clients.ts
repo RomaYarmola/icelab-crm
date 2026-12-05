@@ -17,6 +17,9 @@ export const ADDRESS_KIND_LABELS = {
 
 export type AddressKindValue = keyof typeof ADDRESS_KIND_LABELS;
 
+/** Збережена адреса, на яку можна відправити Новою Поштою: відділення, поштомат чи кур'єр. */
+export const isNpAddressKind = (kind: string) => kind === "np_warehouse" || kind === "np_address";
+
 /** Перший пункт списку областей: клієнт без області отримує код з самих цифр (D42). */
 export const NO_REGION_LABEL = "Без області (код з цифр)";
 

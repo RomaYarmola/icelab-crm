@@ -9,8 +9,10 @@ import {
   orderStatusHistory,
   orders,
   profiles,
+  settings,
 } from "@/db/schema";
 import { ClaudeError } from "@/server/intake/claude";
+import { LIMIT_EDIT_NOTE } from "@/server/intake/process";
 import type { ParseResult } from "@/server/intake/schema";
 import {
   callbackData,
@@ -507,6 +509,43 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     await updateOrder(t.db, t.users.manager, orderId, { clientId: other.client.id });
     await edit(row.id, parsed({ kg_sold: 55 }));
     expect((await orderOf(orderId)).clientId).toBe(other.client.id);
+  });
+
+  it("ліміт розбору вичерпано: змінене повідомлення не стирає поля чернетки", async () => {
+    const { row, orderId } = await draft();
+    const before = await orderOf(orderId);
+    const tokens = (
+      await t.db.select().from(intakeMessages).where(eq(intakeMessages.id, row.id))
+    )[0]!.tokensIn;
+    await t.db.insert(settings).values({ key: "claude.daily_limit", value: 0 });
+    reset();
+    try {
+      const outcome = await edit(row.id, parsed({ kg_sold: 55 }));
+      expect(outcome).toMatchObject({ status: "limit", edited: true, orderId });
+      await edit(row.id, parsed({ kg_sold: 56 }));
+    } finally {
+      await t.db.delete(settings).where(eq(settings.key, "claude.daily_limit"));
+    }
+    const after = await orderOf(orderId);
+    expect(after).toMatchObject({
+      kgSold: before.kgSold,
+      iceTypeId: before.iceTypeId,
+      orderDate: before.orderDate,
+      deliveryMethod: before.deliveryMethod,
+      paymentKind: before.paymentKind,
+      comment: before.comment,
+    });
+    // Повторна правка під лімітом не дублює позначку.
+    const notes = (after.draftPayload as { unclear: string[] }).unclear;
+    expect(notes.filter((line) => line === LIMIT_EDIT_NOTE)).toHaveLength(1);
+    expect(sent[0]!.text).toContain("зміни з повідомлення не внесено");
+    const [saved] = await t.db.select().from(intakeMessages).where(eq(intakeMessages.id, row.id));
+    expect(saved).toMatchObject({ parseStatus: "parsed", tokensIn: tokens });
+    // Коли ліміт знову є, правка застосовується і позначка зникає.
+    await edit(row.id, parsed({ kg_sold: 57 }));
+    const applied = await orderOf(orderId);
+    expect(applied.kgSold).toBe("57.000");
+    expect((applied.draftPayload as { unclear: string[] }).unclear).not.toContain(LIMIT_EDIT_NOTE);
   });
 
   it("запасний розклад: без секрету 401", async () => {

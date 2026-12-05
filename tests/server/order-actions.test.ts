@@ -216,6 +216,56 @@ describe("серверні дії розділу «Замовлення»", () =
       expect((await row(id)).addressId).toBeNull();
     });
 
+    it("«Змінити» клієнта без нового вибору: помилка, а не «Зміни збережено.»", async () => {
+      const { id } = await t.create();
+      expect(await run(updateOrderAction, { id, clientId: "", kgSold: "99" })).toMatchObject({
+        status: "error",
+        message: "Оберіть клієнта.",
+      });
+      expect(await row(id)).toMatchObject({ clientId: t.client.id, kgSold: "30.000" });
+    });
+
+    it("Нова Пошта: адреса власної доставки не приймається ні при створенні, ні при зміні", async () => {
+      const [own] = await t.db
+        .insert(clientAddresses)
+        .values({
+          clientId: t.client.id,
+          kind: "delivery",
+          cityText: "Київ",
+          addressText: "вул. Б",
+        })
+        .returning();
+      const wrong = "Ця адреса не для Нової Пошти";
+      const phone = "050 123 45 67";
+      const created = await run(createOrderAction, {
+        ...base(),
+        addressId: own!.id,
+        recipientPhone: phone,
+      });
+      expect(created.message).toContain(wrong);
+
+      const { id } = await t.create({ deliveryMethod: "our_delivery", addressId: own!.id });
+      const switched = await run(updateOrderAction, {
+        id,
+        deliveryMethod: "np",
+        addressId: own!.id,
+        recipientPhone: phone,
+      });
+      expect(switched.message).toContain(wrong);
+      expect((await row(id)).deliveryMethod).toBe("our_delivery");
+
+      // Старе замовлення з такою адресою редагується далі, доки адресу й спосіб не чіпають.
+      await t.db.update(orders).set({ deliveryMethod: "np" }).where(eq(orders.id, id));
+      expect(
+        await run(updateOrderAction, {
+          id,
+          deliveryMethod: "np",
+          addressId: own!.id,
+          kgSold: "40",
+        }),
+      ).toMatchObject({ status: "success" });
+    });
+
     it("роль без права отримує відмову, а не збій", async () => {
       as("location_lead");
       expect(await run(createOrderAction, base())).toMatchObject({

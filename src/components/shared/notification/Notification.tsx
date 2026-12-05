@@ -55,7 +55,8 @@ export default function Notification({
       <Icon className="mt-0.5 size-6 shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {title ? <p className="font-bold">{title}</p> : null}
-        <p>{children}</p>
+        {/* <div>, а не <p>: усередину передають списки й форми, а в абзаці вони ламають гідратацію. */}
+        <div>{children}</div>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

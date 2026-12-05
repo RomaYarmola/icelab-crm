@@ -1,7 +1,8 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { intakeMessages, locations, profiles, telegramLinkCodes } from "@/db/schema";
+import { intakeMessages, locations, orders, profiles, telegramLinkCodes } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import { NOT_DRAFT_NOTE } from "../intake/process";
 import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
 import { sendMessage } from "./client";
 import { canDeliverOrders } from "../permissions";
@@ -197,6 +198,39 @@ function topicOf(settings: TelegramSettings, threadId: number | undefined): "kyi
   return null;
 }
 
+/**
+ * Змінене повідомлення заявки (D145). Ще не розібрану чи невдалу розбираємо з новим текстом, так
+ * само заявку з чернеткою. Підтверджену чи відхилену не чіпаємо, лише записуємо новий текст.
+ */
+async function handleEdit(
+  db: AnyPgDatabase,
+  message: typeof intakeMessages.$inferSelect,
+  text: string,
+): Promise<UpdateOutcome> {
+  if (message.parseStatus !== "new" && message.parseStatus !== "failed") {
+    // Telegram надсилає правку й тоді, коли текст той самий: вдруге за нього не платимо.
+    if (text === message.text) return { kind: "ignored", reason: "текст не змінився" };
+    const [order] = message.orderId
+      ? await db
+          .select({ status: orders.status, deletedAt: orders.deletedAt })
+          .from(orders)
+          .where(eq(orders.id, message.orderId))
+      : [];
+    if (!order || order.status !== "draft" || order.deletedAt) {
+      await db
+        .update(intakeMessages)
+        .set({ text, parseError: NOT_DRAFT_NOTE })
+        .where(eq(intakeMessages.id, message.id));
+      return { kind: "ignored", reason: NOT_DRAFT_NOTE };
+    }
+  }
+  await db
+    .update(intakeMessages)
+    .set({ text, parseStatus: "new", parseError: null })
+    .where(eq(intakeMessages.id, message.id));
+  return { kind: "updated", id: message.id };
+}
+
 async function handleGroup(
   db: AnyPgDatabase,
   message: TgMessage,
@@ -247,7 +281,6 @@ async function handleGroup(
   if (!message.voice && text === "") return { kind: "ignored", reason: "немає тексту" };
   if (text.startsWith("/")) return { kind: "ignored", reason: "команда" };
 
-  // Змінене повідомлення: оновлюємо текст, поки заявку ще не розібрано чи вона не вдалась.
   const [existing] = await db
     .select()
     .from(intakeMessages)
@@ -258,14 +291,10 @@ async function handleGroup(
       ),
     );
   if (existing) {
-    if (isEdit && text !== "" && ["new", "failed"].includes(existing.parseStatus)) {
-      await db
-        .update(intakeMessages)
-        .set({ text, parseStatus: "new", parseError: null })
-        .where(eq(intakeMessages.id, existing.id));
-      return { kind: "updated", id: existing.id };
+    if (!isEdit || text === "" || existing.parseStatus === "skipped") {
+      return { kind: "ignored", reason: "повідомлення вже записане" };
     }
-    return { kind: "ignored", reason: "повідомлення вже записане" };
+    return handleEdit(db, existing, text);
   }
 
   const sender = from ? await profileByTelegram(db, from.id) : null;

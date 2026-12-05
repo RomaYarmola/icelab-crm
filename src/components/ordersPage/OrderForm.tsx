@@ -30,6 +30,7 @@ import MainLink from "../shared/links/MainLink";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import ClientPicker from "./ClientPicker";
+import { addressesFor, fieldsForClient, selectedAddressId } from "./orderFormClient";
 import OrderBoxesField from "./OrderBoxesField";
 import OrderBoxSalesField from "./OrderBoxSalesField";
 import OrderProductsField from "./OrderProductsField";
@@ -102,6 +103,8 @@ export default function OrderForm({
 
   const [values, setValues] = useState<OrderFormValues>(defaults);
   const [client, setClient] = useState<PickedClient | null>(initialClient);
+  /** Чиї адреса й власні бокси зараз у полях: «Змінити» без нового вибору їх не чіпає. */
+  const [fieldsClientId, setFieldsClientId] = useState(initialClient?.id ?? "");
   const [price, setPrice] = useState("");
   const [toProduceTouched, setToProduceTouched] = useState(false);
   const [note, setNote] = useState("");
@@ -128,14 +131,12 @@ export default function OrderForm({
         isCreate || current.paymentKind === "" ? { ...current, paymentKind: fromClient } : current,
       );
     }
-    if (isCreate) return;
-    // Адреса й власні бокси належали попередньому клієнту: прибираємо, далі підставиться нове.
+    if (isCreate || !next || next.id === fieldsClientId) return;
+    setFieldsClientId(next.id);
     setAddressTouched(false);
-    setValues((current) => ({
-      ...current,
-      addressId: "",
-      boxLines: current.boxLines.filter((line) => line.owner !== "client"),
-    }));
+    setValues((current) =>
+      fieldsForClient(current, next.id === initialClient?.id ? defaults : null),
+    );
   }
 
   // --- Підказки з сервера: ціна й надбавка, адреси клієнта, схожі замовлення, «як минулого разу».
@@ -208,18 +209,16 @@ export default function OrderForm({
   const isOwn = values.deliveryMethod === "our_delivery";
   const isPickup = values.deliveryMethod === "pickup";
   const fromSaved = isNp || isOwn;
-  const fitsMethod = (address: ClientAddressOption) =>
-    isNp
-      ? address.kind === "np_warehouse" || address.kind === "np_address"
-      : address.kind === "delivery";
-  const shownAddresses = fromSaved
-    ? addresses.filter((address) => fitsMethod(address) || address.id === values.addressId)
-    : addresses;
+  const savedAddressId =
+    !isCreate && !clientChanged && values.deliveryMethod === defaults.deliveryMethod
+      ? defaults.addressId
+      : "";
+  const shownAddresses = addressesFor(addresses, values.deliveryMethod, savedAddressId);
   const autoAddressId =
     (isCreate || clientChanged) && !addressTouched && fromSaved
       ? (shownAddresses.find((a) => a.isDefault) ?? shownAddresses[0])?.id
       : undefined;
-  const addressId = autoAddressId ?? values.addressId;
+  const addressId = selectedAddressId(addresses, shownAddresses, autoAddressId ?? values.addressId);
   const chosenAddress = addresses.find((address) => address.id === addressId) ?? null;
   // Адресу прибрали (змінили клієнта чи вибрали «Не вибрано»), а списку, з якого її вибирати, немає:
   // порожнє значення надсилаємо прихованим полем, інакше в замовленні лишиться стара адреса.
@@ -413,6 +412,10 @@ export default function OrderForm({
     <Form action={formAction}>
       {orderId ? <input type="hidden" name="id" value={orderId} /> : null}
 
+      {/* «Змінити» без нового вибору: порожнє поле сервер відхиляє, а не лишає попереднього. */}
+      {!isCreate && canPickClient && !client ? (
+        <input type="hidden" name="clientId" value="" />
+      ) : null}
       {canPickClient ? (
         <ClientPicker value={client} onChange={pickClient} searchClients={actions.searchClients} />
       ) : client ? (

@@ -1,0 +1,110 @@
+import { canChargeDelivery } from "@/constants/orders";
+import type { CreateOrderInput, UpdateOrderInput } from "../orders";
+import type { DraftBuild } from "./draft";
+import type { ParseResult } from "./schema";
+
+/**
+ * Що в чернетці переписує змінене повідомлення (D145): лише те, що змінилось у самому повідомленні
+ * проти попереднього розбору. Решту, зокрема виправлене чи додане менеджером у CRM, правка не чіпає.
+ * Клієнта визначає `buildDraft` (правило про клієнта чернетки).
+ */
+
+export const OTHER_DAYS_NOTE =
+  "Інші дні з цього повідомлення не оновлено: перевірте їхні чернетки.";
+export const KG_TO_PRODUCE_GONE_NOTE =
+  "У повідомленні більше немає, скільки виготовити: перевірте це поле.";
+export const ADDRESS_KEPT_NOTE =
+  "У повідомленні змінилась доставка, а в чернетці вибрана адреса клієнта: перевірте її.";
+export const DELIVERY_PRICE_SKIPPED_NOTE =
+  "Платну доставку з повідомлення не додано: спосіб доставки в чернетці її не передбачає.";
+
+type Side = { parsed: ParseResult; draft: DraftBuild };
+
+type Context = {
+  /** Попередній розбір; `null`, коли його в чернетці не записано: тоді переписуємо все назване. */
+  before: Side | null;
+  after: Side;
+  /** Чернетка, як вона є зараз. */
+  order: { clientId: string; deliveryMethod: string; hasAddress: boolean; isPlaceholder: boolean };
+};
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Поля, що завжди є в розборі: без попереднього переписуються всі. */
+const PLAIN_FIELDS = [
+  "orderDate",
+  "iceTypeId",
+  "kgSold",
+  "deliveryMethod",
+  "deliveryText",
+  "timeWindow",
+  "recipientName",
+  "recipientPhone",
+  "comment",
+] as const;
+
+/** Тара йде разом: вид, кількість і чия вона. */
+const BOX_FIELDS = ["boxTypeId", "boxCount", "boxOwnership"] as const;
+
+export function patchFromEdit({ before, after, order }: Context): {
+  patch: UpdateOrderInput;
+  notes: string[];
+} {
+  const next = after.draft.input;
+  const prev: CreateOrderInput | null = before?.draft.input ?? null;
+  const differs = (key: keyof CreateOrderInput) => !prev || !same(prev[key], next[key]);
+  /** Необов'язкове поле (позиції, доставка): без попереднього розбору чіпаємо лише назване. */
+  const listed = (key: keyof CreateOrderInput) =>
+    prev ? !same(prev[key], next[key]) : next[key] !== undefined;
+
+  const notes: string[] = [];
+  const patch: Record<string, unknown> = {
+    clientId: next.clientId,
+    // Інший клієнт: адреса в чернетці належала попередньому, і з нею правка не застосується.
+    addressId: next.clientId === order.clientId ? undefined : null,
+  };
+  for (const key of PLAIN_FIELDS) if (differs(key)) patch[key] = next[key];
+  if (BOX_FIELDS.some(differs)) for (const key of BOX_FIELDS) patch[key] = next[key];
+  // Коли в тексті способу оплати немає, не чіпаємо той, що вже в чернетці: назад у «Не вказано»
+  // його не повертають (D258).
+  if (differs("paymentKind") && next.paymentKind !== "unknown")
+    patch.paymentKind = next.paymentKind;
+
+  if (listed("boxSales")) patch.boxSales = next.boxSales ?? [];
+  if (listed("products")) patch.products = next.products ?? [];
+  if (listed("kgToProduce")) {
+    if (next.kgToProduce !== undefined) patch.kgToProduce = next.kgToProduce;
+    else notes.push(KG_TO_PRODUCE_GONE_NOTE);
+  }
+  if (listed("deliveryPrice")) {
+    const method = (patch.deliveryMethod as string | undefined) ?? order.deliveryMethod;
+    if (next.deliveryPrice === undefined) patch.deliveryPrice = null;
+    else if (canChargeDelivery(method)) patch.deliveryPrice = next.deliveryPrice;
+    else notes.push(DELIVERY_PRICE_SKIPPED_NOTE);
+  }
+  // Вид відправки Новою Поштою лише коли його названо: інакше `buildDraft` ставить «відділення».
+  if (after.parsed.delivery.np_kind && differs("npDeliveryKind")) {
+    patch.npDeliveryKind = next.npDeliveryKind;
+  }
+  // Ціна з повідомлення діє тільки для нового клієнта (D161).
+  if (before && !same(before.parsed.price_per_kg, after.parsed.price_per_kg)) {
+    if (next.price !== undefined) patch.price = next.price;
+  }
+  // Ціна нового клієнта, взята з повідомлення, більше не діє (її прибрали з тексту чи клієнт уже
+  // справжній): повертаємось до прайсу.
+  if (order.isPlaceholder && prev?.price !== undefined && next.price === undefined) {
+    patch.price = null;
+  }
+  // Збережену адресу вибрав менеджер: її не знімаємо, але про зміну доставки в тексті кажемо.
+  if (
+    order.hasAddress &&
+    next.clientId === order.clientId &&
+    (differs("deliveryText") || differs("deliveryMethod"))
+  ) {
+    notes.push(ADDRESS_KEPT_NOTE);
+  }
+  if (after.parsed.additional_days?.length || before?.parsed.additional_days?.length) {
+    notes.push(OTHER_DAYS_NOTE);
+  }
+  return { patch: patch as UpdateOrderInput, notes };
+}

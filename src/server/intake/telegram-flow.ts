@@ -170,10 +170,14 @@ export async function processAndReply(
   const base = await getPublicUrl(db);
 
   if (outcome.status === "failed") {
+    // Не вдалась правка заявки, з якої вже є чернетка: нову створювати не треба, буде дубль.
+    const draft = message.orderId ? await describeDraft(db, message.orderId) : null;
     await safely(() =>
       telegram.send({
         ...target,
-        text: `Не зміг розібрати, створіть замовлення в CRM: ${base}/orders/new`,
+        text: draft
+          ? `Не зміг розібрати змінене повідомлення: чернетка № ${draft.number ?? "—"} лишилась без змін, виправте її в CRM: ${base}/orders/${message.orderId}/edit`
+          : `Не зміг розібрати, створіть замовлення в CRM: ${base}/orders/new`,
       }),
     );
     return outcome;
@@ -184,7 +188,9 @@ export async function processAndReply(
   const updated = outcome.status === "drafted" && outcome.updated;
   const header =
     outcome.status === "limit"
-      ? "Ліміт розбору на сьогодні вичерпано, заповніть чернетку в CRM.\n"
+      ? outcome.edited
+        ? "Ліміт розбору на сьогодні вичерпано: зміни з повідомлення не внесено, виправте чернетку в CRM.\n"
+        : "Ліміт розбору на сьогодні вичерпано, заповніть чернетку в CRM.\n"
       : updated
         ? "Чернетку оновлено за зміненим повідомленням.\n"
         : "";
