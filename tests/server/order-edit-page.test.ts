@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import EditOrderPage from "@/app/(app)/orders/[id]/edit/page";
 import type { OrderFormOptions } from "@/components/ordersPage/orderFormTypes";
 import { getDb } from "@/db/client";
-import { boxTypes } from "@/db/schema";
+import { boxTypes, clientOwnBoxes } from "@/db/schema";
 import { requireUser } from "@/server/auth";
 import { ForbiddenError } from "@/server/guards";
 import { getOrderFormPrices } from "@/server/order-form";
@@ -105,6 +105,26 @@ describe("форма зміни замовлення: ціни (D44), адрес
     for (const role of ["location_lead", "manager"] as const) {
       const { html } = await openEdit(role);
       expect(html, role).not.toContain("немає збережених адрес");
+    }
+  });
+
+  it("доки бокси клієнта не прийшли, форма не каже, що їх немає", async () => {
+    const own = await makeClient(t.db, { name: "Клієнт зі своїм боксом" });
+    const [grey] = await t.db
+      .insert(clientOwnBoxes)
+      .values({ clientId: own.id, name: "Сірий", capacityKg: "20" })
+      .returning();
+    const order = await t.create({
+      clientId: own.id,
+      boxes: [{ clientOwnBoxId: grey!.id, count: 1 }],
+    });
+    await transitionOrder(t.db, t.users.manager, order.id, "confirmed");
+    for (const role of ["location_lead", "manager"] as const) {
+      const { html } = await openEdit(role, order.id);
+      expect(html, role).toContain("Бокс клієнта");
+      expect(html, role).not.toContain("ще немає боксів");
+      expect(html, role).not.toContain("Додайте їх у картці клієнта");
+      expect(html, role).toContain("Завантажуємо бокси клієнта");
     }
   });
 

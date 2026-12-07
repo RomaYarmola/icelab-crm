@@ -15,6 +15,8 @@ interface OrderBoxesFieldProps {
   boxTypes: { id: string; name: string }[];
   /** Бокси вибраного клієнта. */
   ownBoxes: ClientOwnBoxOption[];
+  /** Чи список боксів клієнта вже прийшов: доти не кажемо, що їх немає. */
+  ownBoxesLoaded: boolean;
   clientId: string;
   disabled?: boolean;
 }
@@ -37,6 +39,7 @@ export default function OrderBoxesField({
   onChange,
   boxTypes,
   ownBoxes,
+  ownBoxesLoaded,
   clientId,
   disabled,
 }: OrderBoxesFieldProps) {
@@ -86,7 +89,11 @@ export default function OrderBoxesField({
             />
             {isClient && ownBoxes.length === 0 ? (
               <Text variant="muted">
-                {clientId ? (
+                {!clientId ? (
+                  "Спочатку оберіть клієнта, щоб вибрати його бокси."
+                ) : !ownBoxesLoaded ? (
+                  "Завантажуємо бокси клієнта…"
+                ) : (
                   <>
                     У клієнта ще немає боксів.{" "}
                     <Link
@@ -98,8 +105,6 @@ export default function OrderBoxesField({
                     </Link>
                     , вкладка «Бокси клієнта», і оберіть клієнта знову.
                   </>
-                ) : (
-                  "Спочатку оберіть клієнта, щоб вибрати його бокси."
                 )}
               </Text>
             ) : (

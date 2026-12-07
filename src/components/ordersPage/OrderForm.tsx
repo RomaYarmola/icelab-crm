@@ -262,7 +262,8 @@ export default function OrderForm({
       isCurrent = false;
     };
   }, [clientId, actions]);
-  const ownBoxes = ownBoxesResult?.key === clientId ? ownBoxesResult.data : [];
+  const ownBoxesLoaded = ownBoxesResult?.key === clientId;
+  const ownBoxes = ownBoxesLoaded ? ownBoxesResult.data : [];
 
   const duplicatesKey = JSON.stringify([clientId, values.orderDate, values.iceTypeId]);
   const [duplicatesResult, setDuplicatesResult] = useState<{
@@ -755,6 +756,7 @@ export default function OrderForm({
           onChange={(lines) => set("boxLines", lines)}
           boxTypes={options.boxTypes.filter((type) => !type.isClientOwned)}
           ownBoxes={ownBoxes}
+          ownBoxesLoaded={ownBoxesLoaded}
           clientId={clientId}
         />
         <SectionTitle>Інші товари</SectionTitle>
