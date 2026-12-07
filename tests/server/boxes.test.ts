@@ -445,6 +445,21 @@ describe("бокси: створення, події, закриття замо�
       }
     });
 
+    it("виробництво бачить картки боксів лише своєї локації, старший локації обох (ТЗ 2.2, D259)", async () => {
+      const [own] = await batch(1);
+      const [foreign] = await batch(1, owner(), t.otherLocation);
+      const production = t.users.production;
+      expect(await getBoxByCode(t.db, production, own!)).toMatchObject({ code: own });
+      // Чужий бокс для виробництва як відсутній: у його історії клієнти й замовлення іншої локації.
+      expect(await getBoxByCode(t.db, production, foreign!)).toBeNull();
+      expect(await getBoxByCode(t.db, t.otherProduction, foreign!)).toMatchObject({
+        code: foreign,
+      });
+      expect(await getBoxByCode(t.db, t.otherProduction, own!)).toBeNull();
+      expect(await getBoxByCode(t.db, lead(), foreign!)).toMatchObject({ code: foreign });
+      expect(await getBoxByCode(t.db, owner(), own!)).toMatchObject({ code: own });
+    });
+
     it("власник бачить зміни боксів у журналі словами: «Бокс T-…», розділ «Бокси»", async () => {
       const [code] = await batch(1);
       const orderId = await orderInProduction();

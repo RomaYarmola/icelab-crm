@@ -430,7 +430,11 @@ export type BoxCard = {
   history: BoxHistoryItem[];
 };
 
-/** Картка бокса з історією подій (ТЗ 6.7). Читають ті, хто сканує. `null`, якщо коду немає. */
+/**
+ * Картка бокса з історією подій (ТЗ 6.7). Читають ті, хто сканує. `null`, якщо коду немає.
+ * Виробництво бачить лише бокси своєї локації (ТЗ 2.2, «св.»): чужий бокс для нього як відсутній,
+ * бо в історії є клієнти й номери замовлень іншої локації. Старший локації бачить обидві (D259).
+ */
 export async function getBoxByCode(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -454,6 +458,7 @@ export async function getBoxByCode(
     .leftJoin(orders, eq(orders.id, boxes.currentOrderId))
     .where(eq(boxes.code, code));
   if (!row) return null;
+  if (actor.role === "production" && row.box.locationId !== actor.locationId) return null;
 
   const history = await db
     .select({

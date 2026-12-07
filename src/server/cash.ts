@@ -202,6 +202,11 @@ export type CashOrderView = {
   isPaid: boolean;
   /** Щось прийнято, але ще не все. */
   isPartial: boolean;
+  /**
+   * Власник вручну позначив замовлення «Оплачено» (D51), а в обліку готівки прийнято менше суми.
+   * Такий залишок не вважається боргом і не входить у «Мало надійти» та «Різницю» (D264).
+   */
+  paidManually: boolean;
   entries: CashEntryView[];
 };
 
@@ -323,7 +328,9 @@ export async function listCashDay(
       own.map((entry) => ({ amount: entry.amount, reversed: entry.reversedAt !== null })),
       tolerance,
     );
-    expected += summary.total;
+    // Оплачено вручну (статус «Оплачено» чи «Закрито», а в обліку готівки менше суми): залишок не борг.
+    const paidManually = (row.status === "paid" || row.status === "closed") && !summary.paid;
+    expected += paidManually ? summary.received : summary.total;
     entered += summary.received;
     return {
       id: row.id,
@@ -337,9 +344,10 @@ export async function listCashDay(
       deliveryMethod: row.deliveryMethod,
       amountDue: kopecksToUah(summary.total),
       receivedSum: kopecksToUah(summary.received),
-      remainingSum: kopecksToUah(summary.remaining),
-      isPaid: summary.paid,
-      isPartial: summary.partial,
+      remainingSum: kopecksToUah(paidManually ? 0 : summary.remaining),
+      isPaid: summary.paid || paidManually,
+      isPartial: summary.partial && !paidManually,
+      paidManually,
       entries: own.map(toEntryView),
     };
   });

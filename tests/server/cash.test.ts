@@ -405,6 +405,72 @@ describe("готівка: запис, оплата, сторно, підсумо
       );
     });
 
+    it("замовлення, яке власник вручну позначив «Оплачено», не вважається боргом готівки (D264)", async () => {
+      // Окрема локація й дата, щоб підсумок не змішувався з рештою тестів.
+      const lead = t.otherLead;
+      const make = async (kgSold?: number) => {
+        const order = await t.create({
+          paymentKind: "cash",
+          locationId: t.otherLocation,
+          orderDate: "2026-10-05",
+          ...(kgSold ? { kgSold } : {}),
+        });
+        await transitionOrder(t.db, t.users.owner, order.id, "confirmed");
+        await transitionOrder(t.db, lead, order.id, "in_production");
+        await transitionOrder(t.db, lead, order.id, "packed");
+        await transitionOrder(t.db, lead, order.id, "shipped");
+        return order.id;
+      };
+      const unpaid = await make();
+      const manual = await make();
+      const manualPartial = await make(10);
+      await recordCashEntry(t.db, lead, { orderId: manualPartial, amount: "300" });
+      for (const id of [manual, manualPartial]) {
+        await transitionOrder(t.db, t.users.owner, id, "paid", {
+          note: "Гроші отримано поза обліком",
+        });
+      }
+
+      const day = await listCashDay(t.db, lead, { date: "2026-10-05" });
+      const byOrder = Object.fromEntries(day.orders.map((o) => [o.id, o]));
+      // Борг лише по замовленню, яке справді не оплачене.
+      expect(byOrder[unpaid]).toMatchObject({
+        paidManually: false,
+        isPaid: false,
+        remainingSum: "2250.00",
+      });
+      expect(byOrder[manual]).toMatchObject({
+        paidManually: true,
+        isPaid: true,
+        isPartial: false,
+        remainingSum: "0.00",
+        receivedSum: "0.00",
+      });
+      expect(byOrder[manualPartial]).toMatchObject({
+        paidManually: true,
+        isPaid: true,
+        isPartial: false,
+        remainingSum: "0.00",
+        receivedSum: "300.00",
+      });
+      // «Мало надійти» й «Різниця» не включають вручну оплачені замовлення.
+      expect(day.summary).toMatchObject({
+        expectedSum: "2550.00",
+        enteredSum: "300.00",
+        differenceSum: "2250.00",
+      });
+      // Замовлення, оплачене готівкою через облік, не позначається як «вручну».
+      const viaCash = await make();
+      await recordCashEntry(t.db, lead, { orderId: viaCash, amount: "2250" });
+      await transitionOrder(t.db, t.users.owner, viaCash, "paid", { note: "Оплачено готівкою" });
+      const after = await listCashDay(t.db, lead, { date: "2026-10-05" });
+      expect(after.orders.find((o) => o.id === viaCash)).toMatchObject({
+        paidManually: false,
+        isPaid: true,
+        receivedSum: "2250.00",
+      });
+    });
+
     it("замовлення не з готівкою й чернетки в обліку не з'являються", async () => {
       await t.create({ paymentKind: "fop", orderDate: "2026-12-01" });
       await t.create({ paymentKind: "cash", orderDate: "2026-12-01" });

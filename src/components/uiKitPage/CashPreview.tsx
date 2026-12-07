@@ -34,6 +34,7 @@ const ORDERS: CashOrderView[] = [
     remainingSum: "1250.00",
     isPaid: false,
     isPartial: true,
+    paidManually: false,
     entries: [
       {
         id: "e1",
@@ -60,6 +61,7 @@ const ORDERS: CashOrderView[] = [
     remainingSum: "0.00",
     isPaid: true,
     isPartial: false,
+    paidManually: false,
     entries: [
       {
         id: "e2",
@@ -96,6 +98,7 @@ const ORDERS: CashOrderView[] = [
     remainingSum: "4500.00",
     isPaid: false,
     isPartial: false,
+    paidManually: false,
     entries: [],
   },
 ];
