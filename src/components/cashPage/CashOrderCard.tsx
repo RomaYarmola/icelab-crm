@@ -25,8 +25,9 @@ interface CashOrderCardProps {
 
 const money = (value: string) => formatMoney(parseDecimal(value));
 
-/** Хто перший: «Сплачено», «Частково» чи «Не сплачено» словом, не лише кольором. */
+/** Хто перший: «Сплачено», «Оплачено вручну», «Частково» чи «Не сплачено» словом, не лише кольором. */
 function paymentLabel(order: CashOrderView): string {
+  if (order.paidManually) return "Оплачено вручну";
   if (order.isPaid) return "Сплачено";
   return order.isPartial ? "Частково" : "Не сплачено";
 }
@@ -98,6 +99,13 @@ export default function CashOrderCard({
           <dd className="text-lead font-bold text-navy">{money(order.remainingSum)}</dd>
         </div>
       </dl>
+
+      {order.paidManually ? (
+        <Text variant="muted">
+          Власник вручну позначив замовлення оплаченим. Залишок не вважається боргом і не входить у
+          «Мало надійти» та «Різницю».
+        </Text>
+      ) : null}
 
       {order.entries.length > 0 ? (
         <ul className="flex flex-col gap-3" aria-label="Записи готівки">

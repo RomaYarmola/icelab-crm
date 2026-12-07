@@ -34,9 +34,11 @@ describe("екран «Готівка»: правила оформлення", (
     }
   });
 
-  it("оплату підписано словом («Сплачено», «Частково», «Не сплачено»), а не лише кольором", () => {
+  it("оплату підписано словом («Сплачено», «Оплачено вручну», «Частково», «Не сплачено»), а не лише кольором", () => {
     const card = read("src/components/cashPage/CashOrderCard.tsx");
-    for (const word of ["Сплачено", "Частково", "Не сплачено"]) expect(card).toContain(word);
+    for (const word of ["Сплачено", "Оплачено вручну", "Частково", "Не сплачено"]) {
+      expect(card).toContain(word);
+    }
     expect(card).toContain("<StatusChip");
   });
 

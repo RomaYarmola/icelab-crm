@@ -389,6 +389,7 @@ function cashSheets(cashDay: CashDay): ExportSheet<unknown>[] {
     money("Прийнято, ₴", (r) => r.receivedSum),
     money("Залишок, ₴", (r) => r.remainingSum),
     flag("Сплачено", (r) => r.isPaid),
+    flag("Оплачено вручну", (r) => r.paidManually),
   ];
   const entryColumns: ExportColumn<EntryRow>[] = [
     num("№ замовлення", (r) => r.order.number),
