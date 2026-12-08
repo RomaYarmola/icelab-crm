@@ -209,6 +209,55 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect(list.items.some((c) => c.name === "Новий клієнт")).toBe(false);
   });
 
+  it("код клієнта, написаний у тексті, визначає клієнта й тоді, коли модель непевна (D270)", async () => {
+    await t.db.insert(clients).values([
+      { code: "АА921", name: "Кав'ярня Ранок" },
+      { code: "АА922", name: "Ресторан Ключ" },
+      { code: "АА923", name: "Колишній", deletedAt: new Date() },
+      { code: "921", name: "Лише цифри" },
+    ]);
+    const unsure = parsed({ client: { code: null, name_guess: null, confidence: 0.3 } });
+    const codeOf = async (text: string, result = unsure) => {
+      const outcome = await processIntakeMessage(t.db, (await message(text)).id, {
+        claude: claudeReturning(result).fn,
+      });
+      if (outcome.status !== "drafted") throw new Error("очікувалась чернетка");
+      const [row] = await t.db
+        .select({ code: clients.code })
+        .from(orders)
+        .innerJoin(clients, eq(clients.id, orders.clientId))
+        .where(eq(orders.id, outcome.orderId));
+      return row!.code;
+    };
+    // Як пишуть: кирилицею, малими, латиницею, з дефісом і пробілом, з крапкою в кінці.
+    for (const text of [
+      "АА921 завтра 40 кг",
+      "завтра 40 кг, аа921.",
+      "AA921 завтра 40 кг",
+      "АА-921 завтра 40 кг",
+      "АА 921 завтра 40 кг",
+    ]) {
+      expect(await codeOf(text), text).toBe("АА921");
+    }
+    // Написаний код сильніший за іншого клієнта від моделі.
+    expect(
+      await codeOf(
+        "АА921 завтра 40 кг",
+        parsed({ client: { code: "АА922", name_guess: null, confidence: 0.9 } }),
+      ),
+    ).toBe("АА921");
+    // Два коди, видалений клієнт, лише цифри, код усередині іншого слова: рішення не наше.
+    for (const text of [
+      "АА921 і АА922 завтра 40 кг",
+      "АА923 завтра 40 кг",
+      "кава 921 кг на завтра",
+      "накладна ТАА921 на 40 кг",
+      "АА921ВС забере 40 кг",
+    ]) {
+      expect(await codeOf(text), text).toBe("НОВИЙ");
+    }
+  });
+
   it("клієнт за точною назвою без коду (лише коли один збіг); дві однакові назви не вгадуємо", async () => {
     await t.db.insert(clients).values([
       { code: "АА911", name: "Бар «Лід»" },

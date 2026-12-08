@@ -26,6 +26,8 @@ type Context = {
   after: Side;
   /** Чернетка, як вона є зараз. */
   order: { clientId: string; deliveryMethod: string; hasAddress: boolean; isPlaceholder: boolean };
+  /** З цього повідомлення є ще замовлення (інші дні): правка їх не переписує. */
+  hasOtherOrders: boolean;
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -46,7 +48,7 @@ const PLAIN_FIELDS = [
 /** Тара йде разом: вид, кількість і чия вона. */
 const BOX_FIELDS = ["boxTypeId", "boxCount", "boxOwnership"] as const;
 
-export function patchFromEdit({ before, after, order }: Context): {
+export function patchFromEdit({ before, after, order, hasOtherOrders }: Context): {
   patch: UpdateOrderInput;
   notes: string[];
 } {
@@ -104,8 +106,6 @@ export function patchFromEdit({ before, after, order }: Context): {
   ) {
     notes.push(ADDRESS_KEPT_NOTE);
   }
-  if (after.parsed.additional_days?.length || before?.parsed.additional_days?.length) {
-    notes.push(OTHER_DAYS_NOTE);
-  }
+  if (hasOtherOrders) notes.push(OTHER_DAYS_NOTE);
   return { patch: patch as UpdateOrderInput, notes };
 }

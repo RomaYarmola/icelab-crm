@@ -213,8 +213,17 @@ describe("змінене повідомлення заявки через под
         parseStatus: status,
         parseError: NOT_DRAFT_NOTE,
       });
+      // Менеджер дізнається, що правку не застосовано (D272).
+      expect(sent, action).toHaveLength(1);
+      expect(sent[0]!.text, action).toContain("не застосовано");
+      expect(sent[0]!.text, action).toContain(
+        action === "confirm" ? `/orders/${orderId}` : "/orders/new",
+      );
+      expect(sent[0]!.text, action).toContain(action === "confirm" ? "підтверджене" : "відхилено");
+      // Той самий текст удруге (повтор події) відповіді не дає.
+      await telegramEdit(row, "заявка, уже пізно");
+      expect(sent, action).toHaveLength(1);
       expect(await orderOf(orderId)).toEqual(before);
-      expect(sent).toHaveLength(0);
     }
   });
 
@@ -359,6 +368,71 @@ describe("змінене повідомлення заявки через под
     expect((await orderOf(extraOrderIds[0]!)).kgSold).toBe("6.000");
     expect((await t.db.select().from(orders)).length).toBe(count);
     expect(await notesOf(orderId)).toContain(OTHER_DAYS_NOTE);
+  });
+
+  it("правка додала день: для нього нова чернетка з кнопками, повтор правки другої не створює (D271)", async () => {
+    const { row, orderId } = await draft(parsed({ client: unknownClient }));
+    // Клієнта вибрав менеджер: доданий день дістає того самого.
+    await updateOrder(t.db, t.users.manager, orderId, { clientId: t.client.id });
+    const two = (first: number) =>
+      parsed({
+        client: unknownClient,
+        kg_sold: first,
+        additional_days: [{ order_date: "2034-07-05", kg_sold: 6 }],
+      });
+    const outcome = await editMessage(row, two(40));
+    if (outcome.status !== "drafted") throw new Error("очікувалась чернетка");
+    expect(outcome.extraOrderIds).toHaveLength(1);
+    expect(await orderOf(outcome.extraOrderIds[0]!)).toMatchObject({
+      orderDate: "2034-07-05",
+      kgSold: "6.000",
+      status: "draft",
+      clientId: t.client.id,
+      telegramMessageId: row.telegramMessageId,
+    });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.text).toContain("Чернетка №");
+    // Інших чернеток до цієї правки не було: перевіряти нема чого.
+    expect(await notesOf(orderId)).not.toContain(OTHER_DAYS_NOTE);
+
+    const count = (await t.db.select().from(orders)).length;
+    const again = await editMessage(row, two(44));
+    expect(again).toMatchObject({ status: "drafted", extraOrderIds: [] });
+    expect((await t.db.select().from(orders)).length).toBe(count);
+    expect(await notesOf(orderId)).toContain(OTHER_DAYS_NOTE);
+  });
+
+  it("правка змінила дату іншого дня: нової чернетки немає; відхилений день не повертається", async () => {
+    const second = (date: string) =>
+      parsed({ kg_sold: 4, additional_days: [{ order_date: date, kg_sold: 6 }] });
+    const { row, extraOrderIds } = await draft(second("2034-07-05"));
+    const count = (await t.db.select().from(orders)).length;
+    expect(await editMessage(row, second("2034-07-06"))).toMatchObject({ extraOrderIds: [] });
+    await t.db
+      .update(orders)
+      .set({ deletedAt: new Date() })
+      .where(eq(orders.id, extraOrderIds[0]!));
+    expect(await editMessage(row, second("2034-07-05"))).toMatchObject({ extraOrderIds: [] });
+    expect((await t.db.select().from(orders)).length).toBe(count);
+  });
+
+  it("правка дописала день перед наявним: наявна чернетка переходить на нього, решта створюється", async () => {
+    const { row, orderId } = await draft(parsed({ order_date: "2034-07-07", kg_sold: 6 }));
+    const outcome = await editMessage(
+      row,
+      parsed({
+        order_date: "2034-07-05",
+        kg_sold: 4,
+        additional_days: [{ order_date: "2034-07-07", kg_sold: 6 }],
+      }),
+    );
+    if (outcome.status !== "drafted") throw new Error("очікувалась чернетка");
+    expect(await orderOf(orderId)).toMatchObject({ orderDate: "2034-07-05", kgSold: "4.000" });
+    expect(outcome.extraOrderIds).toHaveLength(1);
+    expect(await orderOf(outcome.extraOrderIds[0]!)).toMatchObject({
+      orderDate: "2034-07-07",
+      kgSold: "6.000",
+    });
   });
 
   it("правку не вдалось розібрати: відповідь веде в наявну чернетку; наступна правка її оновлює", async () => {
