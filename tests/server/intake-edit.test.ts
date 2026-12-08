@@ -15,7 +15,6 @@ import {
   ADDRESS_KEPT_NOTE,
   DELIVERY_PRICE_SKIPPED_NOTE,
   KG_TO_PRODUCE_GONE_NOTE,
-  OTHER_DAYS_NOTE,
 } from "@/server/intake/edit";
 import { NOT_DRAFT_NOTE } from "@/server/intake/process";
 import { describeDay } from "@/server/intake/prompt";
@@ -29,6 +28,7 @@ import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 const GROUP = -1002222222222;
 const TOPIC = 33;
 const MANAGER = 5001;
+const OTHERS = "Інші замовлення з цього повідомлення";
 
 type Sent = { chatId: number; text: string };
 
@@ -132,6 +132,18 @@ describe("змінене повідомлення заявки через под
     return processAndReply(t.db, row.id, { ...deps, claude: claude(result) });
   };
 
+  const press = (orderId: string, action: "confirm" | "reject") =>
+    handleCallback(
+      t.db,
+      {
+        id: "cb",
+        from: { id: MANAGER },
+        data: callbackData(orderId, action),
+        message: { message_id: 1, chat: { id: GROUP }, message_thread_id: TOPIC },
+      },
+      deps,
+    );
+
   const orderOf = async (id: string) =>
     (await t.db.select().from(orders).where(eq(orders.id, id)))[0]!;
   const messageOf = async (id: string) =>
@@ -191,16 +203,7 @@ describe("змінене повідомлення заявки через под
   it("підтверджене й відхилене не чіпаємо: новий текст і причина лише в заявці", async () => {
     for (const action of ["confirm", "reject"] as const) {
       const { row, orderId } = await draft(parsed({ delivery: delivery({ method: "pickup" }) }));
-      await handleCallback(
-        t.db,
-        {
-          id: "cb",
-          from: { id: MANAGER },
-          data: callbackData(orderId, action),
-          message: { message_id: 1, chat: { id: GROUP }, message_thread_id: TOPIC },
-        },
-        deps,
-      );
+      await press(orderId, action);
       const before = await orderOf(orderId);
       const status = (await messageOf(row.id)).parseStatus;
       sent.length = 0;
@@ -367,7 +370,52 @@ describe("змінене повідомлення заявки через под
     expect((await orderOf(orderId)).kgSold).toBe("8.000");
     expect((await orderOf(extraOrderIds[0]!)).kgSold).toBe("6.000");
     expect((await t.db.select().from(orders)).length).toBe(count);
-    expect(await notesOf(orderId)).toContain(OTHER_DAYS_NOTE);
+    const second = (await orderOf(extraOrderIds[0]!)).number;
+    const note = `${OTHERS} не змінено: № ${second} на 05.07.2034, 6 кг (чернетка). Якщо треба, змініть у CRM.`;
+    expect(await notesOf(orderId)).toContain(note);
+    expect(sent[0]!.text).toContain(note);
+  });
+
+  it("інший день уже підтверджений: у відповіді його номер і стан (D273)", async () => {
+    const days = (second: number) =>
+      parsed({
+        delivery: delivery({ method: "pickup" }),
+        kg_sold: 4,
+        additional_days: [{ order_date: "2034-07-05", kg_sold: second }],
+      });
+    const { row, orderId, extraOrderIds } = await draft(days(6));
+    await press(extraOrderIds[0]!, "confirm");
+    sent.length = 0;
+    await editMessage(row, days(8));
+    const second = await orderOf(extraOrderIds[0]!);
+    expect(second).toMatchObject({ status: "confirmed", kgSold: "6.000" });
+    const note = `${OTHERS} не змінено: № ${second.number} на 05.07.2034, 6 кг (підтверджено). Якщо треба, змініть у CRM.`;
+    expect(await notesOf(orderId)).toContain(note);
+    expect(sent[0]!.text).toContain(note);
+  });
+
+  it("перший день підтверджений: відповідь називає й інші замовлення, крім відхилених (D273)", async () => {
+    const days = parsed({
+      delivery: delivery({ method: "pickup" }),
+      kg_sold: 4,
+      additional_days: [
+        { order_date: "2034-07-05", kg_sold: 6 },
+        { order_date: "2034-07-07", kg_sold: 9 },
+      ],
+    });
+    const { row, orderId, extraOrderIds } = await draft(days);
+    await press(orderId, "confirm");
+    await press(extraOrderIds[1]!, "reject");
+    sent.length = 0;
+    await telegramEdit(row, "заявка, понеділок інший");
+    const second = (await orderOf(extraOrderIds[0]!)).number;
+    const rejected = (await orderOf(extraOrderIds[1]!)).number;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain("вже підтверджене");
+    expect(sent[0]!.text).toContain(
+      `${OTHERS} теж не змінено: № ${second} на 05.07.2034, 6 кг (чернетка).`,
+    );
+    expect(sent[0]!.text).not.toContain(`№ ${rejected}`);
   });
 
   it("правка додала день: для нього нова чернетка з кнопками, повтор правки другої не створює (D271)", async () => {
@@ -392,14 +440,14 @@ describe("змінене повідомлення заявки через под
     });
     expect(sent).toHaveLength(2);
     expect(sent[1]!.text).toContain("Чернетка №");
-    // Інших чернеток до цієї правки не було: перевіряти нема чого.
-    expect(await notesOf(orderId)).not.toContain(OTHER_DAYS_NOTE);
+    // Інших замовлень до цієї правки не було: перевіряти нема чого.
+    expect((await notesOf(orderId)).join(" ")).not.toContain(OTHERS);
 
     const count = (await t.db.select().from(orders)).length;
     const again = await editMessage(row, two(44));
     expect(again).toMatchObject({ status: "drafted", extraOrderIds: [] });
     expect((await t.db.select().from(orders)).length).toBe(count);
-    expect(await notesOf(orderId)).toContain(OTHER_DAYS_NOTE);
+    expect((await notesOf(orderId)).join(" ")).toContain(OTHERS);
   });
 
   it("правка змінила дату іншого дня: нової чернетки немає; відхилений день не повертається", async () => {

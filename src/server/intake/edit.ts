@@ -1,4 +1,6 @@
+import { ORDER_STATUS_LABELS, type OrderStatus } from "@/constants/constants";
 import { canChargeDelivery } from "@/constants/orders";
+import { formatIsoDate } from "@/utils/isoDate";
 import type { CreateOrderInput, UpdateOrderInput } from "../orders";
 import type { DraftBuild } from "./draft";
 import type { ParseResult } from "./schema";
@@ -9,14 +11,40 @@ import type { ParseResult } from "./schema";
  * Клієнта визначає `buildDraft` (правило про клієнта чернетки).
  */
 
-export const OTHER_DAYS_NOTE =
-  "Інші дні з цього повідомлення не оновлено: перевірте їхні чернетки.";
 export const KG_TO_PRODUCE_GONE_NOTE =
   "У повідомленні більше немає, скільки виготовити: перевірте це поле.";
 export const ADDRESS_KEPT_NOTE =
   "У повідомленні змінилась доставка, а в чернетці вибрана адреса клієнта: перевірте її.";
 export const DELIVERY_PRICE_SKIPPED_NOTE =
   "Платну доставку з повідомлення не додано: спосіб доставки в чернетці її не передбачає.";
+
+/** Інше замовлення з того самого повідомлення (інший день). */
+export type OtherOrder = {
+  number: number | null;
+  orderDate: string;
+  kgSold: string;
+  status: OrderStatus;
+  deletedAt: Date | null;
+};
+
+/**
+ * Інші замовлення з повідомлення поіменно, зі станом (D273): правка їх не переписує, тож менеджер має
+ * знати, які саме перевірити. Скасовані й відхилені не називаємо; `null`, коли називати нічого.
+ */
+export function listOtherOrders(others: OtherOrder[]): string | null {
+  const live = others.filter((order) => !order.deletedAt && order.status !== "cancelled");
+  if (live.length === 0) return null;
+  return live
+    .map((order) => {
+      const kg = Number(order.kgSold);
+      const what = [
+        `№ ${order.number ?? "—"} на ${formatIsoDate(order.orderDate)}`,
+        kg > 0 ? `${kg.toLocaleString("uk-UA")} кг` : null,
+      ];
+      return `${what.filter(Boolean).join(", ")} (${ORDER_STATUS_LABELS[order.status].toLowerCase()})`;
+    })
+    .join("; ");
+}
 
 type Side = { parsed: ParseResult; draft: DraftBuild };
 
@@ -26,8 +54,8 @@ type Context = {
   after: Side;
   /** Чернетка, як вона є зараз. */
   order: { clientId: string; deliveryMethod: string; hasAddress: boolean; isPlaceholder: boolean };
-  /** З цього повідомлення є ще замовлення (інші дні): правка їх не переписує. */
-  hasOtherOrders: boolean;
+  /** Інші замовлення з цього повідомлення (інші дні): правка їх не переписує. */
+  others: OtherOrder[];
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -48,7 +76,7 @@ const PLAIN_FIELDS = [
 /** Тара йде разом: вид, кількість і чия вона. */
 const BOX_FIELDS = ["boxTypeId", "boxCount", "boxOwnership"] as const;
 
-export function patchFromEdit({ before, after, order, hasOtherOrders }: Context): {
+export function patchFromEdit({ before, after, order, others }: Context): {
   patch: UpdateOrderInput;
   notes: string[];
 } {
@@ -106,6 +134,11 @@ export function patchFromEdit({ before, after, order, hasOtherOrders }: Context)
   ) {
     notes.push(ADDRESS_KEPT_NOTE);
   }
-  if (hasOtherOrders) notes.push(OTHER_DAYS_NOTE);
+  const rest = listOtherOrders(others);
+  if (rest) {
+    notes.push(
+      `Інші замовлення з цього повідомлення не змінено: ${rest}. Якщо треба, змініть у CRM.`,
+    );
+  }
   return { patch: patch as UpdateOrderInput, notes };
 }

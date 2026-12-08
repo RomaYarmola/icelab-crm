@@ -163,14 +163,20 @@ async function keepDraftOnLimit(
 }
 
 /** Інші замовлення з того самого повідомлення (кілька днів, D159), зокрема відхилені. */
-async function otherOrdersOf(
+export async function otherOrdersOf(
   db: AnyPgDatabase,
   message: typeof intakeMessages.$inferSelect,
   orderId: string,
 ) {
   if (message.telegramChatId === null || message.telegramMessageId === null) return [];
   return db
-    .select({ orderDate: orders.orderDate, status: orders.status, deletedAt: orders.deletedAt })
+    .select({
+      number: orders.number,
+      orderDate: orders.orderDate,
+      kgSold: orders.kgSold,
+      status: orders.status,
+      deletedAt: orders.deletedAt,
+    })
     .from(orders)
     .where(
       and(
@@ -178,7 +184,8 @@ async function otherOrdersOf(
         eq(orders.telegramMessageId, message.telegramMessageId),
         ne(orders.id, orderId),
       ),
-    );
+    )
+    .orderBy(orders.orderDate, orders.number);
 }
 
 /**
@@ -302,7 +309,7 @@ export async function processIntakeMessage(
           hasAddress: existing.addressId !== null,
           isPlaceholder: previous?.draftClientId === null,
         },
-        hasOtherOrders: others.some((o) => !o.deletedAt && o.status !== "cancelled"),
+        others,
       });
       draft.unclear.push(...edit.notes);
     }
