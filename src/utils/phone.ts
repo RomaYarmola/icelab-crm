@@ -59,3 +59,29 @@ export function formatPhone(phone: string): string {
   const match = /^\+380([0-9]{2})([0-9]{3})([0-9]{2})([0-9]{2})$/.exec(phone);
   return match ? `+38 0${match[1]} ${match[2]} ${match[3]} ${match[4]}` : phone;
 }
+
+/**
+ * Український номер у тексті: «+380501234567», «+380 50 123 45 67», «(050) 123-45-67», «0501234567».
+ * Довші числа (номер ТТН з 14 цифр) не зачіпаємо: перед і після номера не може бути цифри.
+ */
+const PHONE_LIKE =
+  /(?<!\d)(?:\+?38[\s-]?)?\(?0[\s-]?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g;
+/** Ідентифікатори записів (UUID): їхні групи цифр не телефони, тому їх не чіпаємо. */
+const UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+/** Маска телефону для журналів (ТЗ §12): лишаємо початок і дві останні цифри, «+380*******67». */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 9) return phone;
+  const head = phone.trim().startsWith("+") ? `+${digits.slice(0, 3)}` : digits.slice(0, 3);
+  return `${head}${"*".repeat(digits.length - 5)}${digits.slice(-2)}`;
+}
+
+/** Маскує всі схожі на телефон числа в тексті (тексти помилок для журналів). */
+export function maskPhonesInText(text: string): string {
+  // Регулярний вираз у дужках: split лишає самі UUID на непарних місцях.
+  return text
+    .split(UUID)
+    .map((part, index) => (index % 2 === 1 ? part : part.replace(PHONE_LIKE, maskPhone)))
+    .join("");
+}

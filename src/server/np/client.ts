@@ -1,5 +1,6 @@
 import { integrationLogs } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import { maskPhone, maskPhonesInText } from "@/utils/phone";
 
 /**
  * Клієнт API Нової Пошти 2.0 (B10, D122, D123, ТЗ 8.4): один POST-запит на метод. Таймаут 15 секунд,
@@ -63,25 +64,6 @@ const textList = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "")
     : [];
-
-/**
- * Український номер у тексті: «+380501234567», «380 50 123 45 67», «(050) 123-45-67», «0501234567».
- * Довші числа (номер ТТН з 14 цифр) не зачіпаємо: перед і після номера не може бути цифри.
- */
-const PHONE_LIKE = /(?<!\d)(?:\+?38\s?)?\(?0\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g;
-
-/** Маска телефону для журналу (ТЗ §12): лишаємо початок і дві останні цифри, «+380*******67». */
-export function maskPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 9) return phone;
-  const head = phone.trim().startsWith("+") ? `+${digits.slice(0, 3)}` : digits.slice(0, 3);
-  return `${head}${"*".repeat(digits.length - 5)}${digits.slice(-2)}`;
-}
-
-/** Маскує всі схожі на телефон числа в тексті (тексти помилок Нової Пошти). */
-export function maskPhonesInText(text: string): string {
-  return text.replace(PHONE_LIKE, (match) => maskPhone(match));
-}
 
 /**
  * Готує дані для журналу: прибирає ключ з об'єкта будь-якої вкладеності, а телефони (поля `Phone`,

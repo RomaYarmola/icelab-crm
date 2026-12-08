@@ -25,7 +25,7 @@ export default function Disclosure({
   className,
 }: DisclosureProps) {
   return (
-    <details open={defaultOpen} className={cn("group", className)}>
+    <details open={defaultOpen} className={className}>
       <summary
         className={cn(
           "flex min-h-11 list-none items-center justify-between gap-3 rounded-field text-body font-semibold text-navy transition select-none marker:hidden active:scale-[99%] [&::-webkit-details-marker]:hidden",
@@ -35,7 +35,9 @@ export default function Disclosure({
         )}
       >
         <span className="min-w-0">{summary}</span>
-        <ChevronIcon className="size-5 shrink-0 text-grey-text transition group-open:rotate-180" />
+        {/* Лише від свого <details>: `group-open:` розвертав би стрілку й у закритому блоці всередині
+            відкритого. */}
+        <ChevronIcon className="size-5 shrink-0 text-grey-text transition [details[open]>summary>&]:rotate-180" />
       </summary>
       <div className="pt-3">{children}</div>
     </details>

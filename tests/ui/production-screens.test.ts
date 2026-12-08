@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import ProductionSummary from "@/components/productionPage/ProductionSummary";
 
 /**
  * Охоронні перевірки екрана виробництва (B6, PR 2): складений зі спільних цеглинок, дотримується
@@ -145,5 +148,16 @@ describe("екран виробництва: живе оновлення і ре
     expect(content).toContain("fixed inset-0 z-45");
     expect(read("src/components/shared/navigation/BottomNav.tsx")).toContain("z-40");
     expect(read("src/components/shared/notification/OfflineNotification.tsx")).toContain("z-50");
+  });
+});
+
+describe("екран виробництва: підсумок дня", () => {
+  it("день лише із замовленнями без льоду: плиток немає, а «не розпочато» видно", () => {
+    const summary = { byIce: [], notStarted: 1, notPacked: 1 };
+    const html = renderToStaticMarkup(createElement(ProductionSummary, { summary }));
+    expect(html).toContain("Ще не розпочато: 1");
+    expect(html).not.toContain(" кг");
+    const empty = { byIce: [], notStarted: 0, notPacked: 0 };
+    expect(renderToStaticMarkup(createElement(ProductionSummary, { summary: empty }))).toBe("");
   });
 });

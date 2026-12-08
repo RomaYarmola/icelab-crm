@@ -55,6 +55,14 @@ export const PAYMENT_KIND_LABELS = {
   unknown: "Не вказано",
 } as const;
 
+/** Той самий спосіб усередині рядка («оплата: …»): «ФОП» і «ТОВ» лишаються великими. */
+export const PAYMENT_KIND_INLINE_LABELS = {
+  cash: "готівка",
+  fop: "ФОП",
+  company: "ТОВ",
+  unknown: "не вказано",
+} as const;
+
 /** Статуси в порядку ланцюжка (D51) для списку вибору й підписів. */
 export const ORDER_STATUS_ORDER: OrderStatus[] = [
   "draft",

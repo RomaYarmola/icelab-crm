@@ -109,16 +109,16 @@ export function summarizeProduction(cards: readonly SummarySource[]): Production
   let notPacked = 0;
   for (const card of cards) {
     if (!isProductionStatus(card.status)) continue;
-    const key = card.iceTypeId ?? "";
+    if (card.status !== "packed") notPacked += 1;
+    if (card.status === "confirmed") notStarted += 1;
     const grams = Math.round(parseDecimal(card.kgToProduce) * GRAMS);
+    // Замовлення без льоду (лише інші товари): виробляти нема чого, плитки «0 кг» не робимо.
+    if (card.iceTypeId === null && grams === 0) continue;
+    const key = card.iceTypeId ?? "";
     const group = groups.get(key) ?? { source: card, total: 0, left: 0, n: 0 };
     group.total += grams;
     group.n += 1;
-    if (card.status !== "packed") {
-      group.left += grams;
-      notPacked += 1;
-    }
-    if (card.status === "confirmed") notStarted += 1;
+    if (card.status !== "packed") group.left += grams;
     groups.set(key, group);
   }
   const byIce = [...groups.values()]

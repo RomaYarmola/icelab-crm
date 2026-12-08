@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPhone, normalizePhone, phoneSearchDigits } from "@/utils/phone";
+import { formatPhone, maskPhonesInText, normalizePhone, phoneSearchDigits } from "@/utils/phone";
 
 describe("normalizePhone", () => {
   it("українські номери в різних записах дають один і той самий E.164", () => {
@@ -74,5 +74,29 @@ describe("formatPhone", () => {
   it("інші номери без змін", () => {
     expect(formatPhone("+48600123456")).toBe("+48600123456");
     expect(formatPhone("")).toBe("");
+  });
+});
+
+describe("маска телефонів у тексті (ТЗ §12)", () => {
+  it("ховає номер у будь-якому звичному записі", () => {
+    for (const phone of [
+      "+380501234567",
+      "380501234567",
+      "0501234567",
+      "(050) 123-45-67",
+      "+38 050 123 45 67",
+      "+380 50 123 45 67",
+      "+380 (50) 123-45-67",
+    ]) {
+      const masked = maskPhonesInText(`номер ${phone}.`);
+      expect(masked, phone).toMatch(/^номер \+?\d{3}\*+67\.$/);
+    }
+  });
+
+  it("не чіпає ідентифікатори записів, ТТН, суми й дати", () => {
+    const text =
+      "id c0501234-5678-4012-8345-670123456789, 3f2a1b9c-0123-4567-8901-234567890123, " +
+      "ТТН 20450000123456, сума 12500.00, 2026-12-08 09:15:00";
+    expect(maskPhonesInText(text)).toBe(text);
   });
 });

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import Disclosure from "@/components/shared/disclosure/Disclosure";
 import Notification from "@/components/shared/notification/Notification";
 import { emptyOrdersTitle } from "@/utils/orderListParams";
 
@@ -125,5 +126,18 @@ describe("ручне тестування 12.2026: екрани", () => {
     const form = read("src/components/ordersPage/OrderForm.tsx");
     expect(form).toContain('<input type="hidden" name="clientId" value="" />');
     expect(form).toContain("if (isCreate || !next || next.id === fieldsClientId) return;");
+  });
+
+  it("стрілка закритого блока всередині відкритого не розвертається", () => {
+    const inner = { summary: "Стаття", children: "суми" };
+    const outer = {
+      summary: "Усі статті",
+      defaultOpen: true,
+      children: createElement(Disclosure, inner),
+    };
+    const html = renderToStaticMarkup(createElement(Disclosure, outer));
+    // Правило прив'язане до власного <details>, а не до будь-якого відкритого предка.
+    expect(html).not.toContain("group-open:");
+    expect(html.match(/\[details\[open\]&gt;summary&gt;&amp;\]:rotate-180/g)).toHaveLength(2);
   });
 });

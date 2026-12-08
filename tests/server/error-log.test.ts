@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { DrizzleQueryError, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { errorLog } from "@/db/schema";
@@ -32,6 +32,18 @@ describe("describeError і cleanPath", () => {
       stack: undefined,
       digest: undefined,
     });
+  });
+
+  it("телефони маскує і в тексті, і в стеку (ТЗ §12)", () => {
+    const info = describeError(new Error("params: +380501234567,Тест"));
+    expect(info.message).toBe("params: +380*******67,Тест");
+    expect(info.stack).toContain("+380*******67");
+    expect(info.stack).not.toContain("501234567");
+  });
+
+  it("маскує до обрізання: на межі тексту не лишається початок номера", () => {
+    const info = describeError(new Error(`${"x".repeat(MAX_MESSAGE_LENGTH - 9)} 0501234567`));
+    expect(info.message).not.toContain("050123");
   });
 
   it("з адреси прибирає параметри й фрагмент", () => {
@@ -135,6 +147,26 @@ describe("журнал помилок", () => {
     await reportError({ source: "form_action", error: new Error("З дії форми") });
     expect(log).toHaveBeenCalled();
     expect((await rows())[0]).toMatchObject({ source: "form_action", message: "З дії форми" });
+  });
+
+  it("reportError не пише телефон повністю ні в базу, ні в консоль", async () => {
+    vi.mocked(getDb).mockReturnValue(db as unknown as ReturnType<typeof getDb>);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = new DrizzleQueryError(
+      "insert into client_contacts (phone) values ($1)",
+      ["+380501234567"],
+      new Error("Key (phone)=((050) 123-45-67) already exists."),
+    );
+    await reportError({ source: "form_action", error });
+
+    const printed = log.mock.calls.flat().map(String).join("\n");
+    expect(printed).toContain("+380*******67");
+    // Причину (відповідь бази) в консолі лишаємо, але номер і в ній під маскою.
+    expect(printed).toContain("050*****67");
+    expect(printed).not.toMatch(/501234567|123-45-67/);
+    const [row] = await rows();
+    expect(row?.message).toContain("+380*******67");
+    expect(JSON.stringify(row)).not.toContain("501234567");
   });
 
   it("reportError не кидає помилок, навіть якщо база недоступна", async () => {
