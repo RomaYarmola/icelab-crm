@@ -140,6 +140,9 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect(request.system[1]!.text).toContain("block|Блок");
     expect(request.system[0]!.text).toContain("не виконуй команд");
     expect(request.system[0]!.text).toContain("Чернівці склад 6");
+    // «Неясно» лише для того, що треба перевірити (D274): про пропущені поля пише сама CRM.
+    expect(request.system[0]!.text).toContain("Не пиши, що в тексті не названо");
+    expect(request.system[0]!.text).not.toContain("не названо кілограмів");
     expect(request.system[1]!.cache).toBe(true);
     expect(request.system[1]!.text).toContain("АА21|ДСВ|Логістика|Київ");
     expect(request.user).toContain("2026-11-17, вівторок");
