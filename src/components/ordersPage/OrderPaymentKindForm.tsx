@@ -36,7 +36,7 @@ export default function OrderPaymentKindForm({ orderId, action }: OrderPaymentKi
             })),
           ]}
           defaultValue={state.values?.paymentKind ?? ""}
-          hint="У замовленні спосіб оплати не вказали. Після збереження його змінюють лише у формі, поки вона відкрита."
+          hint="У замовленні спосіб оплати не вказали. Виберіть уважно: після відправки замовлення змінити його вже не можна."
           required
         />
         <FormMessage state={state} />

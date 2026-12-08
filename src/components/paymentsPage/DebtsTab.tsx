@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DELIVERY_METHOD_LABELS, PAYMENT_KIND_LABELS } from "@/constants/orders";
+import { DELIVERY_METHOD_LABELS, PAYMENT_KIND_INLINE_LABELS } from "@/constants/orders";
 import type { ClientDebt } from "@/server/payment-views";
 import {
   amountField,
@@ -142,7 +142,7 @@ function DebtCard({
               № {order.number ?? "—"} · {formatIsoDate(order.orderDate)} ·{" "}
               {formatMoney(parseDecimal(order.remaining))} ·{" "}
               {DELIVERY_METHOD_LABELS[order.deliveryMethod]}, {order.days} дн. · оплата:{" "}
-              {PAYMENT_KIND_LABELS[order.paymentKind].toLowerCase()}
+              {PAYMENT_KIND_INLINE_LABELS[order.paymentKind]}
             </span>
           </label>
         ))}
