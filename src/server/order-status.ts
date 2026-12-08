@@ -7,6 +7,7 @@ import { parseDecimal } from "@/utils/orderMath";
 import { settlePayment } from "./cash-settlement";
 import { ValidationError } from "./errors";
 import { ForbiddenError, type AppUser, requirePermission } from "./guards";
+import { iceItemTitle, loadOrderIceLines } from "./order-ice";
 import { checkTransition, isReadyToClose, STATUS_TIMESTAMP_COLUMN } from "./order-rules";
 import { isUaPhone } from "./order-manual-rules";
 import { loadOrderRow } from "./orders";
@@ -134,6 +135,34 @@ export async function transitionOrder(
           if (boxesOnly) {
             // Ціни боксів уже в позиціях; ціни за кг немає, у знімок йде нуль.
             set.pricePerKgSnapshot = "0.00";
+            set.confirmedAt = now;
+            set.confirmedBy = actor.id;
+          } else if ((await loadOrderIceLines(tx, current)).length > 1) {
+            // Кілька видів льоду (D269): ціну фіксуємо кожному, у знімок замовлення йде перший.
+            const lines = await loadOrderIceLines(tx, current);
+            for (const [index, line] of lines.entries()) {
+              if (!line.iceTypeId || !(parseDecimal(line.kgSold) > 0)) {
+                throw new ValidationError(
+                  "Вкажіть вид і кілограми для кожного льоду, перш ніж підтвердити.",
+                );
+              }
+              const price = line.priceManual
+                ? line.price
+                : (
+                    await resolvePrice(tx, {
+                      clientId: current.clientId,
+                      iceTypeId: line.iceTypeId,
+                      date: current.orderDate,
+                    })
+                  )?.pricePerKg;
+              if (!price || !(parseDecimal(price) > 0)) {
+                throw new ValidationError(
+                  `Немає ціни для льоду ${line.iceTypeName}: внесіть її в прайс чи в картку клієнта або вкажіть ціну в замовленні.`,
+                );
+              }
+              if (index === 0) set.pricePerKgSnapshot = price;
+              await tx.update(orderItems).set({ price }).where(eq(orderItems.id, line.itemId!));
+            }
             set.confirmedAt = now;
             set.confirmedBy = actor.id;
           } else {
@@ -277,7 +306,12 @@ export async function cancelAsDuplicate(
   });
 }
 
-export type ChangePriceInput = { pricePerKg: string | number; note: string };
+export type ChangePriceInput = {
+  pricePerKg: string | number;
+  note: string;
+  /** Позиція «Лід», коли видів кілька (D269); без неї міняємо перший. */
+  itemId?: string | null;
+};
 
 /**
  * Зміна ціни підтвердженого замовлення (D52): лише власник і лише з приміткою. Стара й нова ціна,
@@ -300,8 +334,15 @@ export async function changeOrderPrice(
   const note = input.note.trim();
   if (note === "") throw new ValidationError("Вкажіть причину зміни ціни.");
   const newPrice = parsePricePerKg(input.pricePerKg);
-  const oldPrice = order.pricePerKgSnapshot;
-  if (oldPrice === null) throw new ValidationError("У замовлення ще немає зафіксованої ціни.");
+  const snapshot = order.pricePerKgSnapshot;
+  if (snapshot === null) throw new ValidationError("У замовлення ще немає зафіксованої ціни.");
+  // Кілька видів льоду (D269): міняють ціну вибраного, без вибору першого.
+  const lines = await loadOrderIceLines(db, order);
+  const line = input.itemId ? lines.find((entry) => entry.itemId === input.itemId) : lines[0];
+  if (!line) throw new ValidationError("Такого льоду в замовленні немає. Оновіть сторінку.");
+  const several = lines.length > 1;
+  const isFirst = line === lines[0];
+  const oldPrice = several ? line.price : snapshot;
   if (parseDecimal(oldPrice) === parseDecimal(newPrice)) {
     throw new ValidationError("Нова ціна збігається з поточною.");
   }
@@ -315,24 +356,30 @@ export async function changeOrderPrice(
         .from(orders)
         .where(eq(orders.id, order.id))
         .for("update");
-      if (!current || current.status !== order.status || current.price !== oldPrice) {
+      if (!current || current.status !== order.status || current.price !== snapshot) {
         throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
       }
       await tx.insert(orderPriceChanges).values({
         orderId: order.id,
         oldPrice,
         newPrice,
-        note,
+        note: several ? `${iceItemTitle(line.iceTypeName)}: ${note}` : note,
         changedBy: actor.id,
       });
-      await tx
-        .update(orders)
-        .set({ pricePerKgSnapshot: newPrice, priceManual: true })
-        .where(eq(orders.id, order.id));
+      if (!several || isFirst) {
+        await tx
+          .update(orders)
+          .set({ pricePerKgSnapshot: newPrice, priceManual: true })
+          .where(eq(orders.id, order.id));
+      }
       await tx
         .update(orderItems)
-        .set({ price: newPrice })
-        .where(and(eq(orderItems.orderId, order.id), eq(orderItems.kind, "ice")));
+        .set(several ? { price: newPrice, priceManual: true } : { price: newPrice })
+        .where(
+          several
+            ? eq(orderItems.id, line.itemId!)
+            : and(eq(orderItems.orderId, order.id), eq(orderItems.kind, "ice")),
+        );
     },
     { note },
   );

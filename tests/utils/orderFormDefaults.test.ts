@@ -17,9 +17,11 @@ describe("початкові значення форми замовлення", 
       iceTypeId: "",
       kgSold: "",
       kgToProduce: "",
+      extraIce: [],
       sourceId: "src-1",
       deliveryMethod: "pickup",
       deliveryPrice: "",
+      rentPrice: "",
       addressId: "",
       deliveryText: "",
       timeWindow: "",
@@ -41,6 +43,15 @@ describe("початкові значення форми замовлення", 
     iceTypeId: "ice-16",
     kgSold: "30.000",
     kgToProduce: "33.000",
+    iceLines: [
+      {
+        itemId: "i2",
+        iceTypeId: "ice-16",
+        kgSold: "30.000",
+        kgToProduce: "33.000",
+        price: "75.00",
+      },
+    ],
     sourceId: null,
     deliveryMethod: "np",
     addressId: "ad1",
@@ -84,6 +95,37 @@ describe("початкові значення форми замовлення", 
       items: [...order.items, { id: "i3", kind: "delivery", qty: "1.000", amount: "300.00" }],
     } as unknown as OrderCardView;
     expect(buildEditDefaults(withDelivery).deliveryPrice).toBe("300");
+  });
+
+  it("оренда боксів: сума позицій «Інше» з тарою, товари без тари не рахуються (D268)", () => {
+    expect(buildEditDefaults(order).rentPrice).toBe("");
+    const withRent = {
+      ...order,
+      items: [
+        ...order.items,
+        { id: "i4", kind: "other", boxTypeId: "box-19", qty: "1.000", amount: "200.00" },
+        { id: "i5", kind: "other", boxTypeId: "box-46", qty: "2.000", amount: "400.00" },
+        { id: "i6", kind: "other", boxTypeId: null, productId: "p1", amount: "90.00", qty: "1" },
+      ],
+    } as unknown as OrderCardView;
+    expect(buildEditDefaults(withRent).rentPrice).toBe("600");
+  });
+
+  it("кілька видів льоду: перший вид у полях, решта рядками (D269)", () => {
+    const mixed = {
+      ...order,
+      iceLines: [
+        { itemId: "i2", iceTypeId: "ice-16", kgSold: "30.000", kgToProduce: "33.000" },
+        { itemId: "i7", iceTypeId: "ice-3", kgSold: "5.000", kgToProduce: "6.000" },
+      ],
+      kgSold: "35.000",
+      kgToProduce: "39.000",
+    } as unknown as OrderCardView;
+    expect(buildEditDefaults(mixed)).toMatchObject({
+      kgSold: "30",
+      kgToProduce: "33",
+      extraIce: [{ key: 1, iceTypeId: "ice-3", kgSold: "5", kgToProduce: "6", price: "" }],
+    });
   });
 
   it("поля, яких роль не отримала (спосіб оплати, внутрішній коментар), стають порожніми значеннями", () => {

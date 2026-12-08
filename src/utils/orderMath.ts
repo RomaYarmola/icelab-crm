@@ -41,6 +41,28 @@ export function computeKgToProduce(
   return Math.max(capped, atLeastSold);
 }
 
+/**
+ * «Виготовити» для кожного виду льоду, коли їх кілька (D269). Надбавка рахується по рядку, а
+ * місткість боксів спільна на все замовлення: зайве понад неї знімаємо з останніх рядків, але
+ * менше проданого не буває. Для одного рядка це те саме, що `computeKgToProduce`.
+ */
+export function computeLinesProduce(
+  kgSold: number[],
+  percent: number,
+  maxKg: number | null = null,
+): number[] {
+  if (kgSold.length === 1) return [computeKgToProduce(kgSold[0]!, percent, maxKg)];
+  const result = kgSold.map((kg) => computeKgToProduce(kg, percent));
+  if (maxKg === null || !Number.isFinite(maxKg) || maxKg <= 0) return result;
+  let excess = result.reduce((sum, kg) => sum + kg, 0) - Math.floor(maxKg);
+  for (let index = result.length - 1; index >= 0 && excess > 0; index -= 1) {
+    const take = Math.min(excess, result[index]! - computeKgToProduce(kgSold[index]!, 0));
+    result[index]! -= take;
+    excess -= take;
+  }
+  return result;
+}
+
 /** Те, від чого залежить підказане «виготовити» в наявному замовленні (D53, D165). */
 export type ProduceInputs = {
   clientId: string;

@@ -112,8 +112,20 @@ export function toPriceChangeView(
   };
 }
 
+/** Один вид льоду на картці замовлення (D269). Ціна лише тим, хто бачить гроші. */
+export type OrderIceLineView = {
+  itemId: string | null;
+  iceTypeId: string | null;
+  iceTypeName: string | null;
+  kgSold: string;
+  kgToProduce: string;
+  price?: string;
+};
+
 /** Імена зі зв'язаних довідників (їх додає запит, у замовленні лише ідентифікатори). */
 export type OrderNames = OrderListNames & {
+  /** Рядки льоду: щонайменше один (D269). */
+  iceLines: (OrderIceLineView & { priceManual: boolean })[];
   sourceName: string | null;
   boxTypeName: string | null;
   /** Тара рядками: що й скільки (20.11.2026); порожньо, якщо тари немає. */
@@ -130,7 +142,8 @@ export type OrderNames = OrderListNames & {
 
 /** Картка замовлення: поля за роллю, імена довідників, позиції, історія, зміни ціни за правом. */
 export type OrderCardView = OrderView &
-  OrderNames & {
+  Omit<OrderNames, "iceLines"> & {
+    iceLines: OrderIceLineView[];
     items: OrderItemView[];
     history: OrderHistoryItem[];
     /** Є лише у ролей з правом на гроші. */
@@ -145,9 +158,21 @@ export function toOrderCardView(
   priceChanges: PriceChangeView[] | null,
   role: UserRole,
 ): OrderCardView {
+  const sawMoney = can(role, "order_money", "read");
   const view: OrderCardView = {
     ...toOrderView(order, role),
     ...names,
+    // Лише перелічені поля: ціну й «вручну» ролям без грошей не віддаємо.
+    iceLines: names.iceLines.map(
+      ({ itemId, iceTypeId, iceTypeName, kgSold, kgToProduce, price }) => ({
+        itemId,
+        iceTypeId,
+        iceTypeName,
+        kgSold,
+        kgToProduce,
+        ...(sawMoney ? { price } : {}),
+      }),
+    ),
     items: items.map((item) => toOrderItemView(item, role)),
     history,
   };

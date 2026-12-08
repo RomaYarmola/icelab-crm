@@ -1,5 +1,6 @@
 import { loadBoxLineViews, ourBoxesNeeded } from "./order-boxes";
 import { loadBoxSales, loadWorkshopProducts } from "./order-products";
+import { loadIceLines } from "./order-ice";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { boxTypes, clientAddresses, clients, iceTypes, locations, orders } from "@/db/schema";
@@ -44,6 +45,13 @@ export type ProductionCard = {
   iceTypeName: string | null;
   kgSold: string;
   kgToProduce: string;
+  /** Види льоду (D269): щонайменше один; поля вище це підсумок. */
+  iceLines: {
+    iceTypeId: string | null;
+    iceTypeName: string | null;
+    kgSold: string;
+    kgToProduce: string;
+  }[];
   boxTypeName: string | null;
   boxCount: number;
   /** Тара рядками: що й скільки. */
@@ -129,6 +137,7 @@ export async function listProductionQueue(
       iceTypeName: iceTypes.name,
       kgSold: orders.kgSold,
       kgToProduce: orders.kgToProduce,
+      priceManual: orders.priceManual,
       boxTypeName: boxTypes.name,
       boxCount: orders.boxCount,
       boxOwnership: orders.boxOwnership,
@@ -168,6 +177,7 @@ export async function listProductionQueue(
     db,
     rows.map((row) => row.id),
   );
+  const ice = await loadIceLines(db, rows);
   const cards: ProductionCard[] = rows.map((row) => ({
     id: row.id,
     number: row.number,
@@ -181,6 +191,13 @@ export async function listProductionQueue(
     iceTypeName: row.iceTypeName,
     kgSold: row.kgSold,
     kgToProduce: row.kgToProduce,
+    // Без цін: екран цеху бачить і виробництво (D44).
+    iceLines: ice.get(row.id)!.map((line) => ({
+      iceTypeId: line.iceTypeId,
+      iceTypeName: line.iceTypeName,
+      kgSold: line.kgSold,
+      kgToProduce: line.kgToProduce,
+    })),
     boxTypeName: row.boxTypeName,
     boxCount: row.boxCount,
     workshopProducts: workshopProducts.get(row.id) ?? [],

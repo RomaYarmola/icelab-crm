@@ -11,6 +11,7 @@ const base: IntakeDraft = {
   orderDate: "2026-11-18",
   kgSold: "40.000",
   iceName: "16 мм",
+  goodsText: null,
   deliveryLabel: "Самовивіз",
   deliveryText: null,
   timeWindow: null,

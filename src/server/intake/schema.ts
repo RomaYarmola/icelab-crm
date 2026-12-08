@@ -55,6 +55,19 @@ export const parseResultSchema = z.object({
     )
     .max(10)
     .optional(),
+  /**
+   * Інші види льоду того ж замовлення (D269): «16 мм 10 кг і 3 мм 5 кг». Перший вид іде в
+   * `ice_type` і `kg_sold`, решта сюди.
+   */
+  extra_ice: z
+    .array(
+      z.object({
+        ice_type: z.string().trim().max(40),
+        kg_sold: z.number().min(0).max(100_000),
+      }),
+    )
+    .max(10)
+    .optional(),
   /** Інші товари зі списку товарів (рідкий азот): код і кількість в одиницях товару. */
   extra_products: z
     .array(
@@ -91,7 +104,13 @@ export const parseResultSchema = z.object({
 export type ParseResult = z.infer<typeof parseResultSchema>;
 
 /** Поля-списки відповіді Claude. */
-const ARRAY_FIELDS = ["additional_days", "box_sales", "extra_products", "unclear"] as const;
+const ARRAY_FIELDS = [
+  "additional_days",
+  "box_sales",
+  "extra_ice",
+  "extra_products",
+  "unclear",
+] as const;
 
 /**
  * Перевіряє відповідь Claude. Модель зрідка повертає список текстом («[]», «null» чи JSON-рядок

@@ -237,11 +237,29 @@ async function describeOrderFilters(
 }
 
 /** Скільки боксів продано й які інші товари (рідкий азот) у кожному замовленні. */
+/** Замовлення з кількома видами льоду (D269): «Лід 16 мм 10 кг + Лід 3 мм 5 кг». */
+function describeSeveralIce(
+  items: { orderId: string; kind: string; title: string; qty: string }[],
+): Map<string, string> {
+  const byOrder = new Map<string, string[]>();
+  for (const item of items) {
+    if (item.kind !== "ice") continue;
+    const list = byOrder.get(item.orderId) ?? [];
+    list.push(`${item.title} ${Number(item.qty)} кг`);
+    byOrder.set(item.orderId, list);
+  }
+  return new Map(
+    [...byOrder]
+      .filter(([, list]) => list.length > 1)
+      .map(([orderId, list]) => [orderId, list.join(" + ")]),
+  );
+}
+
 async function loadOrderExtras(
   db: AnyPgDatabase,
   orderIds: string[],
-): Promise<Map<string, { boxesSold: number; others: string }>> {
-  const result = new Map<string, { boxesSold: number; others: string }>();
+): Promise<Map<string, { boxesSold: number; others: string; ice: string }>> {
+  const result = new Map<string, { boxesSold: number; others: string; ice: string }>();
   if (orderIds.length === 0) return result;
   const rows = await db
     .select({
@@ -253,9 +271,10 @@ async function loadOrderExtras(
       productId: orderItems.productId,
     })
     .from(orderItems)
-    .where(inArray(orderItems.orderId, orderIds));
+    .where(inArray(orderItems.orderId, orderIds))
+    .orderBy(asc(orderItems.sort), asc(orderItems.createdAt));
   for (const row of rows) {
-    const entry = result.get(row.orderId) ?? { boxesSold: 0, others: "" };
+    const entry = result.get(row.orderId) ?? { boxesSold: 0, others: "", ice: "" };
     if (row.kind === "box_sale") entry.boxesSold += Number(row.qty);
     else if (row.kind === "other" && row.productId) {
       const text = `${row.title} ${Number(row.qty)} ${row.unit}`;
@@ -263,6 +282,7 @@ async function loadOrderExtras(
     }
     result.set(row.orderId, entry);
   }
+  for (const [orderId, text] of describeSeveralIce(rows)) result.get(orderId)!.ice = text;
   return result;
 }
 
@@ -296,7 +316,8 @@ export async function exportOrders(
     text("Клієнт", (r) => r.clientName),
     text("Локація", (r) => r.locationName),
     text("Статус", (r) => label(ORDER_STATUS_LABELS, r.status)),
-    text("Лід", (r) => r.iceTypeName),
+    // Кілька видів льоду (D269): кожен із кілограмами.
+    text("Лід", (r) => extras.get(r.id)?.ice || r.iceTypeName),
     num("Кг на продаж", (r) => r.kgSold),
     num("Кг виготовити", (r) => r.kgToProduce),
     text("Доставка", (r) => label(DELIVERY_METHOD_LABELS, r.deliveryMethod)),
@@ -786,6 +807,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
   const shipmentNames = by(shipmentRows, (sh) => sh.ttnNumber ?? "без ТТН");
   const lookup = (map: Map<string, string>, id: string | null | undefined) =>
     id ? (map.get(id) ?? "—") : null;
+  const severalIce = describeSeveralIce(itemRows);
   const name = (kind: keyof Lookups, id: string | null | undefined) =>
     id ? (lookups[kind].get(id) ?? "—") : null;
 
@@ -851,7 +873,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
       c.text("Локація", (r) => name("location", r.locationId)),
       c.text("Статус", (r) => label(ORDER_STATUS_LABELS, r.status)),
       c.text("Джерело", (r) => name("source", r.sourceId)),
-      c.text("Лід", (r) => name("iceType", r.iceTypeId)),
+      c.text("Лід", (r) => severalIce.get(r.id) ?? name("iceType", r.iceTypeId)),
       c.num("Кг на продаж", (r) => r.kgSold),
       c.num("Кг виготовити", (r) => r.kgToProduce),
       c.num("Надбавка, %", (r) => r.markupPercentApplied),

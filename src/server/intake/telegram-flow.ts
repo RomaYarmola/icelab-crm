@@ -1,3 +1,5 @@
+import { describeIce } from "@/utils/iceLines";
+import { loadOrderIceLines } from "../order-ice";
 import { canConfirmDrafts, NOT_CONFIRMER_MESSAGE } from "./confirmers";
 import { and, eq, isNull } from "drizzle-orm";
 import {
@@ -114,11 +116,16 @@ export async function describeDraft(
   if (!row) return null;
   const { order } = row;
   const kg = Number(order.kgSold);
+  const iceLines = await loadOrderIceLines(db, order);
+  // Кілька видів льоду (D269): кожен зі своїми кілограмами.
+  const iceParts =
+    iceLines.length > 1
+      ? [describeIce(iceLines.map((l) => ({ name: l.iceTypeName, kg: Number(l.kgSold) })))]
+      : [kg > 0 ? `${kg.toLocaleString("uk-UA")} кг` : null, row.iceName];
   const delivery = DELIVERY_METHOD_LABELS[order.deliveryMethod];
   const parts = [
     row.clientName,
-    kg > 0 ? `${kg.toLocaleString("uk-UA")} кг` : null,
-    row.iceName,
+    ...iceParts,
     order.deliveryText
       ? `${delivery} (${order.deliveryText})`
       : `доставка: ${delivery.toLowerCase()}`,

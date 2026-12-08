@@ -1,5 +1,13 @@
-import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
-import { clientApplications, clients, iceTypes, orders, orderSources, profiles } from "@/db/schema";
+import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import {
+  clientApplications,
+  clients,
+  iceTypes,
+  orderItems,
+  orders,
+  orderSources,
+  profiles,
+} from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { kopecksToUah, toKopecks } from "./cash-rules";
 import { ValidationError } from "./errors";
@@ -82,6 +90,31 @@ const metrics = (acc: Acc): Metrics => ({
 
 const NONE = "—";
 
+type IceShare = { iceTypeId: string; iceTypeName: string; grams: number; kopecks: number };
+
+/**
+ * Замовлення з кількома видами льоду (D269): кілограми кожного виду свої, а сума замовлення
+ * ділиться між видами пропорційно вартості їхнього льоду, щоб разом лишався той самий підсумок.
+ */
+function splitIce(
+  lines: { iceTypeId: string; iceTypeName: string; qty: string; price: string }[],
+  totalKopecks: number,
+): IceShare[] {
+  const cost = lines.map((line) => Math.round(Number(line.qty) * toKopecks(line.price)));
+  const costSum = cost.reduce((sum, value) => sum + value, 0);
+  const weights = costSum > 0 ? cost : lines.map((line) => Number(line.qty));
+  const weightSum = weights.reduce((sum, value) => sum + value, 0) || 1;
+  const parts = weights.map((weight) => Math.floor((totalKopecks * weight) / weightSum));
+  // Копійки, що лишились від округлення, віддаємо першому виду.
+  parts[0]! += totalKopecks - parts.reduce((sum, value) => sum + value, 0);
+  return lines.map((line, index) => ({
+    iceTypeId: line.iceTypeId,
+    iceTypeName: line.iceTypeName,
+    grams: Math.round(Number(line.qty) * 1000),
+    kopecks: parts[index]!,
+  }));
+}
+
 export async function getAnalytics(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -96,8 +129,16 @@ export async function getAnalytics(
   const firstNeeded = previousMonth < query.from ? previousMonth : query.from;
   const scoped = locationScope(actor) ?? query.locationId ?? null;
 
+  const where = and(
+    isNull(orders.deletedAt),
+    inArray(orders.status, [...SUMMARY_STATUSES]),
+    gte(orders.orderDate, monthBounds(firstNeeded).from),
+    lte(orders.orderDate, monthBounds(query.to).to),
+    ...(scoped ? [eq(orders.locationId, scoped)] : []),
+  );
   const rows = await db
     .select({
+      id: orders.id,
       orderDate: orders.orderDate,
       kg: orders.kgSold,
       total: orders.total,
@@ -119,15 +160,26 @@ export async function getAnalytics(
     .leftJoin(iceTypes, eq(iceTypes.id, orders.iceTypeId))
     .leftJoin(clientApplications, eq(clientApplications.id, clients.applicationId))
     .leftJoin(orderSources, eq(orderSources.id, orders.sourceId))
-    .where(
-      and(
-        isNull(orders.deletedAt),
-        inArray(orders.status, [...SUMMARY_STATUSES]),
-        gte(orders.orderDate, monthBounds(firstNeeded).from),
-        lte(orders.orderDate, monthBounds(query.to).to),
-        ...(scoped ? [eq(orders.locationId, scoped)] : []),
-      ),
-    );
+    .where(where);
+
+  // Вид льоду на самій позиції записаний лише тоді, коли їх у замовленні кілька (D269).
+  const lineRows = await db
+    .select({
+      orderId: orderItems.orderId,
+      iceTypeId: iceTypes.id,
+      iceTypeName: iceTypes.name,
+      qty: orderItems.qty,
+      price: orderItems.price,
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .innerJoin(iceTypes, eq(iceTypes.id, orderItems.iceTypeId))
+    .where(and(where, eq(orderItems.kind, "ice")))
+    .orderBy(asc(orderItems.sort));
+  const iceByOrder = new Map<string, typeof lineRows>();
+  for (const line of lineRows) {
+    iceByOrder.set(line.orderId, [...(iceByOrder.get(line.orderId) ?? []), line]);
+  }
 
   const total = empty();
   const perMonth = new Map<string, Acc>(months.map((month) => [month, empty()]));
@@ -166,7 +218,12 @@ export async function getAnalytics(
     if (inPeriod) {
       add(total, value);
       add(perMonth.get(month)!, value);
-      addSlice(slices.ice, row.iceTypeId, row.iceTypeName, value);
+      const iceLines = iceByOrder.get(row.id);
+      if (iceLines && iceLines.length > 1) {
+        for (const part of splitIce(iceLines, value.kopecks)) {
+          addSlice(slices.ice, part.iceTypeId, part.iceTypeName, part);
+        }
+      } else addSlice(slices.ice, row.iceTypeId, row.iceTypeName, value);
       addSlice(slices.application, row.applicationId, row.applicationName, value);
       addSlice(slices.source, row.sourceId, row.sourceName, value);
       if (own) addSlice(slices.manager, row.managerId, row.managerName, value);

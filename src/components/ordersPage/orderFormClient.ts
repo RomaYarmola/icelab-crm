@@ -77,11 +77,21 @@ export function produceAfterEdit(input: {
       count: parseInt(line.count, 10),
     })),
   });
-  const changed = produceInputsChanged(
-    inputs(input.savedClientId, input.saved),
-    // «Змінити» біля клієнта без нового вибору: такої форми сервер не прийме.
-    inputs(input.clientId || input.savedClientId, input.values),
-  );
+  // Кілька видів льоду (D269): додати, прибрати чи поміняти вид теж зміна.
+  const iceKey = (values: OrderFormValues) =>
+    values.extraIce.length === 0
+      ? ""
+      : JSON.stringify([
+          [values.iceTypeId, parseDecimal(values.kgSold)],
+          ...values.extraIce.map((line) => [line.iceTypeId, parseDecimal(line.kgSold)]),
+        ]);
+  const changed =
+    iceKey(input.saved) !== iceKey(input.values) ||
+    produceInputsChanged(
+      inputs(input.savedClientId, input.saved),
+      // «Змінити» біля клієнта без нового вибору: такої форми сервер не прийме.
+      inputs(input.clientId || input.savedClientId, input.values),
+    );
   if (!changed) return "unchanged";
   return input.suggested ? "recalculated" : "kept";
 }

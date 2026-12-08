@@ -274,6 +274,13 @@
       "when": 1796134472869,
       "tag": "0038_courier_address",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796736070750,
+      "tag": "0039_order_ice_lines",
+      "breakpoints": true
     }
   ]
 }

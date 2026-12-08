@@ -6,6 +6,7 @@ import type { AnyPgDatabase } from "@/db/types";
 import { normalizeClientCode } from "@/utils/clientCode";
 import { isIsoDate } from "@/utils/isoDate";
 import { normalizePhone } from "@/utils/phone";
+import { MAX_ICE_LINES } from "../order-ice";
 import type { CreateOrderInput } from "../orders";
 import type { ParseResult } from "./schema";
 
@@ -141,6 +142,60 @@ export async function loadPreviousClient(
   return { draftClientId: row.isPlaceholder ? null : row.clientId, namedClientId };
 }
 
+/** Скільки видів льоду понад перший вміщає замовлення. */
+const MAX_EXTRA_ICE = MAX_ICE_LINES - 1;
+
+type SeveralIce = {
+  code: string;
+  kg: number;
+  /** Решта видів для замовлення. */
+  extra: { iceTypeId: string; kgSold: number }[];
+};
+
+/**
+ * Кілька видів льоду в одній заявці (D269). Замовлення приймає лише рядки з видом і кілограмами,
+ * тому першим стає перший такий рядок, однакові види складаються, а про решту пишемо в «Неясно».
+ * `null`, коли видів не кілька чи жоден не годиться: тоді діє звичайний розбір.
+ */
+function collectIce(
+  parsed: ParseResult,
+  types: DraftDictionaries["iceTypes"],
+  whole: (value: number | null | undefined, what: string) => number | null,
+  unclear: string[],
+): SeveralIce | null {
+  if (!parsed.extra_ice?.length) return null;
+  const merged = new Map<string, { id: string; code: string; kg: number }>();
+  const skipped: string[] = [];
+  const lines = [
+    { code: parsed.ice_type, kg: parsed.kg_sold },
+    ...parsed.extra_ice.map((line) => ({
+      code: line.ice_type,
+      kg: whole(line.kg_sold, "Продано"),
+    })),
+  ];
+  for (const line of lines) {
+    const type = types.find((candidate) => candidate.code === line.code);
+    if (!type || !line.kg) {
+      skipped.push(`${type?.name ?? line.code ?? "вид не названо"} (${line.kg ?? 0} кг)`);
+      continue;
+    }
+    const known = merged.get(type.id);
+    if (known) known.kg += line.kg;
+    else merged.set(type.id, { id: type.id, code: type.code, kg: line.kg });
+  }
+  const [first, ...others] = [...merged.values()];
+  if (!first) return null;
+  skipped.push(...others.slice(MAX_EXTRA_ICE).map((line) => `${line.code} (${line.kg} кг)`));
+  if (skipped.length > 0) {
+    unclear.push(`Лід не додано: ${skipped.join(", ")}. Перевірте повідомлення.`);
+  }
+  return {
+    code: first.code,
+    kg: first.kg,
+    extra: others.slice(0, MAX_EXTRA_ICE).map((line) => ({ iceTypeId: line.id, kgSold: line.kg })),
+  };
+}
+
 /** Будує вхід для `createOrder` з результату розбору. Нічого не записує. */
 export async function buildDraft(
   db: AnyPgDatabase,
@@ -173,6 +228,17 @@ export async function buildDraft(
     kg_sold: whole(parsed.kg_sold, "Продано"),
     kg_to_produce: whole(parsed.kg_to_produce, "Виготовити"),
   };
+  const several = collectIce(parsed, context.dictionaries.iceTypes, whole, unclear);
+  if (several) {
+    // «Виготовити» з повідомлення стосується першого названого виду.
+    const keepProduce = several.code === parsed.ice_type;
+    parsed = {
+      ...parsed,
+      ice_type: several.code,
+      kg_sold: several.kg,
+      kg_to_produce: keepProduce ? parsed.kg_to_produce : null,
+    };
+  }
   const recognized = await resolveClient(db, parsed.client);
   const namedAnew = recognized !== null && recognized !== context.previous?.namedClientId;
   const kept = namedAnew ? null : (context.previous?.draftClientId ?? null);
@@ -283,6 +349,7 @@ export async function buildDraft(
     orderDate,
     iceTypeId: ice?.id ?? null,
     kgSold: parsed.kg_sold ?? 0,
+    ...(several?.extra.length ? { extraIce: several.extra } : {}),
     // «Фактично N кг» з повідомлення: це кг на виготовлення, а продане лишається як є (D162).
     ...(parsed.kg_to_produce != null && parsed.kg_to_produce > 0
       ? { kgToProduce: parsed.kg_to_produce.toFixed(3) }

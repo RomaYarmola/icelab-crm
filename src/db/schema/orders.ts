@@ -167,15 +167,27 @@ export const orderItems = pgTable(
     boxTypeId: uuid("box_type_id").references(() => boxTypes.id, restrict),
     /** Товар позиції (D174); для старих позицій заповнено за видом. */
     productId: uuid("product_id").references(() => products.id, restrict),
+    /**
+     * Позиція «Лід», коли видів льоду кілька (D269): вид льоду, скільки виготовити й чи ціну
+     * вписали вручну. У замовленні з одним видом діють колонки `orders` (`ice_type_id`,
+     * `kg_to_produce`, `price_manual`), тому тут може бути порожньо.
+     */
+    iceTypeId: uuid("ice_type_id").references(() => iceTypes.id, restrict),
+    kgToProduce: kg("kg_to_produce"),
+    priceManual: boolean("price_manual"),
+    /** Порядок позицій «Лід»: перша (0) це та, чий вид записаний у замовленні. */
+    sort: integer("sort").notNull().default(0),
     createdBy: createdBy(),
     ...timestamps,
   },
   (t) => [
+    index("order_items_ice_type_id_idx").on(t.iceTypeId),
     index("order_items_product_id_idx").on(t.productId),
     index("order_items_order_id_idx").on(t.orderId),
     index("order_items_box_type_id_idx").on(t.boxTypeId),
     index("order_items_created_by_idx").on(t.createdBy),
     check("order_items_values_ok", sql`${t.qty} >= 0 and ${t.price} >= 0`),
+    check("order_items_produce_ok", sql`${t.kgToProduce} is null or ${t.kgToProduce} >= 0`),
   ],
 ).enableRLS();
 

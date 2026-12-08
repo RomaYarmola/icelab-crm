@@ -13,6 +13,8 @@ interface ProductionEditFormProps {
   orderId: string;
   /** Поточне «виготовити», кг без зайвих нулів. */
   kgToProduce: string;
+  /** Кілька видів льоду (D269): «виготовити» окремо на кожен. */
+  lines?: { iceTypeId: string; name: string; kgToProduce: string }[];
   comment: string | null;
   action: FormAction;
 }
@@ -24,6 +26,7 @@ interface ProductionEditFormProps {
 export default function ProductionEditForm({
   orderId,
   kgToProduce,
+  lines,
   comment,
   action,
 }: ProductionEditFormProps) {
@@ -33,14 +36,28 @@ export default function ProductionEditForm({
     <Disclosure summary="Змінити кг чи коментар" variant="plain">
       <Form action={formAction}>
         <input type="hidden" name="id" value={orderId} />
-        <CustomizedInput
-          name="kgToProduce"
-          label="Виготовити, кг"
-          inputMode="decimal"
-          autoComplete="off"
-          defaultValue={state.values?.kgToProduce ?? kgToProduce}
-          required
-        />
+        {lines ? (
+          lines.map((line) => (
+            <CustomizedInput
+              key={line.iceTypeId}
+              name={`produce:${line.iceTypeId}`}
+              label={`Виготовити ${line.name}, кг`}
+              inputMode="decimal"
+              autoComplete="off"
+              defaultValue={state.values?.[`produce:${line.iceTypeId}`] ?? line.kgToProduce}
+              required
+            />
+          ))
+        ) : (
+          <CustomizedInput
+            name="kgToProduce"
+            label="Виготовити, кг"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={state.values?.kgToProduce ?? kgToProduce}
+            required
+          />
+        )}
         <CustomizedInput
           name="comment"
           label="Коментар для виробництва"

@@ -20,6 +20,8 @@ interface OrderFormContentProps {
   initialClient: PickedClient | null;
   policy?: EditPolicy;
   currentPrice?: string | null;
+  /** Для зміни: записані ціни інших видів льоду (D269). */
+  currentIcePrices?: Record<string, string>;
   /** Для зміни: що знати про записане «виготовити». */
   produce?: EditProduceContext;
   /** Найраніша дата нового замовлення для цієї ролі (ТЗ 6.3). */

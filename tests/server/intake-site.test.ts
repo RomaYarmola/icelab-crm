@@ -1,10 +1,22 @@
 import { eq } from "drizzle-orm";
-import { LOCATION_PENDING_NOTE, REPEAT_CONTACT_NOTE } from "@/constants/intake";
+import { LOCATION_PENDING_NOTE, QUICK_ORDER_NOTE, REPEAT_CONTACT_NOTE } from "@/constants/intake";
+import { changeBoxPrice } from "@/server/product-prices";
+import { createProduct } from "@/server/products";
 import { updateOrder } from "@/server/orders";
+import { listIntakeDrafts } from "@/server/intake/drafts";
 import { transitionOrder } from "@/server/order-status";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/leads/site/route";
-import { clientContacts, clients, orders, profiles, siteLeads } from "@/db/schema";
+import {
+  boxTypes,
+  clientContacts,
+  clients,
+  orderBoxes,
+  orderItems,
+  orders,
+  profiles,
+  siteLeads,
+} from "@/db/schema";
 import {
   dedupeKey,
   locationFromText,
@@ -82,18 +94,43 @@ describe("заявки з сайту (B11, PR 4)", () => {
     ).toEqual({
       kg: 30.5,
       ice: "16mm",
+      extra: [],
+      products: [],
       rest: ["Бокс 46 л × 2 шт"],
     });
-    // Другий тип льоду не змішуємо з першим: він іде в коментар.
+    // Різні види льоду не змішуємо: кожен зі своїми кілограмами (D269).
     const mixed = summarizeItems(
       [
         { title: "3 мм", quantity: 10, unit: "кг" },
         { title: "19 мм", quantity: 5, unit: "кг" },
+        { title: "3 мм", quantity: 2, unit: "кг" },
       ],
       ICE,
     );
-    expect(mixed).toMatchObject({ kg: 10, ice: "3mm" });
-    expect(mixed.rest[0]).toContain("19 мм");
+    expect(mixed).toMatchObject({
+      kg: 12,
+      ice: "3mm",
+      extra: [{ ice_type: "19mm", kg_sold: 5 }],
+      rest: [],
+    });
+    // Товар потрапляє в замовлення, лише коли такий є в довіднику CRM (та сама назва й одиниця).
+    const catalog = [{ code: "set", name: "Набір «Свято»", unit: "шт" }];
+    expect(
+      summarizeItems(
+        [
+          { title: "набір  Свято", quantity: 2, unit: "шт" },
+          { title: "Апарат", quantity: 1, unit: "шт" },
+          { title: "Набір, 16 мм", quantity: 3, unit: "шт" },
+          { title: "Харчовий лід", quantity: 5, unit: "кг" },
+        ],
+        ICE,
+        catalog,
+      ),
+    ).toMatchObject({
+      ice: null,
+      products: [{ product_code: "set", qty: 2 }],
+      rest: ["Апарат × 1 шт", "Набір, 16 мм × 3 шт", "Харчовий лід × 5 кг"],
+    });
     // Нові типи (D242): 2 мм і лід блоками; «12 мм» не стає двомілімітровим.
     expect(summarizeItems([{ title: "Гранули 2мм", quantity: 5, unit: "кг" }], ICE).ice).toBe(
       "2mm",
@@ -266,7 +303,48 @@ describe("заявки з сайту (B11, PR 4)", () => {
     expect(await t.db.select().from(siteLeads)).toHaveLength(0);
   });
 
-  it("невідомий тип заявки й невідомі позиції потрапляють у коментар; чернетка не втрачається", async () => {
+  it("кілька видів льоду й товар із довідника стають одним замовленням (D269)", async () => {
+    await createProduct(t.db, t.users.owner, {
+      name: "Набір для свята",
+      unit: "шт",
+      producedByWorkshop: true,
+      deliveryMethods: ["pickup", "our_delivery", "np"],
+    });
+    const result = await receiveSiteLead(
+      t.db,
+      lead({
+        phone: uniquePhone(),
+        comment: undefined,
+        items: [
+          { title: "Сухий лід, 16 мм, 10 кг", quantity: 10, unit: "кг", price: 750 },
+          { title: "Сухий лід, 3 мм, 5 кг", quantity: 5, unit: "кг", price: 375 },
+          { title: "Набір для свята", quantity: 2, unit: "шт", price: 1800 },
+          { title: "Апарат WC60 Pro", quantity: 1, unit: "шт", price: 5000 },
+        ],
+      }),
+      { now: NOW },
+    );
+    if (!result.ok) throw new Error("очікувався успіх");
+    const [order] = await t.db.select().from(orders).where(eq(orders.id, result.draftId));
+    expect(order!.kgSold).toBe("15.000");
+    const items = await t.db.select().from(orderItems).where(eq(orderItems.orderId, order!.id));
+    const ice = items.filter((item) => item.kind === "ice").sort((a, b) => a.sort - b.sort);
+    expect(ice.map((item) => [item.iceTypeId, item.qty])).toEqual([
+      [t.ice16, "10.000"],
+      [t.ice3, "5.000"],
+    ]);
+    // Лише товар із довідника; апарата в CRM немає, тому він тільки в коментарі.
+    const others = items.filter((item) => item.kind === "other");
+    expect(others.map((item) => [item.title, item.qty])).toEqual([["Набір для свята", "2.000"]]);
+    expect(others[0]!.productId).not.toBeNull();
+    expect(order!.comment).toContain("Позиції: Апарат WC60 Pro × 1 шт.");
+    expect(order!.comment).not.toContain("5000");
+    expect((order!.draftPayload as { unclear: string[] }).unclear.join(" ")).toContain(
+      "такого немає в CRM: Апарат WC60 Pro × 1 шт",
+    );
+  });
+
+  it("невідомий тип заявки й невідомі позиції не губляться; чернетка не втрачається", async () => {
     const result = await receiveSiteLead(
       t.db,
       lead({
@@ -282,6 +360,192 @@ describe("заявки з сайту (B11, PR 4)", () => {
     expect(order!.comment).toContain("Тип заявки: питання.");
     expect(order!.comment).toContain("Позиції: Бокс 46 л × 2 шт.");
     expect(order!.kgSold).toBe("0.000");
+  });
+
+  it("замовлення з кошика сайту: адреса без способу доставки не губиться, а цін у коментарі немає", async () => {
+    const result = await receiveSiteLead(
+      t.db,
+      lead({
+        phone: uniquePhone(),
+        comment: undefined,
+        messenger: "https://t.me/example",
+        delivery: "Одеса, вул. Прикладна, 1",
+        items: [{ title: "Сухий лід, 16 мм, 10 кг", quantity: 20, unit: "кг", price: 1600 }],
+      }),
+      { now: NOW },
+    );
+    if (!result.ok) throw new Error("очікувався успіх");
+    const [order] = await t.db.select().from(orders).where(eq(orders.id, result.draftId));
+    expect(order!.kgSold).toBe("20.000");
+    expect(order!.comment).toContain("Отримання: Одеса, вул. Прикладна, 1.");
+    // Повний текст повідомлення з Telegram не копіюємо: там суми, а коментар бачить цех.
+    expect(order!.comment).not.toContain("Повідомлення:");
+    expect(order!.comment).not.toContain("1600");
+  });
+
+  it("порожня заявка (лише телефон і текст) зберігає текст повідомлення", async () => {
+    const result = await receiveSiteLead(
+      t.db,
+      lead({ phone: uniquePhone(), comment: undefined, items: [] }),
+      { now: NOW },
+    );
+    if (!result.ok) throw new Error("очікувався успіх");
+    const [order] = await t.db.select().from(orders).where(eq(orders.id, result.draftId));
+    expect(order!.comment).toContain("Повідомлення: Нова заявка з сайту");
+    // Самовивіз має свій спосіб доставки, тож окремого «Отримання» не треба.
+    expect(order!.comment).not.toContain("Отримання:");
+  });
+
+  describe("бокси й сума з сайту (D268)", () => {
+    const ice = { title: "Сухий лід, 16 мм, 10 кг", quantity: 10, unit: "кг", price: 800 };
+    const rentBox = {
+      title: "Термобокс 15 кг (оренда)",
+      quantity: 1,
+      unit: "шт",
+      price: 500,
+      box: { mode: "rent", sizeKg: 15, rent: 200, deposit: 300 },
+    };
+
+    const draftOf = async (overrides: Record<string, unknown>) => {
+      const result = await receiveSiteLead(
+        t.db,
+        lead({ phone: uniquePhone(), comment: undefined, messenger: undefined, ...overrides }),
+        { now: NOW },
+      );
+      if (!result.ok) throw new Error("очікувався успіх");
+      const [order] = await t.db.select().from(orders).where(eq(orders.id, result.draftId));
+      const tare = await t.db
+        .select({ code: boxTypes.code, count: orderBoxes.count })
+        .from(orderBoxes)
+        .innerJoin(boxTypes, eq(boxTypes.id, orderBoxes.boxTypeId))
+        .where(eq(orderBoxes.orderId, order!.id));
+      const items = await t.db.select().from(orderItems).where(eq(orderItems.orderId, order!.id));
+      const unclear = (order!.draftPayload as { unclear: string[] }).unclear;
+      return { order: order!, tare, items, unclear };
+    };
+
+    it("оренда: наш бокс у тарі, оренда в сумі, застава лише у внутрішньому коментарі", async () => {
+      // Прайс у тестах 75 ₴/кг: 750 + 200 оренда + 300 застава.
+      const { order, tare, items, unclear } = await draftOf({
+        items: [ice, rentBox],
+        total: 1250,
+      });
+      expect(tare).toEqual([{ code: "ours_small_19", count: 1 }]);
+      expect(order.boxOwnership).toBe("ours");
+      expect(items.find((item) => item.kind === "other")).toMatchObject({
+        title: "Оренда бокса Малий 19 л",
+        price: "200.00",
+        amount: "200.00",
+      });
+      expect(order.total).toBe("950.00");
+      expect(order.internalComment).toContain("Застава за бокс 300");
+      // Коментар замовлення бачить цех: у ньому ні грошей, ні боксів, які вже є в тарі.
+      expect(order.comment ?? "").not.toMatch(/₴|грн|Термобокс/);
+      expect(unclear.join(" ")).not.toContain("Сума не збігається");
+    });
+
+    it("оренду можна виправити чи прибрати формою, а збереження без неї її не чіпає", async () => {
+      const { order } = await draftOf({ items: [ice, rentBox] });
+      const rentOf = async () => {
+        const items = await t.db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+        const [row] = await t.db.select().from(orders).where(eq(orders.id, order.id));
+        return { rent: items.filter((item) => item.kind === "other"), total: row!.total };
+      };
+
+      await updateOrder(t.db, t.users.owner, order.id, { comment: "Передзвонити" });
+      await updateOrder(t.db, t.users.owner, order.id, { rentPrice: "200" });
+      expect(await rentOf()).toMatchObject({
+        rent: [{ title: "Оренда бокса Малий 19 л", amount: "200.00" }],
+        total: "950.00",
+      });
+
+      await updateOrder(t.db, t.users.owner, order.id, { rentPrice: "100" });
+      expect(await rentOf()).toMatchObject({ rent: [{ amount: "100.00" }], total: "850.00" });
+
+      await updateOrder(t.db, t.users.owner, order.id, { rentPrice: null });
+      expect(await rentOf()).toMatchObject({ rent: [], total: "750.00" });
+      await expect(updateOrder(t.db, t.users.owner, order.id, { rentPrice: "-5" })).rejects.toThrow(
+        "не може бути від'ємною",
+      );
+    });
+
+    it("два різні бокси: вкладка «Чернетки» називає обидва, а не множить перший", async () => {
+      const { order } = await draftOf({
+        items: [
+          { ...ice, quantity: 40 },
+          { ...rentBox, box: { mode: "rent", sizeKg: 30, rent: 200, deposit: 300 } },
+          rentBox,
+        ],
+      });
+      const drafts = await listIntakeDrafts(t.db, t.users.manager, { limit: 200 });
+      expect(drafts.find((draft) => draft.orderId === order.id)?.boxText).toBe(
+        "1 × Довгий 46 л, 1 × Малий 19 л",
+      );
+    });
+
+    it("сума чернетки не та, що бачив покупець: попередження в «Неясно»", async () => {
+      const { order, unclear } = await draftOf({ items: [ice, rentBox], total: "1300" });
+      expect(order.total).toBe("950.00");
+      expect(unclear.join(" ")).toContain("Сума не збігається");
+    });
+
+    it("куплений бокс це продаж за прайсом CRM, свій бокс покупця йде в «Бокс клієнта»", async () => {
+      const [long] = await t.db.select().from(boxTypes).where(eq(boxTypes.code, "ours_long_46"));
+      await changeBoxPrice(t.db, t.users.owner, {
+        boxTypeId: long!.id,
+        pricePerUnit: 650,
+        validFrom: "2026-01-01",
+      });
+      const bought = await draftOf({
+        items: [
+          ice,
+          { title: "Термобокс", quantity: 2, unit: "шт", box: { mode: "buy", sizeKg: 30 } },
+        ],
+      });
+      expect(bought.items.find((item) => item.kind === "box_sale")).toMatchObject({
+        boxTypeId: long!.id,
+        amount: "1300.00",
+      });
+      expect(bought.tare).toEqual([]);
+
+      const own = await draftOf({
+        items: [
+          ice,
+          {
+            title: "Без бокса IceLab: клієнт надішле свій термобокс",
+            quantity: 1,
+            unit: "шт",
+            box: { mode: "own" },
+          },
+        ],
+      });
+      expect(own.tare).toEqual([{ code: "client_box", count: 1 }]);
+      expect(own.order.boxOwnership).toBe("client");
+      expect(own.order.comment).toContain("клієнт надішле свій термобокс");
+    });
+
+    it("незрозумілий бокс не губиться й не відкидає заявку", async () => {
+      const { order, tare } = await draftOf({
+        items: [
+          ice,
+          { title: "Бокс 100 кг", quantity: 1, unit: "шт", box: { mode: "rent", sizeKg: 100 } },
+          { title: "Дивний бокс", quantity: 1, unit: "шт", box: { mode: "позичити" } },
+        ],
+      });
+      expect(tare).toEqual([]);
+      expect(order.comment).toContain("Бокс 100 кг × 1 шт");
+      expect(order.comment).toContain("Дивний бокс × 1 шт");
+    });
+
+    it("швидке замовлення: одна упаковка й прохання уточнити кількість", async () => {
+      const { order, unclear } = await draftOf({
+        items: [ice],
+        quickOrder: true,
+        delivery: undefined,
+      });
+      expect(order.kgSold).toBe("10.000");
+      expect(unclear).toContain(QUICK_ORDER_NOTE);
+    });
   });
 
   it("консультація: чернетки немає (D153)", () => {

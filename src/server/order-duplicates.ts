@@ -1,4 +1,5 @@
 import { type BoxLine, loadOrderBoxLines } from "./order-boxes";
+import { loadOrderIceLines } from "./order-ice";
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { orderItems, orders } from "@/db/schema";
@@ -83,6 +84,8 @@ export type OrderTemplate = {
   locationId: string;
   iceTypeId: string | null;
   kgSold: string;
+  /** Інші види льоду, крім першого (D269). */
+  extraIce: { iceTypeId: string; kgSold: string }[];
   sourceId: string | null;
   deliveryMethod: typeof orders.$inferSelect.deliveryMethod;
   addressId: string | null;
@@ -128,12 +131,15 @@ export async function repeatLastOrder(
     .where(eq(orderItems.orderId, last.id))
     .orderBy(orderItems.createdAt);
 
+  const [mainIce, ...moreIce] = await loadOrderIceLines(db, last);
+
   return {
     fromOrderId: last.id,
     fromNumber: last.number,
     locationId: last.locationId,
     iceTypeId: last.iceTypeId,
-    kgSold: last.kgSold,
+    kgSold: mainIce!.kgSold,
+    extraIce: moreIce.map((line) => ({ iceTypeId: line.iceTypeId!, kgSold: line.kgSold })),
     sourceId: last.sourceId,
     deliveryMethod: last.deliveryMethod,
     addressId: last.addressId,

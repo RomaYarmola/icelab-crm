@@ -87,9 +87,12 @@ export async function updateProductionOrderAction(
   formData: FormData,
 ): Promise<FormState> {
   const actor = await requireUser();
-  const values = {
+  // Кілька видів льоду (D269): поля `produce:<id виду>`.
+  const produceNames = [...formData.keys()].filter((name) => name.startsWith("produce:"));
+  const values: Record<string, string> = {
     kgToProduce: readText(formData, "kgToProduce"),
     comment: readText(formData, "comment"),
+    ...Object.fromEntries(produceNames.map((name) => [name, readText(formData, name)])),
   };
   return runFormAction(
     async () => {
@@ -100,6 +103,13 @@ export async function updateProductionOrderAction(
         const kg = readOptionalText(formData, "kgToProduce");
         if (kg === null) throw new ValidationError("Вкажіть, скільки кілограмів виготовити.");
         patch.kgToProduce = kg;
+      }
+      if (produceNames.length > 0) {
+        patch.produceByType = produceNames.map((name) => {
+          const kg = readOptionalText(formData, name);
+          if (kg === null) throw new ValidationError("Вкажіть, скільки кілограмів виготовити.");
+          return { iceTypeId: name.slice("produce:".length), kgToProduce: kg };
+        });
       }
       if (formData.has("comment")) patch.comment = readOptionalText(formData, "comment");
       await updateOrder(getDb(), actor, id.data, patch);

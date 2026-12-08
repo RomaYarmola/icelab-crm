@@ -1,18 +1,21 @@
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   boxTypes,
   clients,
-  iceTypes,
   intakeMessages,
   locations,
+  orderItems,
   orders,
   profiles,
   siteLeads,
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
+import { describeIce, iceNames } from "@/utils/iceLines";
 import { ValidationError } from "../errors";
 import { ForbiddenError, type AppUser, locationScope, requirePermission } from "../guards";
+import { describeBoxLines, loadBoxLineViews } from "../order-boxes";
+import { type IceLine, loadIceLines } from "../order-ice";
 import { deleteDraftOrder } from "../orders";
 import { transitionOrder } from "../order-status";
 import { notifyOrderChange } from "../production-signal";
@@ -39,7 +42,10 @@ export type IntakeDraft = {
   locationName: string;
   orderDate: string;
   kgSold: string;
+  /** Вид льоду; коли видів кілька, кожен із кілограмами (D269). */
   iceName: string | null;
+  /** Товари з довідника CRM і бокси на продаж із кількістю. */
+  goodsText: string | null;
   deliveryLabel: string;
   deliveryText: string | null;
   timeWindow: string | null;
@@ -52,6 +58,39 @@ export type IntakeDraft = {
   createdAt: string;
   authorName: string | null;
 };
+
+const iceText = (lines: IceLine[]): string | null => {
+  const parts = lines.map((line) => ({ name: line.iceTypeName, kg: Number(line.kgSold) }));
+  return lines.length > 1 ? describeIce(parts) : iceNames(parts);
+};
+
+/** Товари й бокси на продаж по замовленнях («назва × кількість»); оренда боксів тут не товар. */
+async function loadGoodsTexts(
+  db: AnyPgDatabase,
+  orderIds: string[],
+): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  if (orderIds.length === 0) return result;
+  const rows = await db
+    .select({ orderId: orderItems.orderId, title: orderItems.title, qty: orderItems.qty })
+    .from(orderItems)
+    .where(
+      and(
+        inArray(orderItems.orderId, orderIds),
+        or(
+          eq(orderItems.kind, "box_sale"),
+          and(eq(orderItems.kind, "other"), isNotNull(orderItems.productId)),
+        ),
+      ),
+    )
+    .orderBy(asc(orderItems.sort), asc(orderItems.createdAt));
+  for (const row of rows) {
+    const list = result.get(row.orderId) ?? [];
+    list.push(`${row.title} × ${Number(row.qty).toLocaleString("uk-UA")}`);
+    result.set(row.orderId, list);
+  }
+  return result;
+}
 
 /** Чернетки із заявок (є `draft_payload`), найновіші першими. Менеджер і власник бачать усі локації. */
 export async function listIntakeDrafts(
@@ -68,7 +107,6 @@ export async function listIntakeDrafts(
       clientName: clients.name,
       isPlaceholder: clients.isPlaceholder,
       locationName: locations.name,
-      iceName: iceTypes.name,
       boxName: boxTypes.name,
       authorName: profiles.fullName,
       messageText: sql<
@@ -79,7 +117,6 @@ export async function listIntakeDrafts(
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
     .innerJoin(locations, eq(locations.id, orders.locationId))
-    .leftJoin(iceTypes, eq(iceTypes.id, orders.iceTypeId))
     .leftJoin(boxTypes, eq(boxTypes.id, orders.boxTypeId))
     .leftJoin(profiles, eq(profiles.id, orders.createdBy))
     .where(
@@ -92,6 +129,21 @@ export async function listIntakeDrafts(
     )
     .orderBy(desc(orders.createdAt))
     .limit(Math.min(Math.max(options.limit ?? 50, 1), 200));
+
+  // Тара рядками: у замовленні можуть бути бокси різних видів, а колонки замовлення знають лише один.
+  const lines = await loadBoxLineViews(
+    db,
+    rows.map((row) => row.order.id),
+  );
+
+  const ice = await loadIceLines(
+    db,
+    rows.map((row) => row.order),
+  );
+  const goods = await loadGoodsTexts(
+    db,
+    rows.map((row) => row.order.id),
+  );
 
   return rows.map((row) => {
     const payload = row.order.draftPayload as { unclear?: string[]; source?: string } | null;
@@ -116,12 +168,14 @@ export async function listIntakeDrafts(
       locationName: row.locationName,
       orderDate: row.order.orderDate,
       kgSold: row.order.kgSold,
-      iceName: row.iceName,
+      iceName: iceText(ice.get(row.order.id)!),
+      goodsText: goods.get(row.order.id)?.join(", ") ?? null,
       deliveryLabel: DELIVERY_METHOD_LABELS[row.order.deliveryMethod],
       deliveryText: row.order.deliveryText,
       timeWindow: row.order.timeWindow,
       boxText:
-        row.boxName && row.order.boxCount > 0 ? `${row.order.boxCount} × ${row.boxName}` : null,
+        describeBoxLines(lines.get(row.order.id) ?? []) ||
+        (row.boxName && row.order.boxCount > 0 ? `${row.order.boxCount} × ${row.boxName}` : null),
       comment: row.order.comment,
       unclear: payload?.unclear ?? [],
       source: isSite ? "site" : "telegram",

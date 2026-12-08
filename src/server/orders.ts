@@ -25,11 +25,26 @@ import {
 import type { AnyPgDatabase } from "@/db/types";
 import type { OrderStatus } from "@/constants/constants";
 import { canChargeDelivery } from "@/constants/orders";
+import { iceNames } from "@/utils/iceLines";
 import { isIsoDate } from "@/utils/isoDate";
 import { computeKgToProduce, parseDecimal, produceInputsChanged } from "@/utils/orderMath";
 import { normalizePhone } from "@/utils/phone";
 import { clientSearchCondition } from "./clients";
 import { parseInput, ValidationError } from "./errors";
+import { parseRentPrice, saveBoxRent } from "./order-box-rent";
+import {
+  assertIceLines,
+  iceItemTitle,
+  type IceLine,
+  iceSummary,
+  loadIceLines,
+  loadOrderIceLines,
+  MAX_ICE_LINES,
+  planIceLines,
+  saveIceLines,
+  suggestedFlags,
+  suggestProduce,
+} from "./order-ice";
 import { prepareBoxSales, saveBoxSaleItems } from "./order-box-sales";
 import { assertDeliveryPriceAllowed, parseDeliveryPrice, saveDeliveryItem } from "./order-delivery";
 import {
@@ -132,9 +147,22 @@ const boxSaleSchema = z.object({
   price: z.union([z.string(), z.number()]).nullable().optional(),
 });
 
+/** Ще один вид льоду в замовленні (D269); перший задають поля `iceTypeId`, `kgSold`, `price`. */
+const extraIceSchema = z.object({
+  iceTypeId: uuid,
+  kgSold: kgField,
+  kgToProduce: kgField.optional(),
+  price: priceField,
+});
+
 const optionalFields = z
   .object({
     iceTypeId: optionalUuid,
+    /** Інші види льоду, крім першого (D269): набір замінюється повністю. */
+    extraIce: z
+      .array(extraIceSchema)
+      .max(MAX_ICE_LINES - 1, "Забагато видів льоду.")
+      .optional(),
     kgSold: kgField,
     kgToProduce: kgField,
     sourceId: optionalUuid,
@@ -195,6 +223,13 @@ const updateOrderSchema = optionalFields.extend({
   locationId: uuid.optional(),
   orderDate: dateField.optional(),
   price: priceField,
+  /** Сума оренди боксів із заявки сайту, грн (D268): порожньо чи нуль прибирає її. */
+  rentPrice: z.union([z.string(), z.number()]).nullable().optional(),
+  /** «Виготовити» по видах льоду з екрана цеху (D269): права ті самі, що на `kgToProduce`. */
+  produceByType: z
+    .array(z.object({ iceTypeId: uuid, kgToProduce: kgField }))
+    .max(MAX_ICE_LINES)
+    .optional(),
 });
 
 export type CreateOrderInput = z.input<typeof createOrderSchema>;
@@ -207,9 +242,11 @@ const CORE_KEYS = [
   "orderDate",
   "iceTypeId",
   "kgSold",
+  "extraIce",
   "sourceId",
   "deliveryMethod",
   "deliveryPrice",
+  "rentPrice",
   "npDeliveryKind",
   "addressId",
   "deliveryText",
@@ -388,7 +425,10 @@ export async function loadMarkupContext(db: AnyPgDatabase, clientId: string) {
   return loadClientContext(db, clientId);
 }
 
-/** Чи записане «виготовити» досі є підказкою: виправлене вручну не перераховується (D53). */
+/**
+ * Чи записане «виготовити» досі є підказкою: виправлене вручну не перераховується (D53). Лише для
+ * замовлення з одним видом льоду; для кількох це `suggestedFlags`.
+ */
 async function isProduceSuggested(db: AnyPgDatabase, order: OrderRow, lines: BoxLine[]) {
   const suggestion = computeKgToProduce(
     parseDecimal(order.kgSold),
@@ -402,6 +442,8 @@ async function isProduceSuggested(db: AnyPgDatabase, order: OrderRow, lines: Box
 export type EditProduceContext = {
   /** Записане число досі є підказкою: його перерахують, коли зміняться кг, тара, клієнт чи доставка. */
   suggested: boolean;
+  /** Те саме по видах льоду, коли їх кілька (D269): id виду → чи це підказка. */
+  suggestedByType?: Record<string, boolean>;
   /** Надбавка в картці клієнта зараз: з нею рахуватиметься нова підказка. */
   markupPercent: number;
 };
@@ -419,16 +461,30 @@ export async function getEditProduceContext(
     .from(clients)
     .where(eq(clients.id, order.clientId))
     .limit(1);
+  const boxLines = await loadOrderBoxLines(db, order.id);
+  const iceLines = await loadOrderIceLines(db, order);
+  let suggested: boolean;
+  let suggestedByType: Record<string, boolean> | undefined;
+  if (iceLines.length > 1) {
+    const flags = suggestedFlags(
+      iceLines,
+      parseDecimal(order.markupPercentApplied ?? "0"),
+      await linesCapacity(db, boxLines),
+    );
+    suggested = flags[0]!;
+    suggestedByType = Object.fromEntries(
+      iceLines.map((line, index) => [line.iceTypeId ?? "", flags[index]!]),
+    );
+  } else {
+    suggested = await isProduceSuggested(db, order, boxLines);
+  }
   return {
-    suggested: await isProduceSuggested(db, order, await loadOrderBoxLines(db, order.id)),
+    suggested,
+    suggestedByType,
     markupPercent: suggestMarkupPercent({
       clientOverridePercent: client?.markup ? parseDecimal(client.markup) : null,
     }),
   };
-}
-
-function iceItemTitle(iceTypeName: string | null): string {
-  return iceTypeName ? `Лід ${iceTypeName}` : "Лід";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -489,6 +545,11 @@ export async function createOrder(
 
   const boxSales = await prepareBoxSales(db, data.boxSales ?? [], data.orderDate);
   const kgSold = data.kgSold ?? "0.000";
+  const extraIce = data.extraIce ?? [];
+  await assertIceLines(db, [{ iceTypeId, kgSold }, ...extraIce]);
+  const totalKg = iceSummary(
+    [{ iceTypeId, kgSold }, ...extraIce].map((line) => ({ ...line, kgToProduce: "0" })),
+  ).kgSold;
   const method = data.deliveryMethod ?? "other";
   const productLines = await prepareProductLines(db, data.products ?? [], data.orderDate);
   assertDeliveryAllowed(productLines, method);
@@ -497,7 +558,7 @@ export async function createOrder(
   if (options.manual) {
     assertOrderDateAllowed(actor.role, data.orderDate, options.now);
     assertManualOrder({
-      kgSold: parseDecimal(kgSold),
+      kgSold: parseDecimal(totalKg),
       hasOtherGoods: boxSales.length > 0 || productLines.length > 0,
       paymentKind: data.paymentKind,
       sourceId: data.sourceId,
@@ -522,6 +583,46 @@ export async function createOrder(
     ? parsePricePerKg(data.price as string | number)
     : (auto.price ?? "0.00");
 
+  // Рядки льоду (D269): перший із полів замовлення, решта зі своїми кг і цінами.
+  const suggested = suggestProduce(
+    [{ kgSold }, ...extraIce],
+    auto.percent,
+    await linesCapacity(db, boxLines),
+  );
+  const iceLines: IceLine[] = [
+    {
+      itemId: null,
+      iceTypeId,
+      iceTypeName,
+      kgSold,
+      kgToProduce: data.kgToProduce ?? suggested[0]!.toFixed(3),
+      price,
+      priceManual: hasManualPrice,
+    },
+  ];
+  for (const [index, line] of extraIce.entries()) {
+    const manual = line.price !== undefined && line.price !== null;
+    const resolved = manual
+      ? null
+      : await resolvePrice(db, {
+          clientId: data.clientId,
+          iceTypeId: line.iceTypeId,
+          date: data.orderDate,
+        });
+    iceLines.push({
+      itemId: null,
+      iceTypeId: line.iceTypeId,
+      iceTypeName: await loadIceTypeName(db, line.iceTypeId),
+      kgSold: line.kgSold,
+      kgToProduce: line.kgToProduce ?? suggested[index + 1]!.toFixed(3),
+      price: manual
+        ? parsePricePerKg(line.price as string | number)
+        : (resolved?.pricePerKg ?? "0.00"),
+      priceManual: manual,
+    });
+  }
+  const summary = iceSummary(iceLines);
+
   const iceProductId = await productIdByCode(db, "ice");
 
   return withActor(db, actor.id, async (tx) => {
@@ -533,8 +634,8 @@ export async function createOrder(
         orderDate: data.orderDate,
         iceTypeId,
         sourceId: data.sourceId ?? null,
-        kgSold,
-        kgToProduce: data.kgToProduce ?? auto.kgToProduce.toFixed(3),
+        kgSold: summary.kgSold,
+        kgToProduce: summary.kgToProduce,
         markupPercentApplied: auto.percent.toFixed(2),
         priceManual: hasManualPrice,
         deliveryMethod: method,
@@ -556,15 +657,7 @@ export async function createOrder(
       .returning({ id: orders.id, number: orders.number });
 
     await saveOrderBoxLines(tx, order!.id, boxLines);
-    await tx.insert(orderItems).values({
-      orderId: order!.id,
-      kind: "ice",
-      title: iceItemTitle(iceTypeName),
-      qty: kgSold,
-      unit: "кг",
-      price,
-      productId: iceProductId,
-    });
+    await saveIceLines(tx, order!.id, iceLines, iceProductId);
     await saveBoxSaleItems(tx, order!.id, boxSales);
     if (productLines.length > 0) await saveProductLines(tx, order!.id, productLines);
     if (deliveryPrice !== null) await saveDeliveryItem(tx, order!.id, deliveryPrice);
@@ -612,6 +705,15 @@ export async function updateOrder(
   const changed = Object.fromEntries(
     Object.entries(data).filter(([, value]) => value !== undefined),
   ) as typeof data;
+  // Види льоду (D269). Коли вид один і буде один, усе працює полями замовлення.
+  const currentIce = await loadOrderIceLines(db, order);
+  const severalIce = currentIce.length > 1 || (changed.extraIce?.length ?? 0) > 0;
+  if (!severalIce) {
+    delete changed.extraIce;
+    const own = changed.produceByType?.find((entry) => entry.iceTypeId === order.iceTypeId);
+    if (own) changed.kgToProduce = own.kgToProduce;
+    delete changed.produceByType;
+  }
   // Форма надсилає клієнта завжди, коли його можна вибрати: той самий клієнт це не зміна.
   if (changed.clientId === order.clientId) delete changed.clientId;
   // Дату перевіряємо лише тоді, коли її справді змінюють (старі замовлення лишаються редагованими).
@@ -633,7 +735,10 @@ export async function updateOrder(
       throw new ValidationError("Замовлення вже у виробництві: вкажіть причину зміни.");
     }
   }
-  if (touches("price")) {
+  const touchesPrice =
+    touches("price") ||
+    (changed.extraIce ?? []).some((line) => line.price !== undefined && line.price !== null);
+  if (touchesPrice) {
     if (policy.price === "none") throw new ForbiddenError("Ціну замовлення змінити не можна.");
     if (policy.price === "override") {
       throw new ValidationError(
@@ -641,7 +746,7 @@ export async function updateOrder(
       );
     }
   }
-  if (touches("kgToProduce") && !policy.produce) {
+  if (touches("kgToProduce", "produceByType") && !policy.produce) {
     throw new ForbiddenError("Кількість для виробництва змінити не можна.");
   }
   if (touches("comment") && !policy.comment) {
@@ -733,6 +838,9 @@ export async function updateOrder(
   delete (set as Record<string, unknown>).boxSales;
   delete (set as Record<string, unknown>).products;
   delete (set as Record<string, unknown>).deliveryPrice;
+  delete (set as Record<string, unknown>).rentPrice;
+  delete (set as Record<string, unknown>).extraIce;
+  delete (set as Record<string, unknown>).produceByType;
 
   // Вид відправки Новою Поштою: з вибраної збереженої адреси (кур'єр чи відділення), а для інших
   // способів знімаємо. Отримувача підставляємо з адреси, якщо його не вказано.
@@ -813,6 +921,9 @@ export async function updateOrder(
     deliveryPrice = null;
   }
 
+  // Оренда боксів із заявки сайту (D268): `undefined` означає, що форма її не надсилала.
+  const rentPrice = "rentPrice" in changed ? parseRentPrice(changed.rentPrice) : undefined;
+
   // Ціна: вручну або за прайсом, доки замовлення чернетка (D52).
   let priceManual = order.priceManual;
   let itemPrice: string | undefined;
@@ -824,6 +935,7 @@ export async function updateOrder(
     }
   }
   const mustResolve =
+    !severalIce &&
     order.status === "draft" &&
     !priceManual &&
     (touches("iceTypeId", "orderDate", "clientId") || changed.price === null);
@@ -860,7 +972,12 @@ export async function updateOrder(
     },
     { clientId, kgSold, deliveryMethod: deliveryMethodValue, boxes: boxLines ?? oldLines },
   );
-  if (!touches("kgToProduce") && inputsChanged && (await isProduceSuggested(db, order, oldLines))) {
+  if (
+    !severalIce &&
+    !touches("kgToProduce") &&
+    inputsChanged &&
+    (await isProduceSuggested(db, order, oldLines))
+  ) {
     const auto = await autoValues(db, {
       clientId,
       iceTypeId,
@@ -872,6 +989,67 @@ export async function updateOrder(
     set.markupPercentApplied = auto.percent.toFixed(2);
     set.kgToProduce = auto.kgToProduce.toFixed(3);
   }
+
+  // Кілька видів льоду: рядки рахуємо разом, колонки замовлення стають їхнім підсумком.
+  let iceLines: IceLine[] | null = null;
+  if (
+    severalIce &&
+    touches(
+      "iceTypeId",
+      "kgSold",
+      "kgToProduce",
+      "price",
+      "extraIce",
+      "produceByType",
+      "orderDate",
+      "clientId",
+      "deliveryMethod",
+      "boxes",
+      "boxTypeId",
+      "clientOwnBoxId",
+      "boxCount",
+      "boxOwnership",
+    )
+  ) {
+    const client = await loadClientContext(db, clientId);
+    const percent = suggestMarkupPercent({ clientOverridePercent: client.markupOverride });
+    const main = currentIce[0]!;
+    const planned = await planIceLines(db, {
+      status: order.status,
+      current: currentIce,
+      main: {
+        iceTypeId: "iceTypeId" in changed ? (changed.iceTypeId ?? null) : main.iceTypeId,
+        kgSold: changed.kgSold ?? main.kgSold,
+        ...(changed.kgToProduce !== undefined ? { kgToProduce: changed.kgToProduce } : {}),
+        ...("price" in changed ? { price: changed.price } : {}),
+      },
+      extra: changed.extraIce ?? null,
+      produceByType: changed.produceByType ?? [],
+      clientId,
+      orderDate,
+      reprice: touches("iceTypeId", "extraIce", "orderDate", "clientId"),
+      percent: { before: parseDecimal(order.markupPercentApplied ?? "0"), after: percent },
+      maxKg: {
+        before: await linesCapacity(db, oldLines),
+        after: await linesCapacity(db, boxLines ?? oldLines),
+      },
+      inputsChanged: produceInputsChanged(
+        {
+          clientId: order.clientId,
+          kgSold: "0",
+          deliveryMethod: order.deliveryMethod,
+          boxes: oldLines,
+        },
+        { clientId, kgSold: "0", deliveryMethod: deliveryMethodValue, boxes: boxLines ?? oldLines },
+      ),
+    });
+    iceLines = planned.lines;
+    Object.assign(set, iceSummary(iceLines));
+    set.priceManual = iceLines[0]!.priceManual;
+    if (planned.recalculated) set.markupPercentApplied = percent.toFixed(2);
+    if (order.pricePerKgSnapshot !== null) set.pricePerKgSnapshot = iceLines[0]!.price;
+  }
+  const iceProductId = iceLines ? await productIdByCode(db, "ice") : null;
 
   await withActor(
     db,
@@ -892,12 +1070,17 @@ export async function updateOrder(
       if (boxSalesPrepared) await saveBoxSaleItems(tx, order.id, boxSalesPrepared);
       if (productsPrepared !== undefined) await saveProductLines(tx, order.id, productsPrepared);
       if (deliveryPrice !== undefined) await saveDeliveryItem(tx, order.id, deliveryPrice);
+      if (rentPrice !== undefined) await saveBoxRent(tx, order.id, rentPrice);
       await recordChangeNote(tx, {
         orderId: order.id,
         status: order.status,
         actorId: actor.id,
         note: options.note,
       });
+      if (severalIce) {
+        if (iceLines) await saveIceLines(tx, order.id, iceLines, iceProductId);
+        return;
+      }
       // Позиція «Лід» іде за полями замовлення (D55).
       const itemSet: Partial<typeof orderItems.$inferInsert> = {};
       if (touches("kgSold")) itemSet.qty = kgSold;
@@ -1065,10 +1248,24 @@ export async function listOrders(
     .limit(limit + 1)
     .offset(offset);
 
+  const page = rows.slice(0, limit);
+  const ice = await loadIceLines(
+    db,
+    page.map((row) => row.order),
+  );
   return {
-    items: rows
-      .slice(0, limit)
-      .map(({ order, ...names }) => toOrderListItem(order, names, actor.role)),
+    items: page.map(({ order, ...names }) =>
+      toOrderListItem(
+        order,
+        {
+          ...names,
+          iceTypeName: iceNames(
+            ice.get(order.id)!.map((line) => ({ name: line.iceTypeName, kg: 0 })),
+          ),
+        },
+        actor.role,
+      ),
+    ),
     hasMore: rows.length > limit,
   };
 }
@@ -1122,7 +1319,11 @@ export async function getOrder(
       .select()
       .from(orderItems)
       .where(eq(orderItems.orderId, id))
-      .orderBy(sql`(${orderItems.kind} = 'ice') desc`, asc(orderItems.createdAt)),
+      .orderBy(
+        sql`(${orderItems.kind} = 'ice') desc`,
+        asc(orderItems.sort),
+        asc(orderItems.createdAt),
+      ),
     db
       .select({ row: orderStatusHistory, changedByName: profiles.fullName })
       .from(orderStatusHistory)
@@ -1169,6 +1370,7 @@ export async function getOrder(
         isClient: line.isClient,
       })),
       addressText,
+      iceLines: await loadOrderIceLines(db, row.order),
     },
     items,
     history.map((entry) => toOrderHistoryItem(entry.row, entry.changedByName)),

@@ -136,6 +136,22 @@ describe("панель аналітики (B14, ТЗ 6.11, D204, D205)", () => {
     expect(data.byIceType).toHaveLength(2);
   });
 
+  it("кілька видів льоду в замовленні: кг по видах, а сума ділиться й сходиться (D269)", async () => {
+    await order("2026-11-02", 10, {
+      extraIce: [{ iceTypeId: t.ice3, kgSold: 5, price: "60" }],
+    });
+    const data = await getAnalytics(t.db, t.users.owner, period);
+    const byKey = new Map(data.byIceType.map((row) => [row.key, row]));
+    expect(byKey.get(t.ice16)).toMatchObject({ orders: 1, kg: 10 });
+    expect(byKey.get(t.ice3)).toMatchObject({ orders: 1, kg: 5 });
+    expect(Number(byKey.get(t.ice3)!.uah)).toBeGreaterThan(0);
+    expect(data.byIceType.reduce((sum, row) => sum + Number(row.uah), 0)).toBeCloseTo(
+      Number(data.totals.uah),
+      2,
+    );
+    expect(data.totals).toMatchObject({ orders: 1, kg: 15 });
+  });
+
   it("локація звужує дані", async () => {
     await order("2026-11-02", 30);
     await order("2026-11-02", 70, { locationId: t.otherLocation });

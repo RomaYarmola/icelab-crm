@@ -19,9 +19,11 @@ export function buildCreateDefaults(input: {
     iceTypeId: "",
     kgSold: "",
     kgToProduce: "",
+    extraIce: [],
     sourceId: input.sourceId ?? "",
     deliveryMethod: "pickup",
     deliveryPrice: "",
+    rentPrice: "",
     addressId: "",
     deliveryText: "",
     timeWindow: "",
@@ -45,6 +47,16 @@ function deliveryPriceOf(order: OrderCardView): string {
   return amounts.length > 0 ? String(parseDecimal(sumAmounts(amounts))) : "";
 }
 
+/** Сума оренди боксів: позиції «Інше» з типом тари й без товару (D268). */
+function rentPriceOf(order: OrderCardView): string {
+  const amounts = order.items.flatMap((item) =>
+    item.kind === "other" && item.boxTypeId && !item.productId && item.amount !== undefined
+      ? [item.amount]
+      : [],
+  );
+  return amounts.length > 0 ? String(parseDecimal(sumAmounts(amounts))) : "";
+}
+
 /** Початкові значення форми зміни з картки замовлення (поля, яких роль не отримала, порожні). */
 export function buildEditDefaults(
   order: OrderCardView,
@@ -52,15 +64,26 @@ export function buildEditDefaults(
   productOptions: { id: string; code: string }[] = [],
 ): OrderFormValues {
   const kg = (value: string) => String(parseDecimal(value));
+  // Перший вид льоду живе в полях замовлення, решта окремими рядками (D269).
+  const [mainIce, ...moreIce] = order.iceLines;
   return {
     locationId: order.locationId,
     orderDate: order.orderDate,
     iceTypeId: order.iceTypeId ?? "",
-    kgSold: kg(order.kgSold),
-    kgToProduce: kg(order.kgToProduce),
+    kgSold: kg(mainIce?.kgSold ?? order.kgSold),
+    kgToProduce: kg(mainIce?.kgToProduce ?? order.kgToProduce),
+    extraIce: moreIce.map((line, index) => ({
+      key: index + 1,
+      iceTypeId: line.iceTypeId ?? "",
+      kgSold: kg(line.kgSold),
+      kgToProduce: kg(line.kgToProduce),
+      produceTouched: false,
+      price: "",
+    })),
     sourceId: order.sourceId ?? "",
     deliveryMethod: order.deliveryMethod,
     deliveryPrice: deliveryPriceOf(order),
+    rentPrice: rentPriceOf(order),
     addressId: order.addressId ?? "",
     deliveryText: order.deliveryText ?? "",
     timeWindow: order.timeWindow ?? "",
