@@ -1,11 +1,16 @@
+import { inspect } from "node:util";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { errorLog } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import { maskPhonesInText } from "@/utils/phone";
 
 /**
  * Журнал помилок сервера (таблиця `error_log`). Запис ніколи не ламає запит: якщо базу не вдалося
  * дописати (немає таблиці, збій з'єднання), помилка лишається лише в журналі Vercel.
+ *
+ * Телефони цілими не пишемо ні в таблицю, ні в консоль (ТЗ §12): помилка запиту до бази містить
+ * його параметри, а серед них буває номер клієнта.
  */
 
 export type ErrorSource = "render" | "route" | "action" | "proxy" | "form_action";
@@ -36,10 +41,16 @@ export function describeError(error: unknown) {
       ? String((error as { digest: unknown }).digest)
       : undefined;
   return {
-    message: message.slice(0, MAX_MESSAGE_LENGTH),
-    stack: stack?.slice(0, MAX_STACK_LENGTH),
+    // Спершу маска, потім обрізання: інакше на межі міг би лишитися початок номера.
+    message: maskPhonesInText(message).slice(0, MAX_MESSAGE_LENGTH),
+    stack: stack === undefined ? undefined : maskPhonesInText(stack).slice(0, MAX_STACK_LENGTH),
     digest,
   };
+}
+
+/** Помилка текстом для консолі: з причиною й параметрами запиту, але без цілих телефонів. */
+function printableError(error: unknown): string {
+  return maskPhonesInText(inspect(error));
 }
 
 /** Адреса без параметрів запиту й фрагмента, обрізана. */
@@ -90,10 +101,10 @@ export async function writeErrorLog(db: AnyPgDatabase, entry: ErrorLogEntry): Pr
  * вдався, про це лише повідомляємо в консоль.
  */
 export async function reportError(entry: ErrorLogEntry): Promise<void> {
-  console.error(`Помилка (${entry.source}):`, entry.error);
+  console.error(`Помилка (${entry.source}):`, printableError(entry.error));
   try {
     await writeErrorLog(getDb(), entry);
   } catch (writeError) {
-    console.error("Журнал помилок: не вдалося записати в базу.", writeError);
+    console.error("Журнал помилок: не вдалося записати в базу.", printableError(writeError));
   }
 }

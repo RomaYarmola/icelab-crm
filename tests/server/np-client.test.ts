@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { integrationLogs } from "@/db/schema";
-import { callNp, maskPhonesInText, NpError, redactSecrets } from "@/server/np/client";
+import { callNp, NpError, redactSecrets } from "@/server/np/client";
+import { maskPhonesInText } from "@/utils/phone";
 import { createTestDb } from "../db/harness";
 
 /** Відповідь Нової Пошти для підміненого `fetch`. */

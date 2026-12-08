@@ -109,6 +109,21 @@ describe("екран виробництва: правила (D63, D65, D72)", ()
       expect(summary.byIce[0]?.kgPlanned).toBe(0.3);
     });
 
+    it("замовлення без льоду не дає плитки «0 кг», але в лічильниках лишається", () => {
+      const noIce = {
+        status: "confirmed" as const,
+        iceTypeId: null,
+        iceTypeName: null,
+        kgToProduce: "0.000",
+      };
+      expect(summarizeProduction([noIce])).toEqual({ byIce: [], notStarted: 1, notPacked: 1 });
+      expect(summarizeProduction([noIce, row("packed", "a", "5.000")]).byIce).toHaveLength(1);
+      // Лід без типу, але з кілограмами, не ховаємо.
+      expect(summarizeProduction([{ ...noIce, kgToProduce: "4.000" }]).byIce).toEqual([
+        { iceTypeId: null, iceTypeName: "Без типу льоду", kgPlanned: 4, kgLeft: 4, orders: 1 },
+      ]);
+    });
+
     it("порожній день дає порожній підсумок", () => {
       expect(summarizeProduction([])).toEqual({ byIce: [], notStarted: 0, notPacked: 0 });
     });
