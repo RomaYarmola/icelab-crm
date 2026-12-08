@@ -2,6 +2,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { intakeMessages, locations, orders, profiles, telegramLinkCodes } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import { getPublicUrl } from "../box-labels";
 import { NOT_DRAFT_NOTE } from "../intake/process";
 import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
 import { sendMessage } from "./client";
@@ -198,21 +199,44 @@ function topicOf(settings: TelegramSettings, threadId: number | undefined): "kyi
   return null;
 }
 
+/** Чому правку не застосовано, словами для групи (D272). */
+async function notAppliedText(
+  db: AnyPgDatabase,
+  order: { id: string; number: number | null; status: string; deletedAt: Date | null },
+): Promise<string> {
+  const base = await getPublicUrl(db);
+  const number = order.number ?? "—";
+  if (order.deletedAt) {
+    return `Чернетку № ${number} уже відхилено: зміни з повідомлення не застосовано. Якщо замовлення потрібне, створіть його в CRM: ${base}/orders/new`;
+  }
+  const state = order.status === "cancelled" ? "скасоване" : "вже підтверджене";
+  return `Замовлення № ${number} ${state}: зміни з повідомлення не застосовано. Якщо треба, змініть у CRM: ${base}/orders/${order.id}`;
+}
+
 /**
  * Змінене повідомлення заявки (D145). Ще не розібрану чи невдалу розбираємо з новим текстом, так
- * само заявку з чернеткою. Підтверджену чи відхилену не чіпаємо, лише записуємо новий текст.
+ * само заявку з чернеткою. Підтверджену, скасовану чи відхилену не чіпаємо: записуємо новий текст і
+ * відповідаємо в групі, що зміни не застосовано (D272).
  */
 async function handleEdit(
   db: AnyPgDatabase,
   message: typeof intakeMessages.$inferSelect,
   text: string,
+  deps: Deps,
 ): Promise<UpdateOutcome> {
-  if (message.parseStatus !== "new" && message.parseStatus !== "failed") {
-    // Telegram надсилає правку й тоді, коли текст той самий: вдруге за нього не платимо.
-    if (text === message.text) return { kind: "ignored", reason: "текст не змінився" };
+  const waiting = message.parseStatus === "new" || message.parseStatus === "failed";
+  const same = text === message.text;
+  // Telegram надсилає правку й тоді, коли текст той самий: вдруге за нього не платимо.
+  if (!waiting && same) return { kind: "ignored", reason: "текст не змінився" };
+  if (!waiting || message.orderId) {
     const [order] = message.orderId
       ? await db
-          .select({ status: orders.status, deletedAt: orders.deletedAt })
+          .select({
+            id: orders.id,
+            number: orders.number,
+            status: orders.status,
+            deletedAt: orders.deletedAt,
+          })
           .from(orders)
           .where(eq(orders.id, message.orderId))
       : [];
@@ -221,6 +245,12 @@ async function handleEdit(
         .update(intakeMessages)
         .set({ text, parseError: NOT_DRAFT_NOTE })
         .where(eq(intakeMessages.id, message.id));
+      if (order && !same && message.telegramChatId !== null) {
+        await reply(db, deps, message.telegramChatId, await notAppliedText(db, order), {
+          threadId: message.telegramThreadId ?? undefined,
+          replyTo: message.telegramMessageId ?? undefined,
+        });
+      }
       return { kind: "ignored", reason: NOT_DRAFT_NOTE };
     }
   }
@@ -294,7 +324,7 @@ async function handleGroup(
     if (!isEdit || text === "" || existing.parseStatus === "skipped") {
       return { kind: "ignored", reason: "повідомлення вже записане" };
     }
-    return handleEdit(db, existing, text);
+    return handleEdit(db, existing, text, deps);
   }
 
   const sender = from ? await profileByTelegram(db, from.id) : null;

@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { intakeMessages, locations, orders, profiles, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
@@ -13,6 +13,7 @@ import {
   type ClaudeResponse,
   type ClaudeUsage,
 } from "./claude";
+import { clientFromText } from "./client-code";
 import { buildDraft, type DraftBuild, loadPreviousClient } from "./draft";
 import { patchFromEdit } from "./edit";
 import { buildClaudeRequest, kyivDay, loadClientLines, loadDictionaries } from "./prompt";
@@ -22,7 +23,8 @@ import { checkParseResult, type ParseResult } from "./schema";
  * Обробка одного повідомлення-заявки (B11, ТЗ 8.3, D138, D145): розбір Claude, чернетка замовлення,
  * запис результату, токенів і вартості. Повідомлення береться з блокуванням (`FOR UPDATE SKIP LOCKED`),
  * тож двоє одночасних викликів (відповідь webhook і запасний розклад) не створять двох чернеток.
- * Змінене повідомлення, у якого чернетка вже є, оновлює її, а не створює нову.
+ * Змінене повідомлення, у якого чернетка вже є, оновлює її, а не створює нову; нова з'являється лише
+ * для дня, якого правка додала (D271).
  */
 
 /** Денний ліміт викликів Claude (ТЗ 8.3, допущення 500); змінюється налаштуванням `claude.daily_limit`. */
@@ -160,6 +162,25 @@ async function keepDraftOnLimit(
   return { status: "limit", orderId: order.id, number: order.number, edited: true };
 }
 
+/** Інші замовлення з того самого повідомлення (кілька днів, D159), зокрема відхилені. */
+async function otherOrdersOf(
+  db: AnyPgDatabase,
+  message: typeof intakeMessages.$inferSelect,
+  orderId: string,
+) {
+  if (message.telegramChatId === null || message.telegramMessageId === null) return [];
+  return db
+    .select({ orderDate: orders.orderDate, status: orders.status, deletedAt: orders.deletedAt })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.telegramChatId, message.telegramChatId),
+        eq(orders.telegramMessageId, message.telegramMessageId),
+        ne(orders.id, orderId),
+      ),
+    );
+}
+
 /**
  * Розбирає повідомлення зі статусом «нове» і створює чернетку замовлення (чи оновлює наявну).
  * Помилка Claude не губить заявку: повідомлення стає «не вдалося», і менеджер створить замовлення
@@ -238,7 +259,10 @@ export async function processIntakeMessage(
           if (check.success) break;
         }
         if (!check?.success) throw new ClaudeError("Claude повернув некоректні поля.");
-        parsed = check.data;
+        parsed = {
+          ...check.data,
+          client: await clientFromText(txDb, message.text, check.data.client),
+        };
       } catch (error) {
         if (!(error instanceof ClaudeError)) throw error;
         await tx
@@ -265,9 +289,10 @@ export async function processIntakeMessage(
     const previous = existing ? await loadPreviousClient(txDb, existing.id) : undefined;
     const context = { locationId: message.locationId, messageDay, dictionaries };
     const draft = await buildDraft(txDb, parsed, { ...context, previous });
+    const others = existing ? await otherOrdersOf(txDb, message, existing.id) : [];
+    const base = (existing?.draftPayload as { parsed?: ParseResult } | null | undefined)?.parsed;
     let edit: ReturnType<typeof patchFromEdit> | null = null;
     if (existing) {
-      const base = (existing.draftPayload as { parsed?: ParseResult } | null)?.parsed;
       edit = patchFromEdit({
         before: base ? { parsed: base, draft: await buildDraft(txDb, base, context) } : null,
         after: { parsed, draft },
@@ -277,6 +302,7 @@ export async function processIntakeMessage(
           hasAddress: existing.addressId !== null,
           isPlaceholder: previous?.draftClientId === null,
         },
+        hasOtherOrders: others.some((o) => !o.deletedAt && o.status !== "cancelled"),
       });
       draft.unclear.push(...edit.notes);
     }
@@ -330,11 +356,33 @@ export async function processIntakeMessage(
         })
         .where(eq(orders.id, orderId!)),
     );
-    // Кілька днів в одному повідомленні: кожен наступний день окремою чернеткою (D159). Нове
-    // повідомлення створює їх, змінене оновлює лише першу чернетку.
+    // Кілька днів в одному повідомленні: кожен наступний день окремою чернеткою (D159). Змінене
+    // повідомлення оновлює лише першу й створює тільки доданий день (D271): коли днів стало більше,
+    // ніж замовлень із повідомлення, і такої дати ще не було.
     const extraOrderIds: string[] = [];
-    if (!updated && !limited) {
-      for (const day of parsed.additional_days ?? []) {
+    if (!limited) {
+      const days = parsed.additional_days ?? [];
+      let room = days.length - others.length;
+      const taken = new Set(
+        updated
+          ? [
+              edit!.patch.orderDate ?? existing!.orderDate,
+              ...others.map((o) => o.orderDate),
+              ...(base?.additional_days ?? []).map((d) => d.order_date),
+            ]
+          : [],
+      );
+      // Доданий день дістає того самого клієнта, що й перша чернетка (його міг вибрати менеджер).
+      const sameClient = updated
+        ? {
+            draftClientId: draft.isPlaceholder ? null : draft.clientId,
+            namedClientId: payload.namedClientId,
+          }
+        : undefined;
+      for (const day of days) {
+        if (room <= 0) break;
+        if (taken.has(day.order_date)) continue;
+        room -= 1;
         const extra = await buildDraft(
           txDb,
           {
@@ -348,7 +396,7 @@ export async function processIntakeMessage(
               ? [...parsed.unclear, SEVERAL_ICE_DAYS_NOTE]
               : parsed.unclear,
           },
-          { locationId: message.locationId, messageDay, dictionaries },
+          { ...context, previous: sameClient },
         );
         try {
           const createdExtra = await createOrder(txDb, author, extra.input);
