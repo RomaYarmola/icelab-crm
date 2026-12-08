@@ -111,6 +111,9 @@ function addUsage(a: ClaudeUsage, b: ClaudeUsage): ClaudeUsage {
   };
 }
 
+const SEVERAL_ICE_DAYS_NOTE =
+  "У повідомленні кілька видів льоду й кілька днів: перевірте види льоду в кожному дні.";
+
 const EMPTY_PARSE: ParseResult = {
   client: { code: null, name_guess: null, confidence: 0 },
   order_date: null,
@@ -334,7 +337,17 @@ export async function processIntakeMessage(
       for (const day of parsed.additional_days ?? []) {
         const extra = await buildDraft(
           txDb,
-          { ...parsed, order_date: day.order_date, kg_sold: day.kg_sold, delivery_price: null },
+          {
+            ...parsed,
+            order_date: day.order_date,
+            kg_sold: day.kg_sold,
+            delivery_price: null,
+            // Кілограми наступного дня названі одним числом: інші види льоду туди не переносимо.
+            extra_ice: [],
+            unclear: parsed.extra_ice?.length
+              ? [...parsed.unclear, SEVERAL_ICE_DAYS_NOTE]
+              : parsed.unclear,
+          },
           { locationId: message.locationId, messageDay, dictionaries },
         );
         try {

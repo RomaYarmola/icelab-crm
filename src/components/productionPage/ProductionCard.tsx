@@ -52,11 +52,15 @@ export default function ProductionCard({
   const boxes = describeBoxes(card);
   // Замовлення без льоду (лише бокси на продаж чи азот): великого «Виготовити 0 кг» немає.
   const hasIce = toProduce > 0 || sold > 0 || Boolean(card.iceTypeName);
+  // Кілька видів льоду (D269): кожен окремим великим рядком, щоб нічого не загубили.
+  const several = card.iceLines.length > 1;
   const place = `${DELIVERY_METHOD_LABELS[card.deliveryMethod]}: ${card.deliveryPlace}`;
   const callHref = telHref(card.recipientPhone);
 
   const details = [
-    ...(card.iceTypeName || toProduce > 0 ? [{ label: "Лід", value: card.iceTypeName }] : []),
+    ...(!several && (card.iceTypeName || toProduce > 0)
+      ? [{ label: "Лід", value: card.iceTypeName }]
+      : []),
     ...(card.boxSales.length > 0
       ? [
           {
@@ -124,7 +128,26 @@ export default function ProductionCard({
         ) : null}
       </div>
 
-      {hasIce ? (
+      {several ? (
+        <div className="flex flex-col gap-2">
+          <Text variant="muted">Виготовити, {card.iceLines.length} види льоду</Text>
+          <ul className="flex flex-col gap-2">
+            {card.iceLines.map((line) => (
+              <li key={line.iceTypeId} className="flex flex-col">
+                <p className={cn("text-navy", wall ? "text-wall" : "text-hero")}>
+                  {formatKgPlain(parseDecimal(line.kgToProduce))} кг
+                </p>
+                <Text variant="label">
+                  {line.iceTypeName}
+                  {parseDecimal(line.kgSold) !== parseDecimal(line.kgToProduce)
+                    ? ` · продано ${formatKgPlain(parseDecimal(line.kgSold))} кг`
+                    : ""}
+                </Text>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : hasIce ? (
         <div className="flex flex-col gap-0.5">
           <Text variant="muted">Виготовити</Text>
           <p className={cn("text-navy", wall ? "text-wall" : "text-hero")}>
@@ -193,6 +216,15 @@ export default function ProductionCard({
             <ProductionEditForm
               orderId={card.id}
               kgToProduce={formatKgPlain(toProduce)}
+              lines={
+                several
+                  ? card.iceLines.map((line) => ({
+                      iceTypeId: line.iceTypeId ?? "",
+                      name: line.iceTypeName ?? "Лід",
+                      kgToProduce: formatKgPlain(parseDecimal(line.kgToProduce)),
+                    }))
+                  : undefined
+              }
               comment={card.comment}
               action={actions.updateOrder}
             />

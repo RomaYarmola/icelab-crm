@@ -35,6 +35,7 @@ function fieldsOf(draft: IntakeDraft): { label: string; value: string | null }[]
     { label: "Дата", value: formatIsoDate(draft.orderDate) },
     { label: "Кілограмів", value: kg > 0 ? `${kg.toLocaleString("uk-UA")} кг` : null },
     { label: "Тип льоду", value: draft.iceName },
+    ...(draft.goodsText ? [{ label: "Інші товари", value: draft.goodsText }] : []),
     {
       label: "Доставка",
       value:

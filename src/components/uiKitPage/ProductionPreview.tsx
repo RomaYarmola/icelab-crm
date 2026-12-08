@@ -49,6 +49,7 @@ function card(
     boxesNeeded: 2,
     boxesIssued: 1,
     isNew: false,
+    iceLines: [],
     ...overrides,
   };
 }

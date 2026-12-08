@@ -77,6 +77,12 @@ export type SummarySource = {
   iceTypeId: string | null;
   iceTypeName: string | null;
   kgToProduce: string | number;
+  /** Рядки льоду, коли видів кілька (D269): тоді рахуємо за ними, а не за полями замовлення. */
+  iceLines?: {
+    iceTypeId: string | null;
+    iceTypeName: string | null;
+    kgToProduce: string | number;
+  }[];
 };
 
 export type IceSummary = {
@@ -103,7 +109,12 @@ const GRAMS = 1000;
 export function summarizeProduction(cards: readonly SummarySource[]): ProductionSummary {
   const groups = new Map<
     string,
-    { source: SummarySource; total: number; left: number; n: number }
+    {
+      source: Pick<SummarySource, "iceTypeId" | "iceTypeName">;
+      total: number;
+      left: number;
+      n: number;
+    }
   >();
   let notStarted = 0;
   let notPacked = 0;
@@ -111,15 +122,18 @@ export function summarizeProduction(cards: readonly SummarySource[]): Production
     if (!isProductionStatus(card.status)) continue;
     if (card.status !== "packed") notPacked += 1;
     if (card.status === "confirmed") notStarted += 1;
-    const grams = Math.round(parseDecimal(card.kgToProduce) * GRAMS);
-    // Замовлення без льоду (лише інші товари): виробляти нема чого, плитки «0 кг» не робимо.
-    if (card.iceTypeId === null && grams === 0) continue;
-    const key = card.iceTypeId ?? "";
-    const group = groups.get(key) ?? { source: card, total: 0, left: 0, n: 0 };
-    group.total += grams;
-    group.n += 1;
-    if (card.status !== "packed") group.left += grams;
-    groups.set(key, group);
+    const lines = card.iceLines && card.iceLines.length > 1 ? card.iceLines : [card];
+    for (const line of lines) {
+      const grams = Math.round(parseDecimal(line.kgToProduce) * GRAMS);
+      // Замовлення без льоду (лише інші товари): виробляти нема чого, плитки «0 кг» не робимо.
+      if (line.iceTypeId === null && grams === 0) continue;
+      const key = line.iceTypeId ?? "";
+      const group = groups.get(key) ?? { source: line, total: 0, left: 0, n: 0 };
+      group.total += grams;
+      group.n += 1;
+      if (card.status !== "packed") group.left += grams;
+      groups.set(key, group);
+    }
   }
   const byIce = [...groups.values()]
     .map((group) => ({

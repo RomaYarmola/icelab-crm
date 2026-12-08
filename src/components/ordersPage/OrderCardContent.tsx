@@ -141,7 +141,15 @@ export default function OrderCardContent({
         <OrderShipment orderId={order.id} card={shipment.card} actions={shipment.actions} />
       ) : null}
       {bankPayments ? <OrderPayments payments={bankPayments} /> : null}
-      {canChangePrice ? <OrderPriceForm orderId={order.id} action={actions.changePrice} /> : null}
+      {canChangePrice ? (
+        <OrderPriceForm
+          orderId={order.id}
+          lines={order.iceLines.flatMap((line) =>
+            line.itemId ? [{ itemId: line.itemId, name: line.iceTypeName ?? "Лід" }] : [],
+          )}
+          action={actions.changePrice}
+        />
+      ) : null}
       {permissions.canSetPaymentKind && actions.setPaymentKind ? (
         <OrderPaymentKindForm orderId={order.id} action={actions.setPaymentKind} />
       ) : null}

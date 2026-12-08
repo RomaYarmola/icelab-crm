@@ -33,6 +33,8 @@ export default function OrderItemsList({
     (item) => !(item.kind === "ice" && parseDecimal(item.qty) === 0 && items.length > 1),
   );
   const isBoxesOnly = shown.length < items.length;
+  // Кілька видів льоду (D269): ціна кожного видна в його позиції, спільної немає.
+  const severalIce = items.filter((item) => item.kind === "ice").length > 1;
   return (
     <section aria-labelledby="order-items" className="flex flex-col gap-3">
       <SectionTitle id="order-items">Позиції</SectionTitle>
@@ -62,7 +64,9 @@ export default function OrderItemsList({
           </Text>
         </div>
       ) : null}
-      {lockedPrice && !isBoxesOnly ? (
+      {lockedPrice && severalIce ? (
+        <Text variant="muted">Ціни кожного виду льоду зафіксовано при підтвердженні.</Text>
+      ) : lockedPrice && !isBoxesOnly ? (
         <Text variant="muted">
           {/* Після «Змінити ціну» це вже не ціна з підтвердження (Н8): пишемо, що вона чинна. */}
           {priceChanges && priceChanges.length > 0

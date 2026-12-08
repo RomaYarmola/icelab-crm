@@ -23,6 +23,17 @@ export interface BoxLineDraft {
   count: string;
 }
 
+/** Ще один вид льоду в замовленні, крім першого (D269). */
+export interface IceLineDraft {
+  key: number;
+  iceTypeId: string;
+  kgSold: string;
+  kgToProduce: string;
+  /** «Виготовити» виправили вручну: тоді його надсилаємо, інакше рахує сервер. */
+  produceTouched: boolean;
+  price: string;
+}
+
 /** Рядок «товар без типу» (рідкий азот): код, кількість і ціна за одиницю (порожня: за прайсом). */
 export interface ProductLineDraft {
   key: number;
@@ -46,10 +57,14 @@ export interface OrderFormValues {
   iceTypeId: string;
   kgSold: string;
   kgToProduce: string;
+  /** Інші види льоду, крім першого (D269). */
+  extraIce: IceLineDraft[];
   sourceId: string;
   deliveryMethod: string;
   /** Платна доставка, грн (D235); порожньо: безкоштовна чи входить у ціну. */
   deliveryPrice: string;
+  /** Оренда боксів, грн (D268): є лише там, де її принесла заявка з сайту. */
+  rentPrice: string;
   addressId: string;
   deliveryText: string;
   timeWindow: string;

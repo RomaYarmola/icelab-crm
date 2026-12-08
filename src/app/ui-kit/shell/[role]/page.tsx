@@ -275,6 +275,7 @@ async function previewRepeat(): Promise<OrderTemplate | null> {
     locationId: "preview-kyiv",
     iceTypeId: "ice-16",
     kgSold: "30.000",
+    extraIce: [],
     sourceId: "src-phone",
     deliveryMethod: "np",
     addressId: "ad2",

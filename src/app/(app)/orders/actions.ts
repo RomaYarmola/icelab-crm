@@ -144,6 +144,20 @@ function readProducts(formData: FormData): CreateOrderInput["products"] {
   return parsed as CreateOrderInput["products"];
 }
 
+/** Інші види льоду: приховане поле `extraIceJson` (вид, кг, виготовити, ціна). */
+function readExtraIce(formData: FormData): CreateOrderInput["extraIce"] {
+  const raw = readOptionalText(formData, "extraIceJson");
+  if (raw === null) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new ValidationError("Не вдалося прочитати види льоду.");
+  }
+  if (!Array.isArray(parsed)) throw new ValidationError("Не вдалося прочитати види льоду.");
+  return parsed as CreateOrderInput["extraIce"];
+}
+
 /** Поля нового замовлення з форми. Значення перевіряє схема всередині серверної функції. */
 function readCreateFields(formData: FormData): CreateOrderInput {
   return {
@@ -165,6 +179,7 @@ function readCreateFields(formData: FormData): CreateOrderInput {
     boxes: readBoxes(formData),
     boxSales: readBoxSales(formData),
     products: readProducts(formData),
+    extraIce: readExtraIce(formData),
     boxOwnership: optional(formData, "boxOwnership") as CreateOrderInput["boxOwnership"],
     paymentKind: optional(formData, "paymentKind") as CreateOrderInput["paymentKind"],
     comment: optional(formData, "comment"),
@@ -184,6 +199,7 @@ function readUpdateFields(formData: FormData): UpdateOrderInput {
     "sourceId",
     "addressId",
     "deliveryPrice",
+    "rentPrice",
     "deliveryText",
     "timeWindow",
     "recipientName",
@@ -210,6 +226,7 @@ function readUpdateFields(formData: FormData): UpdateOrderInput {
   if (formData.has("boxesJson")) patch.boxes = readBoxes(formData);
   if (formData.has("boxSalesJson")) patch.boxSales = readBoxSales(formData);
   if (formData.has("productsJson")) patch.products = readProducts(formData);
+  if (formData.has("extraIceJson")) patch.extraIce = readExtraIce(formData);
   if (formData.has("price")) patch.price = readOptionalText(formData, "price");
   return patch as UpdateOrderInput;
 }
@@ -317,10 +334,11 @@ export async function changeOrderPriceAction(
       await changeOrderPrice(getDb(), actor, readId(formData), {
         pricePerKg: readText(formData, "pricePerKg"),
         note: readText(formData, "note"),
+        itemId: readOptionalText(formData, "itemId"),
       });
       refresh();
     },
-    { success: "Ціну змінено.", values: echo(formData, ["pricePerKg", "note"]) },
+    { success: "Ціну змінено.", values: echo(formData, ["pricePerKg", "note", "itemId"]) },
   );
 }
 

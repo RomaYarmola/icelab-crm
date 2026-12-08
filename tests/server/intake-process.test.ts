@@ -573,6 +573,45 @@ describe("розбір заявки: підказка, чернетка, обр�
     void lvivId;
   });
 
+  it("кілька видів льоду в повідомленні (D269): одна чернетка, а прибраний із тексту вид зникає", async () => {
+    const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
+    const base = { client: { code, name_guess: null, confidence: 0.9 }, kg_sold: 10 };
+    const row = await message("ДСВ 10 кг 16 мм і 5 кг 3 мм, ще трохи 9 мм");
+    const first = await processIntakeMessage(t.db, row.id, {
+      claude: claudeReturning(
+        parsed({
+          ...base,
+          extra_ice: [
+            { ice_type: "3mm", kg_sold: 5 },
+            { ice_type: "9mm", kg_sold: 2 },
+          ],
+        }),
+      ).fn,
+    });
+    if (first.status !== "drafted") throw new Error("очікувалась чернетка");
+    const iceOf = async () =>
+      (await t.db.select().from(orderItems).where(eq(orderItems.orderId, first.orderId)))
+        .filter((item) => item.kind === "ice")
+        .sort((a, b) => a.sort - b.sort)
+        .map((item) => item.qty);
+    const [order] = await t.db.select().from(orders).where(eq(orders.id, first.orderId));
+    expect(order!.kgSold).toBe("15.000");
+    expect(await iceOf()).toEqual(["10.000", "5.000"]);
+    expect((order!.draftPayload as { unclear: string[] }).unclear.join(" ")).toContain(
+      "Лід не додано: 9mm (2 кг)",
+    );
+
+    await t.db
+      .update(intakeMessages)
+      .set({ parseStatus: "new", text: "ДСВ 10 кг 16 мм" })
+      .where(eq(intakeMessages.id, row.id));
+    await processIntakeMessage(t.db, row.id, { claude: claudeReturning(parsed(base)).fn });
+    expect(await iceOf()).toEqual(["10.000"]);
+    expect((await t.db.select().from(orders).where(eq(orders.id, first.orderId)))[0]!.kgSold).toBe(
+      "10.000",
+    );
+  });
+
   it("змінене повідомлення оновлює ту саму чернетку; після підтвердження не чіпає", async () => {
     const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
     const base = { client: { code, name_guess: null, confidence: 0.9 } };

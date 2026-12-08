@@ -61,6 +61,17 @@ const NAMES = {
     { name: "Міні 9 л", count: 1, boxTypeId: "box-9", clientOwnBoxId: null, isClient: false },
   ],
   addressText: "Київ, вул. Сагайдачного, 12",
+  iceLines: [
+    {
+      itemId: null,
+      iceTypeId: null,
+      iceTypeName: "16 мм",
+      kgSold: "30.000",
+      kgToProduce: "33.000",
+      price: "75.00",
+      priceManual: false,
+    },
+  ],
 };
 
 function orderRow(status: OrderStatus, overrides: Partial<OrderRow> = {}): OrderRow {
@@ -129,6 +140,10 @@ const ITEMS: ItemRow[] = [
     amount: "2250.00",
     boxTypeId: null,
     productId: null,
+    iceTypeId: null,
+    kgToProduce: null,
+    priceManual: null,
+    sort: 0,
     createdBy: null,
     createdAt: new Date("2026-11-12T08:00:00Z"),
     updatedAt: new Date("2026-11-12T08:00:00Z"),
@@ -144,6 +159,10 @@ const ITEMS: ItemRow[] = [
     amount: "150.00",
     boxTypeId: null,
     productId: null,
+    iceTypeId: null,
+    kgToProduce: null,
+    priceManual: null,
+    sort: 0,
     createdBy: null,
     createdAt: new Date("2026-11-12T08:01:00Z"),
     updatedAt: new Date("2026-11-12T08:01:00Z"),

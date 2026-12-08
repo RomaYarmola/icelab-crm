@@ -19,7 +19,7 @@ import { ORDER_STATUS_LABELS } from "@/constants/orders";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import { formatMoney, formatNumber, formatPricePerKg } from "@/utils/formatNumber";
 import { isIsoDate } from "@/utils/isoDate";
-import { computeKgToProduce, lineAmount, parseDecimal, sumAmounts } from "@/utils/orderMath";
+import { computeLinesProduce, lineAmount, parseDecimal, sumAmounts } from "@/utils/orderMath";
 import MainButton from "../shared/buttons/MainButton";
 import Card from "../shared/cards/Card";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
@@ -39,6 +39,7 @@ import {
 } from "./orderFormClient";
 import OrderBoxesField from "./OrderBoxesField";
 import OrderBoxSalesField from "./OrderBoxSalesField";
+import OrderIceLinesField from "./OrderIceLinesField";
 import OrderProductsField from "./OrderProductsField";
 import type {
   OrderFormActions,
@@ -68,6 +69,8 @@ interface OrderFormProps {
   policy?: EditPolicy;
   /** Для `edit`: поточна ціна за кг (рядок бази) для підказки; без неї підказки про ціну немає. */
   currentPrice?: string | null;
+  /** Для `edit`: записані ціни інших видів льоду (id виду → ціна), D269. */
+  currentIcePrices?: Record<string, string>;
   /** Для `edit`: чи записане «виготовити» є підказкою й яка надбавка в клієнта зараз. */
   produce?: EditProduceContext;
   /** Для `create`: найраніша дозволена дата (ТЗ 6.3: учора для власника, сьогодні для менеджера). */
@@ -103,6 +106,7 @@ export default function OrderForm({
   initialClient,
   policy = CREATE_POLICY,
   currentPrice,
+  currentIcePrices,
   produce,
   minDate,
   canSeeInternal,
@@ -265,6 +269,42 @@ export default function OrderForm({
   const ownBoxesLoaded = ownBoxesResult?.key === clientId;
   const ownBoxes = ownBoxesLoaded ? ownBoxesResult.data : [];
 
+  // Ціни за прайсом для інших видів льоду (D269): для підказки в полі й для суми.
+  const extraTypeIds = values.extraIce.map((line) => line.iceTypeId).filter(Boolean);
+  const extraKey = JSON.stringify([clientId, values.orderDate, extraTypeIds]);
+  const [extraPricing, setExtraPricing] = useState<{
+    key: string;
+    data: Record<string, string>;
+  } | null>(null);
+  useEffect(() => {
+    const [client, date, types] = JSON.parse(extraKey) as [string, string, string[]];
+    if (!canSeeMoney || !client || !isIsoDate(date) || types.length === 0) return;
+    let isCurrent = true;
+    Promise.all(
+      types.map(async (iceTypeId) => {
+        const result = await actions.pricing({
+          clientId: client,
+          iceTypeId,
+          orderDate: date,
+          deliveryMethod: null,
+        });
+        return [iceTypeId, result?.pricePerKg ?? ""] as const;
+      }),
+    ).then((entries) => {
+      if (isCurrent) setExtraPricing({ key: extraKey, data: Object.fromEntries(entries) });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [canSeeMoney, extraKey, actions]);
+  const listPrices = extraPricing?.key === extraKey ? extraPricing.data : {};
+  /** Ціна іншого виду, якщо її не вписали: записана в замовленні, інакше за прайсом. */
+  const autoIcePrice = (iceTypeId: string): string => {
+    const saved = isCreate || clientChanged ? undefined : currentIcePrices?.[iceTypeId];
+    const value = saved ?? listPrices[iceTypeId];
+    return value ? String(parseDecimal(value)) : "";
+  };
+
   const duplicatesKey = JSON.stringify([clientId, values.orderDate, values.iceTypeId]);
   const [duplicatesResult, setDuplicatesResult] = useState<{
     key: string;
@@ -319,6 +359,14 @@ export default function OrderForm({
       locationId: source.locationId,
       iceTypeId: source.iceTypeId ?? "",
       kgSold: String(parseDecimal(source.kgSold)),
+      extraIce: source.extraIce.map((line, index) => ({
+        key: index + 1,
+        iceTypeId: line.iceTypeId,
+        kgSold: String(parseDecimal(line.kgSold)),
+        kgToProduce: "",
+        produceTouched: false,
+        price: "",
+      })),
       sourceId: source.sourceId ?? "",
       deliveryMethod: source.deliveryMethod,
       addressId: source.addressId ?? "",
@@ -381,10 +429,32 @@ export default function OrderForm({
   // Надбавка нового клієнта приходить разом із ціною, свого вже передала сторінка зміни.
   const percent =
     isCreate || clientChanged ? (pricing?.markupPercent ?? 0) : (produce?.markupPercent ?? 0);
-  const suggestedToProduce = computeKgToProduce(kg, percent, maxKg);
+  const suggestions = computeLinesProduce(
+    [values.kgSold, ...values.extraIce.map((line) => line.kgSold)].map((value) => {
+      const number = parseDecimal(value);
+      return Number.isFinite(number) ? number : 0;
+    }),
+    percent,
+    maxKg,
+  );
+  const suggestedToProduce = suggestions[0]!;
   const showsSuggestion =
     !toProduceTouched && (isCreate ? suggestedToProduce > 0 : produceState === "recalculated");
   const toProduceShown = showsSuggestion ? String(suggestedToProduce) : values.kgToProduce;
+  // «Виготовити» інших видів (D269): за тими самими правилами, що й сервер.
+  const extraProduceShown = values.extraIce.map((line, index) => {
+    if (line.produceTouched) return line.kgToProduce;
+    const saved =
+      defaults.extraIce.find((entry) => entry.iceTypeId === line.iceTypeId) ??
+      (defaults.iceTypeId === line.iceTypeId ? defaults : undefined);
+    const wasSuggested =
+      produce?.suggestedByType?.[line.iceTypeId] ??
+      (line.iceTypeId === defaults.iceTypeId && produce?.suggested === true);
+    if (!isCreate && saved && (produceState === "unchanged" || !wasSuggested)) {
+      return saved.kgToProduce;
+    }
+    return suggestions[index + 1]! > 0 ? String(suggestions[index + 1]) : "";
+  });
 
   const manualPrice = price.trim() === "" ? null : parseDecimal(price);
   const autoPrice = pricing?.pricePerKg ? parseDecimal(pricing.pricePerKg) : null;
@@ -421,11 +491,19 @@ export default function OrderForm({
   }
   const chargesDelivery = canChargeDelivery(values.deliveryMethod);
   const deliveryPrice = parseDecimal(values.deliveryPrice);
+  const rentPrice = parseDecimal(values.rentPrice);
+  const extraIceTotals = values.extraIce.map((line) => {
+    const qty = parseDecimal(line.kgSold);
+    const unit = parseDecimal(line.price.trim() || autoIcePrice(line.iceTypeId));
+    return qty > 0 && unit > 0 ? lineAmount(qty, unit) : "0.00";
+  });
   const total = sumAmounts([
     lineAmount(Number.isFinite(kg) ? kg : 0, effectivePrice),
+    ...extraIceTotals,
     ...boxSalesTotals,
     ...productTotals,
     chargesDelivery && deliveryPrice > 0 ? lineAmount(1, deliveryPrice) : "0.00",
+    rentPrice > 0 ? lineAmount(1, rentPrice) : "0.00",
   ]);
 
   const coreLocked = policy.core === "none";
@@ -567,6 +645,19 @@ export default function OrderForm({
           />
         </fieldset>
       ) : null}
+
+      <fieldset disabled={isDisabled} className="flex min-w-0 flex-col gap-4 border-0 p-0">
+        <OrderIceLinesField
+          lines={values.extraIce}
+          onChange={(lines) => set("extraIce", lines)}
+          iceTypes={options.iceTypes}
+          mainIceTypeId={values.iceTypeId}
+          produceShown={extraProduceShown}
+          pricePlaceholder={autoIcePrice}
+          showPrices={canSeeMoney}
+          priceLocked={priceLocked}
+        />
+      </fieldset>
 
       {isCreate && duplicates.length > 0 ? (
         <div
@@ -759,6 +850,17 @@ export default function OrderForm({
           ownBoxesLoaded={ownBoxesLoaded}
           clientId={clientId}
         />
+        {canSeeMoney && defaults.rentPrice !== "" ? (
+          <CustomizedInput
+            name="rentPrice"
+            label="Оренда бокса, ₴"
+            inputMode="decimal"
+            autoComplete="off"
+            value={values.rentPrice}
+            onChange={(event) => set("rentPrice", event.target.value)}
+            hint="За всі орендовані бокси, входить у суму замовлення. Порожнє поле прибирає оренду."
+          />
+        ) : null}
         <SectionTitle>Інші товари</SectionTitle>
         <OrderProductsField
           lines={values.products}

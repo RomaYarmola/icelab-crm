@@ -70,6 +70,7 @@ export function patchFromEdit({ before, after, order }: Context): {
   if (differs("paymentKind") && next.paymentKind !== "unknown")
     patch.paymentKind = next.paymentKind;
 
+  if (listed("extraIce")) patch.extraIce = next.extraIce ?? [];
   if (listed("boxSales")) patch.boxSales = next.boxSales ?? [];
   if (listed("products")) patch.products = next.products ?? [];
   if (listed("kgToProduce")) {

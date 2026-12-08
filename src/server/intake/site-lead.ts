@@ -11,12 +11,17 @@ import { buildDraft } from "./draft";
 import { kyivDay, loadDictionaries } from "./prompt";
 import { locations } from "@/db/schema";
 import type { ParseResult } from "./schema";
-import { LOCATION_PENDING_NOTE, REPEAT_CONTACT_NOTE } from "@/constants/intake";
+import { LOCATION_PENDING_NOTE, QUICK_ORDER_NOTE, REPEAT_CONTACT_NOTE } from "@/constants/intake";
+import { loadSiteBoxTypes, planSiteBoxes, siteMoneyNote, siteTotalWarning } from "./site-boxes";
 
 /**
  * Заявки з форми на сайті icelab.com.ua (B11, ТЗ 8.1, D141, D146): сайт надсилає `{lead, message,
  * receivedAt}`, а ми створюємо чернетку замовлення з джерелом «Сайт». Позиції розбираємо простими
- * правилами (без Claude): рядок із «3/16/19 мм» і кілограмами це лід, решта йде в коментар.
+ * правилами (без Claude): рядок із «3/16/19 мм» і кілограмами це лід (видів може бути кілька),
+ * рядок із `box` це бокс (`site-boxes.ts`), товар із тією ж назвою, що в довіднику CRM, стає
+ * позицією замовлення, а решта йде в коментар (D269: чужих товарів у замовленні не буває).
+ * Ціни беремо з прайсу CRM, а не з сайту; якщо сума не збігається з тією, що бачив покупець,
+ * чернетка про це попереджає.
  * Клієнта шукаємо за телефоном; не знайдений чи їх кілька: чернетка отримує «Новий клієнт», а
  * справжнього обирає менеджер (нового автоматично не створюємо). Однакова заявка (той самий телефон у
  * межах 10 хвилин) повторно чернетку не створює.
@@ -32,6 +37,16 @@ const itemSchema = z
     quantity: numberLike.optional(),
     unit: z.string().max(30).optional(),
     price: numberLike.optional(),
+    // Бокс у кошику сайту; незрозуміле значення не відкидає заявку, рядок піде в коментар.
+    box: z
+      .object({
+        mode: z.enum(["rent", "buy", "own"]),
+        sizeKg: numberLike.optional(),
+        rent: numberLike.optional(),
+        deposit: numberLike.optional(),
+      })
+      .optional()
+      .catch(undefined),
   })
   .passthrough();
 
@@ -47,6 +62,10 @@ export const siteLeadSchema = z.object({
       delivery: z.string().max(300).optional(),
       comment: z.string().max(2000).optional(),
       items: z.array(itemSchema).max(30).optional(),
+      /** Сума, яку сайт показав покупцю (з заставою за бокс). */
+      total: numberLike.optional().catch(undefined),
+      /** «Швидке замовлення»: покупець не вказував кількість. */
+      quickOrder: z.boolean().optional().catch(undefined),
     })
     .passthrough(),
   message: z.string().max(4000).optional(),
@@ -125,28 +144,61 @@ export function locationFromText(text: string | undefined): "kyiv" | "lviv" {
   return /льв[іо]в/i.test(text ?? "") ? "lviv" : "kyiv";
 }
 
-/** Лід (кг і тип) і решта позицій текстом із рядків заявки. */
+/** Товар із довідника CRM: у замовлення потрапляють лише вони (D269). */
+export type ProductRef = { code: string; name: string; unit: string };
+
+const itemText = (item: z.infer<typeof itemSchema>): string => {
+  const quantity = num(item.quantity);
+  return [(item.title ?? "").trim(), quantity !== null ? `× ${quantity}` : null, item.unit]
+    .filter(Boolean)
+    .join(" ");
+};
+
+/** Назва для порівняння: без регістру, лапок і зайвих пробілів. */
+const plainName = (name: string) =>
+  name
+    .toLocaleLowerCase("uk")
+    .replace(/[«»"“”]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Рядки заявки: лід за видами (перший у `ice` і `kg`, решта в `extra`), товари з довідника CRM у
+ * `products`, а все інше текстом у `rest`. Лід сайт шле в кілограмах, тому рядок у штуках (набір
+ * із «16 мм» у назві) це не лід. Товар упізнаємо лише за тією самою назвою й одиницею.
+ */
 export function summarizeItems(
   items: z.infer<typeof itemSchema>[] | undefined,
   iceTypes: IceTypeRef[],
+  catalog: ProductRef[] = [],
 ) {
-  let kg = 0;
-  let ice: ParseResult["ice_type"] = null;
+  const iceByCode = new Map<string, number>();
+  const products: { product_code: string; qty: number }[] = [];
   const rest: string[] = [];
   for (const item of items ?? []) {
     const title = (item.title ?? "").trim();
     const quantity = num(item.quantity);
-    const code = iceCodeFromTitle(title, iceTypes);
-    if (code && quantity !== null && (!ice || ice === code)) {
-      ice = code;
-      kg += quantity;
-    } else if (title || quantity !== null) {
-      rest.push(
-        [title, quantity !== null ? `× ${quantity}` : null, item.unit].filter(Boolean).join(" "),
-      );
+    const unit = (item.unit ?? "").trim().toLocaleLowerCase("uk");
+    const code = unit === "шт" ? null : iceCodeFromTitle(title, iceTypes);
+    if (code && quantity) {
+      iceByCode.set(code, (iceByCode.get(code) ?? 0) + quantity);
+      continue;
     }
+    const product = catalog.find(
+      (candidate) =>
+        plainName(candidate.name) === plainName(title) && (!unit || candidate.unit === unit),
+    );
+    if (product && quantity) products.push({ product_code: product.code, qty: quantity });
+    else if (title || quantity !== null) rest.push(itemText(item));
   }
-  return { kg: kg > 0 ? kg : null, ice, rest };
+  const [first, ...others] = [...iceByCode.entries()];
+  return {
+    kg: first?.[1] ?? null,
+    ice: first?.[0] ?? null,
+    extra: others.map(([code, kg]) => ({ ice_type: code, kg_sold: kg })),
+    products,
+    rest,
+  };
 }
 
 /** Автор чернеток із сайту: перший активний власник (замовлення створює система від його імені). */
@@ -291,16 +343,35 @@ export async function receiveSiteLead(
     const client = await clientByPhone(txDb, phone);
     const repeat = client !== null || (await hadEarlierLead(txDb, phone, inserted[0]!.id));
     const dictionaries = await loadDictionaries(txDb);
-    const items = summarizeItems(lead.items, dictionaries.iceTypes);
+    const items = summarizeItems(
+      lead.items?.filter((item) => !item.box),
+      dictionaries.iceTypes,
+      dictionaries.products,
+    );
+    const boxes = planSiteBoxes(
+      lead.items?.filter((item) => item.box) ?? [],
+      await loadSiteBoxTypes(txDb),
+    );
+    items.rest.push(...boxes.unmapped.map(itemText).filter(Boolean));
+    const siteTotal = num(lead.total) || null;
+    const method = methodFromText(lead.delivery);
+    const delivery = lead.delivery?.trim();
+    // Кошик сайту шле «місто, адреса» без способу доставки: тоді в чернетці адресу нема куди
+    // покласти, і щоб менеджер її не загубив, дописуємо в коментар.
+    const hasAddressField = method === "np" || method === "our_delivery";
+    // Сирий текст повідомлення лише коли заявка порожня: у ньому є ціни, а коментар замовлення
+    // бачить цех.
+    const isBare = !lead.comment && !lead.items?.length;
     const notes = [
       lead.type && lead.type.toLowerCase() !== "замовлення" ? `Тип заявки: ${lead.type}.` : null,
       lead.comment?.trim() || null,
+      delivery && !hasAddressField && method !== "pickup" ? `Отримання: ${delivery}.` : null,
       items.rest.length > 0 ? `Позиції: ${items.rest.join("; ")}.` : null,
+      ...boxes.notes,
       lead.messenger ? `Месенджер: ${lead.messenger}.` : null,
-      message && !lead.comment ? `Повідомлення: ${message.slice(0, 500)}` : null,
+      message && isBare ? `Повідомлення: ${message.slice(0, 500)}` : null,
     ].filter(Boolean);
 
-    const method = methodFromText(lead.delivery);
     const parsed: ParseResult = {
       client: client
         ? { code: client.code, name_guess: lead.name ?? null, confidence: 1 }
@@ -308,13 +379,16 @@ export async function receiveSiteLead(
       order_date: null,
       kg_sold: items.kg,
       ice_type: items.ice,
+      ...(items.extra.length > 0 ? { extra_ice: items.extra } : {}),
       box: { type_code: null, count: null, ownership: null },
+      ...(boxes.sales.length > 0 ? { box_sales: boxes.sales } : {}),
+      ...(items.products.length > 0 ? { extra_products: items.products } : {}),
       delivery: {
         method,
         city: null,
         np_warehouse_number: null,
         np_kind: method === "np" ? npKindFromText(lead.delivery) : null,
-        address: method === "np" || method === "our_delivery" ? (lead.delivery ?? null) : null,
+        address: hasAddressField ? (lead.delivery ?? null) : null,
         time_window: null,
         recipient_name: lead.name ?? null,
         recipient_phone: phone,
@@ -325,6 +399,9 @@ export async function receiveSiteLead(
         "Заявка з сайту: перевірте позиції й клієнта.",
         LOCATION_PENDING_NOTE,
         ...(repeat ? [REPEAT_CONTACT_NOTE] : []),
+        ...(items.rest.length > 0
+          ? [`Не додано в замовлення, бо такого немає в CRM: ${items.rest.join("; ")}.`]
+          : []),
       ],
     };
     const draft = await buildDraft(txDb, parsed, {
@@ -333,14 +410,29 @@ export async function receiveSiteLead(
       dictionaries,
       sourceCode: "site",
     });
-    const created = await createOrder(txDb, author, draft.input);
+    const created = await createOrder(txDb, author, {
+      ...draft.input,
+      ...(boxes.tare.length > 0 ? { boxes: boxes.tare } : {}),
+      ...(boxes.rentItems.length > 0 ? { items: boxes.rentItems } : {}),
+      internalComment: siteMoneyNote(siteTotal, boxes.deposit),
+    });
+    const [saved] = await tx
+      .select({ total: orders.total })
+      .from(orders)
+      .where(eq(orders.id, created.id));
+    const warning = siteTotalWarning(siteTotal, boxes.deposit, Number(saved!.total));
+    const unclear = [
+      ...draft.unclear,
+      ...(lead.quickOrder && lead.items?.length ? [QUICK_ORDER_NOTE] : []),
+      ...(warning ? [warning] : []),
+    ];
     await withActor(txDb, author.id, (inner) =>
       inner
         .update(orders)
         .set({
           draftPayload: {
             source: "site",
-            unclear: draft.unclear,
+            unclear,
             isPlaceholder: draft.isPlaceholder,
             locationPending: true,
             repeat,

@@ -45,6 +45,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     // Приховані значення довідників, що вже стоять у замовленні, лишаються у виборі (D247).
     getClientFormOptions(db, user, [
       order.iceTypeId,
+      ...order.iceLines.map((line) => line.iceTypeId),
       order.sourceId,
       ...order.boxLines.map((line) => line.boxTypeId),
     ]),
@@ -55,6 +56,14 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   // Поточна ціна за кг для підказки: лише тим, хто бачить гроші (позиція «Лід» без ціни не прийшла б).
   const currentPrice =
     order.pricePerKgSnapshot ?? order.items.find((item) => item.kind === "ice")?.price ?? null;
+  // Записані ціни інших видів льоду (D269): теж лише тим, хто бачить гроші.
+  const currentIcePrices = Object.fromEntries(
+    order.iceLines
+      .slice(1)
+      .flatMap((line) =>
+        line.iceTypeId && line.price !== undefined ? [[line.iceTypeId, line.price]] : [],
+      ),
+  );
 
   return (
     <OrderFormContent
@@ -72,6 +81,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       initialClient={{ id: order.clientId, code: order.clientCode, name: order.clientName }}
       policy={policy}
       currentPrice={currentPrice}
+      currentIcePrices={currentIcePrices}
       produce={produce}
       canSeeInternal={order.internalComment !== undefined}
       canSeeMoney={can(user.role, "order_money", "read")}

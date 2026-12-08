@@ -5,6 +5,7 @@ import {
 } from "@/constants/orders";
 import type { OrderCardView } from "@/server/order-views";
 import { formatDateTime } from "@/utils/formatDate";
+import { describeIce } from "@/utils/iceLines";
 import { formatKg } from "@/utils/formatNumber";
 import { formatIsoDate } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
@@ -24,13 +25,30 @@ export default function OrderSummary({ order }: { order: OrderCardView }) {
     {
       label: "Лід",
       value:
-        [order.iceTypeName, sold > 0 ? formatKg(sold) : null].filter(Boolean).join(", ") || null,
+        order.iceLines.length > 1
+          ? describeIce(
+              order.iceLines.map((line) => ({
+                name: line.iceTypeName,
+                kg: parseDecimal(line.kgSold),
+              })),
+            )
+          : [order.iceTypeName, sold > 0 ? formatKg(sold) : null].filter(Boolean).join(", ") ||
+            null,
     },
     {
       label: "Виготовити",
       value:
         toProduce > 0
-          ? `${formatKg(toProduce)}${toProduce !== sold && percent > 0 ? ` (надбавка ${percent}%)` : ""}`
+          ? `${
+              order.iceLines.length > 1
+                ? describeIce(
+                    order.iceLines.map((line) => ({
+                      name: line.iceTypeName,
+                      kg: parseDecimal(line.kgToProduce),
+                    })),
+                  )
+                : formatKg(toProduce)
+            }${toProduce !== sold && percent > 0 ? ` (надбавка ${percent}%)` : ""}`
           : null,
     },
     { label: "Спосіб доставки", value: DELIVERY_METHOD_LABELS[order.deliveryMethod] },
