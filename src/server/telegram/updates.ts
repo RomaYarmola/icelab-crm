@@ -3,7 +3,8 @@ import { withActor } from "@/db/actor";
 import { intakeMessages, locations, orders, profiles, telegramLinkCodes } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { getPublicUrl } from "../box-labels";
-import { NOT_DRAFT_NOTE } from "../intake/process";
+import { listOtherOrders } from "../intake/edit";
+import { NOT_DRAFT_NOTE, otherOrdersOf } from "../intake/process";
 import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
 import { sendMessage } from "./client";
 import { canDeliverOrders } from "../permissions";
@@ -199,18 +200,20 @@ function topicOf(settings: TelegramSettings, threadId: number | undefined): "kyi
   return null;
 }
 
-/** Чому правку не застосовано, словами для групи (D272). */
+/** Чому правку не застосовано, словами для групи (D272), разом з іншими днями (D273). */
 async function notAppliedText(
   db: AnyPgDatabase,
+  message: typeof intakeMessages.$inferSelect,
   order: { id: string; number: number | null; status: string; deletedAt: Date | null },
 ): Promise<string> {
   const base = await getPublicUrl(db);
   const number = order.number ?? "—";
-  if (order.deletedAt) {
-    return `Чернетку № ${number} уже відхилено: зміни з повідомлення не застосовано. Якщо замовлення потрібне, створіть його в CRM: ${base}/orders/new`;
-  }
   const state = order.status === "cancelled" ? "скасоване" : "вже підтверджене";
-  return `Замовлення № ${number} ${state}: зміни з повідомлення не застосовано. Якщо треба, змініть у CRM: ${base}/orders/${order.id}`;
+  const first = order.deletedAt
+    ? `Чернетку № ${number} уже відхилено: зміни з повідомлення не застосовано. Якщо замовлення потрібне, створіть його в CRM: ${base}/orders/new`
+    : `Замовлення № ${number} ${state}: зміни з повідомлення не застосовано. Якщо треба, змініть у CRM: ${base}/orders/${order.id}`;
+  const rest = listOtherOrders(await otherOrdersOf(db, message, order.id));
+  return rest ? `${first}\nІнші замовлення з цього повідомлення теж не змінено: ${rest}.` : first;
 }
 
 /**
@@ -246,7 +249,7 @@ async function handleEdit(
         .set({ text, parseError: NOT_DRAFT_NOTE })
         .where(eq(intakeMessages.id, message.id));
       if (order && !same && message.telegramChatId !== null) {
-        await reply(db, deps, message.telegramChatId, await notAppliedText(db, order), {
+        await reply(db, deps, message.telegramChatId, await notAppliedText(db, message, order), {
           threadId: message.telegramThreadId ?? undefined,
           replyTo: message.telegramMessageId ?? undefined,
         });
