@@ -1,11 +1,9 @@
 import { defineConfig } from "drizzle-kit";
+import { loadScriptEnv } from "./scripts/_env-file";
 
-// drizzle-kit сам не читає .env.local, тому підвантажуємо його вручну (Node 20.12+).
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // Файлу ще немає: DATABASE_URL може прийти зі змінних оболонки.
-}
+// drizzle-kit сам змінні з файлу не читає, тому підвантажуємо їх так само, як скрипти:
+// .env.local або файл із ENV_FILE (наприклад, ENV_FILE=.env.staging.local npm run db:migrate).
+loadScriptEnv();
 
 export default defineConfig({
   dialect: "postgresql",

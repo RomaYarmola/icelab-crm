@@ -18,6 +18,7 @@
     "db:seed": "tsx scripts/db-seed.ts",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:smoke": "tsx scripts/db-smoke.ts",
+    "staging:wipe": "tsx scripts/staging-wipe.ts",
     "user:create": "tsx scripts/user-create.ts",
     "user:seed-dev": "tsx scripts/user-seed-dev.ts",
     "clients:seed-dev": "tsx scripts/clients-seed-dev.ts",
