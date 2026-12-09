@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyAddress,
   extractPhones,
+  MANAGER_FULL_NAMES,
   parseApplication,
   parseClientPrice,
   parseClientStatus,
@@ -92,11 +93,13 @@ describe("довідники клієнта", () => {
     expect(parseClientStatus("Невідомий")).toBeNull();
   });
 
-  it("менеджер: відомі імена в будь-якому регістрі, інші лишаються текстом (Влад)", () => {
+  it("менеджер: відомі імена в будь-якому регістрі, інші лишаються текстом", () => {
     expect(parseManagerName("Дарина")).toEqual({ kind: "known", name: "Дарина" });
     expect(parseManagerName("дарина")).toEqual({ kind: "known", name: "Дарина" });
     expect(parseManagerName(" РОМАН ")).toEqual({ kind: "known", name: "Роман" });
-    expect(parseManagerName("Влад")).toEqual({ kind: "unknown", text: "Влад" });
+    expect(parseManagerName("влад")).toEqual({ kind: "known", name: "Влад" });
+    expect(MANAGER_FULL_NAMES["Влад"]).toBe("Владислав Литвиненко");
+    expect(parseManagerName("Хтось")).toEqual({ kind: "unknown", text: "Хтось" });
     expect(parseManagerName("")).toEqual({ kind: "empty" });
   });
 

@@ -6,6 +6,7 @@ import {
   parseIceType,
   parseKg,
   parseLegacyPayment,
+  planPayment,
   parseOrderStatus,
 } from "@/migration/order-fields";
 
@@ -100,6 +101,30 @@ describe("оплата в замовленні (D83)", () => {
     expect(parseLegacyPayment("на ФОП")).toEqual({ kind: "text", text: "на ФОП" });
     expect(parseLegacyPayment("")).toEqual({ kind: "none" });
     expect(parseLegacyPayment(0)).toEqual({ kind: "none" });
+  });
+});
+
+describe("що робимо з оплатою (D83, D281)", () => {
+  it("київське число це готівка, а львівське поки лише примітка", () => {
+    expect(planPayment("kyiv", { kind: "amount", amount: 1500 })).toEqual({
+      kind: "cash",
+      amount: 1500,
+    });
+    expect(planPayment("lviv", { kind: "amount", amount: 1500 })).toEqual({
+      kind: "note",
+      text: "Оплата в таблиці: 1500",
+    });
+  });
+
+  it("«оплачено» без суми, текст і порожнє не дають готівки в жодному місті", () => {
+    for (const location of ["kyiv", "lviv"] as const) {
+      expect(planPayment(location, { kind: "paid" })).toEqual({ kind: "paid_mark" });
+      expect(planPayment(location, { kind: "none" })).toEqual({ kind: "none" });
+      expect(planPayment(location, { kind: "text", text: "на ФОП" })).toEqual({
+        kind: "note",
+        text: "Оплата в таблиці: на ФОП",
+      });
+    }
   });
 });
 

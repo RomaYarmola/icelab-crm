@@ -106,14 +106,23 @@ export function parseClientStatus(value: unknown): ClientStatusCode | null {
   }
 }
 
-/** Менеджери з таблиць (профілі в CRM відповідають їм за ім'ям). Інші імена («Влад») профілем не стають. */
-export const KNOWN_MANAGERS = ["Олексій", "Роман", "Дарина"] as const;
+/**
+ * Менеджери з таблиць, як їх пишуть у клітинках. «Влад» це Владислав Литвиненко (відповідь Романа
+ * 09.12.2026, D281). Чи є профіль у CRM, цей розбір не знає: перенос шукає профіль за ім'ям, а якщо
+ * його ще немає (для Влада Роман не передав доступ), менеджера не вказує, а ім'я пише в примітку.
+ */
+export const KNOWN_MANAGERS = ["Олексій", "Роман", "Дарина", "Влад"] as const;
 export type KnownManager = (typeof KNOWN_MANAGERS)[number];
+
+/** Повні імена, якщо вони відомі: для пошуку профілю. */
+export const MANAGER_FULL_NAMES: Partial<Record<KnownManager, string>> = {
+  Влад: "Владислав Литвиненко",
+};
 
 export type ManagerName =
   | { kind: "empty" }
   | { kind: "known"; name: KnownManager }
-  /** Невідоме ім'я: менеджера не вказуємо, ім'я пишемо в примітку (питання 13). */
+  /** Невідоме ім'я: менеджера не вказуємо, ім'я пишемо в примітку. */
   | { kind: "unknown"; text: string };
 
 export function parseManagerName(value: unknown): ManagerName {

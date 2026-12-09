@@ -1,4 +1,5 @@
 import { cellNumber, cellText } from "./cells";
+import type { SourceLocation } from "./client-merge";
 
 /**
  * Поля замовлення з таблиць (міграція B7, D82–D84). Чисті функції без бази: на вхід клітинка, на
@@ -126,6 +127,38 @@ export function parseLegacyPayment(value: unknown): LegacyPayment {
   if (amount !== null) return amount > 0 ? { kind: "amount", amount } : { kind: "none" };
   if (/^оплачен/i.test(text)) return { kind: "paid" };
   return { kind: "text", text };
+}
+
+/**
+ * У яких таблицях число в «Оплаті» це готівка. Роман відповів 09.12.2026 (D281): у київській
+ * позначають готівку, оплати на ФОП ведуться окремо. Про львівську відповіді немає, тому там суму
+ * лишаємо в примітці; коли Роман підтвердить, достатньо додати `"lviv"` сюди.
+ */
+export const CASH_PAYMENT_LOCATIONS: readonly SourceLocation[] = ["kyiv"];
+
+export type PaymentPlan =
+  | { kind: "none" }
+  /** Запис готівки на цю суму (дата замовлення, примітка «міграція», автор власник). */
+  | { kind: "cash"; amount: number }
+  /** Слово «оплачено» без суми: дата оплати без запису готівки (D83). */
+  | { kind: "paid_mark" }
+  /** Сума чи текст не можна вважати готівкою: іде в примітку замовлення. */
+  | { kind: "note"; text: string };
+
+/** Що робимо з оплатою замовлення з таблиці цього міста (D83, D281). */
+export function planPayment(location: SourceLocation, payment: LegacyPayment): PaymentPlan {
+  switch (payment.kind) {
+    case "none":
+      return { kind: "none" };
+    case "paid":
+      return { kind: "paid_mark" };
+    case "amount":
+      return CASH_PAYMENT_LOCATIONS.includes(location)
+        ? { kind: "cash", amount: payment.amount }
+        : { kind: "note", text: `Оплата в таблиці: ${payment.amount}` };
+    case "text":
+      return { kind: "note", text: `Оплата в таблиці: ${payment.text}` };
+  }
 }
 
 // ---------- Кілограми ----------
