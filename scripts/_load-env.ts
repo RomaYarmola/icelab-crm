@@ -1,6 +1,15 @@
-// Підвантажує .env.local для скриптів (tsx сам його не читає). Імпортувати першим.
+// Підвантажує змінні середовища для скриптів (tsx сам файл не читає). Імпортувати першим.
+// За замовчуванням це .env.local; інше середовище задає змінна ENV_FILE, наприклад:
+//   ENV_FILE=.env.staging.local npm run db:migrate
+import { loadScriptEnv } from "./_env-file";
+
 try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // Файлу немає: змінні можуть прийти з оболонки.
+  const file = loadScriptEnv();
+  if (file) {
+    console.log(`Змінні середовища з файлу ${file} (APP_ENV=${process.env.APP_ENV}).`);
+  }
+} catch (error) {
+  // Без цього Node показав би стек помилки замість одного зрозумілого рядка.
+  console.error("Помилка:", error instanceof Error ? error.message : error);
+  process.exit(1);
 }
