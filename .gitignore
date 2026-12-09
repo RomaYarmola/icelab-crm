@@ -34,6 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# XLSX з Google Таблиць для міграції (D87): справжні клієнти й телефони, лише локально
+/data/migration/
+
 # vercel
 .vercel
 
