@@ -57,6 +57,16 @@ describe("клієнт Нової Пошти (B10, D122, D123)", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("обмеження частоти (з одруком Нової Пошти): позначка, український текст, повтору немає", async () => {
+    const fetchImpl = vi.fn(() => reply({ success: false, errors: ["To many requests"] }));
+    const error = await callNp(ctx.db, CALL, { apiKey: "k", fetchImpl: fetchImpl as never }).catch(
+      (reason: unknown) => reason as NpError,
+    );
+    expect(error).toMatchObject({ isRateLimit: true, errors: ["To many requests"] });
+    expect((error as NpError).message).toContain("обмежила кількість запитів");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("мережева помилка: три спроби, потім помилка з позначкою мережі", async () => {
     const fetchImpl = vi.fn(() => Promise.reject(new TypeError("fetch failed")));
     const error = await callNp(ctx.db, CALL, {

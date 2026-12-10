@@ -201,7 +201,7 @@ describe("повернення боксів Новою Поштою (B17)", () =
         now: NOW,
         api: { apiKey: "k", fetchImpl: fetchImpl as never, retryDelayMs: 0 },
       }),
-    ).rejects.toThrow("To many requests");
+    ).rejects.toThrow("обмежила кількість запитів");
     expect(await t.db.select().from(shipmentReturns)).toEqual([]);
   });
 

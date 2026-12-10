@@ -117,6 +117,30 @@ describe("довідники Нової Пошти: порційне оновл�
     expect((await getSyncStatus(t.db)).storedCities).toBe(501);
   });
 
+  it("обмеження частоти посеред прогону: не помилка, сторінка лишається, далі продовжує (D284)", async () => {
+    const pages = { cities: [fullPage((i) => city(i)), [city(501)]], warehouses: [[]] };
+    const normal = fakeNp(pages);
+    let isLimited = true;
+    const fetchImpl = vi.fn((url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string) as { methodProperties: { Page: string } };
+      return isLimited && body.methodProperties.Page === "2"
+        ? Promise.resolve(
+            new Response(JSON.stringify({ success: false, errors: ["To many requests"] })),
+          )
+        : normal(url, init);
+    });
+    const options = { apiKey: "k", fetchImpl: fetchImpl as never, retryDelayMs: 0 };
+
+    const stopped = await runDirectorySync(t.db, { api: options });
+    expect(stopped).toMatchObject({ status: "limited", phase: "cities", page: 2, loadedPages: 1 });
+    expect(await t.db.select().from(npCities)).toHaveLength(NP_PAGE_SIZE);
+
+    isLimited = false;
+    const finished = await runDirectorySync(t.db, { api: options });
+    expect(finished.status).toBe("done");
+    expect(await t.db.select().from(npCities)).toHaveLength(NP_PAGE_SIZE + 1);
+  });
+
   it("зниклі записи стають неактивними, непрацюючі відділення теж, зіставлені адреси знову «потребують уточнення»", async () => {
     await runDirectorySync(t.db, {
       api: api({

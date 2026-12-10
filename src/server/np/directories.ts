@@ -3,7 +3,7 @@ import { withActor } from "@/db/actor";
 import { clientAddresses, npCities, npSyncState, npWarehouses } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { type AppUser, requirePermission } from "../guards";
-import { callNp, type NpCall } from "./client";
+import { callNp, type NpCall, NpError } from "./client";
 
 /**
  * Оновлення довідників міст і відділень Нової Пошти (B10, D125, ТЗ 8.4). Відділень понад 30 тисяч,
@@ -39,8 +39,13 @@ export type SyncStatus = {
 };
 
 export type SyncResult = {
-  /** `fresh`: оновлювати рано; `progress`: ще є що завантажувати; `done`: прогін завершено. */
-  status: "fresh" | "progress" | "done";
+  /**
+   * `fresh`: оновлювати рано; `progress`: ще є що завантажувати; `limited`: Нова Пошта обмежила
+   * частоту запитів, виклик треба повторити пізніше; `done`: прогін завершено.
+   */
+  status: "fresh" | "progress" | "limited" | "done";
+  /** Для `limited`: скільки сторінок встигли завантажити цим викликом. */
+  loadedPages?: number;
   phase: SyncPhase;
   page: number;
   message: string;
@@ -253,7 +258,21 @@ export async function runDirectorySync(
             calledMethod: "getWarehouses",
             methodProperties: { Page: String(page), Limit: String(NP_PAGE_SIZE) },
           };
-    const { data } = await callNp<RawCity & RawWarehouse>(db, call, options.api);
+    let data: (RawCity & RawWarehouse)[];
+    try {
+      ({ data } = await callNp<RawCity & RawWarehouse>(db, call, options.api));
+    } catch (error) {
+      // Обмеження частоти не ламає прогін: сторінка лишається в стані, її візьме наступний виклик.
+      if (!(error instanceof NpError) || !error.isRateLimit) throw error;
+      const what = phase === "cities" ? "міста" : "відділення";
+      return {
+        status: "limited",
+        phase,
+        page,
+        loadedPages: step,
+        message: `Нова Пошта обмежила частоту запитів: чекаємо, далі ${what}, сторінка ${page}.`,
+      };
+    }
 
     if (phase === "cities") citiesTotal += await upsertCities(db, data);
     else warehousesTotal += await upsertWarehouses(db, data);

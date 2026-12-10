@@ -1,13 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { runNpSyncLoop } from "@/utils/npSyncLoop";
 import MainButton from "../shared/buttons/MainButton";
 import Notification from "../shared/notification/Notification";
 import type { NpActions } from "./npTypes";
-
-/** Скільки викликів підряд робимо за одне натискання: захист від нескінченного циклу. */
-const MAX_STEPS = 200;
 
 interface DirectorySyncProps {
   sync: NpActions["sync"];
@@ -15,26 +13,33 @@ interface DirectorySyncProps {
 
 /**
  * «Оновити зараз»: викликає крок оновлення довідників знову й знову, поки він не повідомить «готово»,
- * і показує, на якій сторінці зараз (кожен крок вкладається в ліміт часу функції, D125).
+ * і показує, на якій сторінці зараз (кожен крок вкладається в ліміт часу функції, D125). Паузи при
+ * обмеженні запитів чекає браузер (D284).
  */
 export default function DirectorySync({ sync }: DirectorySyncProps) {
   const router = useRouter();
   const [isRunning, startRun] = useTransition();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  // Пішли з екрана: не продовжуємо у фоні, інакше повторне натискання дасть два прогони разом.
+  const isGone = useRef(false);
+
+  useEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = true;
+    };
+  }, []);
 
   function run() {
     setMessage(null);
     startRun(async () => {
-      for (let step = 0; step < MAX_STEPS; step += 1) {
-        const outcome = await sync();
-        if (!outcome.ok) {
-          setMessage({ text: outcome.message, ok: false });
-          return;
-        }
-        setMessage({ text: outcome.result.message, ok: true });
-        if (outcome.result.status !== "progress") break;
-      }
-      router.refresh();
+      await runNpSyncLoop({
+        step: sync,
+        report: setMessage,
+        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        isCancelled: () => isGone.current,
+      });
+      if (!isGone.current) router.refresh();
     });
   }
 
