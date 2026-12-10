@@ -141,3 +141,11 @@ export const reminderKind = pgEnum("reminder_kind", [
   "payment_unmatched",
   "box_return_waiting",
 ]);
+
+/** Що сталося з рядком таблиці під час переносу (ТЗ §4.9, міграція B7). */
+export const migrationRowResult = pgEnum("migration_row_result", [
+  "created",
+  "merged",
+  "skipped",
+  "error",
+]);

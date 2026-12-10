@@ -12,6 +12,8 @@ import type { AnyPgDatabase } from "./types";
 export const STAGING_WIPE_TABLES = [
   "audit_log",
   "box_debts_legacy",
+  "migration_rows",
+  "migration_runs",
   "box_events",
   "boxes",
   "cash_entries",

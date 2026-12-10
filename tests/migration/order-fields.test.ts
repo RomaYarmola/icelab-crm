@@ -138,3 +138,18 @@ describe("кілограми", () => {
     expect(parseKg("")).toBeNull();
   });
 });
+
+describe("тара, написана через літри", () => {
+  it.each([
+    ["наш 15 кг (19л)", "ours_small_19"],
+    ["наш 6 кг (9л)", "mini_9"],
+    ["46 л", "ours_long_46"],
+  ])("%s", (written, boxTypeCode) => {
+    expect(parseBoxType(written)).toEqual({ kind: "ours", boxTypeCode });
+  });
+
+  it("«50кг» і «30кг (бейкер)» лишаються на звірку", () => {
+    expect(parseBoxType("50кг").kind).toBe("unknown");
+    expect(parseBoxType("30кг (бейкер)").kind).toBe("unknown");
+  });
+});
