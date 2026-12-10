@@ -7,9 +7,10 @@
 ## Що вийде
 
 - Нова база `icelab-staging` з грудневими даними з таблиць.
-- Адреса `https://icelab-crm.vercel.app` працює з цією базою, і Роман тестує на ній.
+- Адреса `https://icelab-crm.vercel.app` працює з цією базою. Роман пробує на ній усе по-справжньому: накладні, оплати, бота (D283).
+- **Таблиці лишаються основними:** кожне справжнє замовлення Роман вносить і в таблицю, бо перед запуском staging очищаємо.
 - Локальна розробка й прев'ю PR лишаються на `icelab-dev`.
-- Нічні копії лишаються на dev: на staging дані завжди можна завантажити з таблиць заново.
+- Нічна резервна копія переходить із dev на staging.
 
 ## Порядок
 
@@ -24,6 +25,8 @@
 | 7 | Ти | Перемкнути Vercel Production на staging |
 | 8 | Я | Перевірка |
 | 9 | Ти й Роман, окремим днем | Telegram-бот |
+| 10 | Ти й Роман | Нова Пошта й оплати |
+| 11 | Ти | Резервна копія staging |
 
 У плані перемикання Vercel стоїть раніше за імпорт. Імпорт іде з твого Mac прямо в базу й від Vercel не залежить, тому спершу наповнюємо базу, а тоді перемикаємо: сайт не стоятиме порожнім.
 
@@ -35,9 +38,10 @@
 | `.env.staging.local` на Mac | 5 змінних | Мої скрипти: міграції, довідники, імпорт, акаунти |
 | Vercel, Environment Variables, **Production** | Змінні сайту | Сам сайт |
 | Supabase staging, Authentication | Google Client ID і Client Secret, адреси повернення | Вхід через Google |
-| Supabase staging, Vault | `cron_secret` | Розклад бота (крок 9) |
+| Supabase staging, Vault | `cron_secret` | Розклади (кроки 9 і 10) |
+| GitHub, секрети Actions | `BACKUP_DATABASE_URL` | Резервна копія (крок 11) |
 
-GitHub (секрети резервних копій) не чіпаємо.
+Інших секретів GitHub не чіпаємо.
 
 ## Усі змінні
 
@@ -52,11 +56,11 @@ GitHub (секрети резервних копій) не чіпаємо.
 | `TELEGRAM_BOT_TOKEN` | Токен бота | BotFather | ні | крок 9, Sensitive |
 | `TELEGRAM_WEBHOOK_SECRET` | Підпис запитів від Telegram | Згенерувати | ні | крок 9, Sensitive |
 | `ANTHROPIC_API_KEY` | Ключ Claude для розбору заявок, `sk-ant-…` | Акаунт Романа в Anthropic | ні | крок 9, Sensitive |
-| `NOVA_POSHTA_API_KEY` | Накладні Нової Пошти | не потрібен | ні | **не має бути** |
-| `MONOPAY_API_KEY` | Виписка monobank | не потрібен | ні | **не має бути** |
-| `IBANOPLATA_API_KEY` | Посилання на оплату | не потрібен | ні | **не має бути** |
+| `NOVA_POSHTA_API_KEY` | Накладні Нової Пошти | Кабінет Нової Пошти Романа | ні | крок 10, Sensitive |
+| `MONOPAY_API_KEY` | Виписка monobank | api.monobank.ua, токен Романа | ні | крок 10, Sensitive |
+| `IBANOPLATA_API_KEY` | Посилання на оплату | Кабінет IBAN oplata, тариф «Преміум» | ні | крок 10, Sensitive |
 | `LEAD_SITE_SECRET` | Заявки з сайту | не потрібен | ні | **не має бути** |
-| `B2_READ_KEY_ID`, `B2_READ_KEY` | Перевірка свіжості копій | Backblaze | ні | не чіпати: без розкладу нагадувань не використовуються |
+| `B2_READ_KEY_ID`, `B2_READ_KEY` | Перевірка свіжості копій | Backblaze | ні | не чіпати |
 
 `NODE_ENV` і `NEXT_RUNTIME` ставить сам Next.js. `ENV_FILE` не пишуть у файли: це приставка перед командою, яка каже, звідки брати змінні.
 
@@ -124,7 +128,7 @@ ENV_FILE=.env.staging.local npm run db:seed
 ENV_FILE=.env.staging.local npm run db:smoke
 ```
 
-Запускати з гілки `feat/migrate-sheets-import` або з `main` після злиття PR 2: там міграція `0040`.
+Міграція `0040` уже в `main`.
 
 ## Крок 4. Вхід через Google (Ти)
 
@@ -172,7 +176,7 @@ ENV_FILE=.env.staging.local npm run db:smoke
 
 ## Крок 5. Акаунти власників (Ти, після кроку 3)
 
-Роман, та сама Gmail, з якою він входить на dev (підстав замість `<Gmail Романа>`, без кутових дужок):
+Роман: та сама Gmail, що на dev (підстав замість `<Gmail Романа>`, без кутових дужок):
 
 ```bash
 ENV_FILE=.env.staging.local npm run user:create -- --email=<Gmail Романа> --name="Роман Ярмола" --role=owner --no-password --yes
@@ -220,8 +224,9 @@ Preview і Development мають лишитися на dev.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Як у `.env.staging.local` |
 | `SUPABASE_SECRET_KEY` | Як у `.env.staging.local`, Sensitive |
 | `CRON_SECRET` | Новий випадковий рядок, Sensitive. Тоді розклади, якщо такі є в базі dev, не зможуть запускати щось на staging |
-| `NOVA_POSHTA_API_KEY`, `MONOPAY_API_KEY`, `IBANOPLATA_API_KEY`, `LEAD_SITE_SECRET` | Якщо є, зняти позначку Production. Інакше під час тесту можна створити справжню накладну чи платіж |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Якщо є, зняти позначку Production: це бот dev. Значення нового бота додамо в кроці 9 |
+| `NOVA_POSHTA_API_KEY`, `MONOPAY_API_KEY`, `IBANOPLATA_API_KEY` | Ключі Романа, Sensitive. Вони справжні (крок 10) |
+| `LEAD_SITE_SECRET` | Не задавати: сайт заявок ще не шле |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Якщо там бот dev, не натискай «Підключити бота до цієї адреси». Значення нового бота додамо на кроці 9 |
 
 ### 7.3 Redeploy
 
@@ -281,7 +286,96 @@ select vault.create_secret('ЗНАЧЕННЯ', 'cron_secret');
 
 3. Там само виконай перший запит з [intake-cron.md](intake-cron.md) (`intake-retry`).
 
-**Розклад `daily-report` не вмикай:** він надсилає в топік «Київ» справжньої групи список замовлень на завтра. Розклади Нової Пошти, monobank і нагадувань теж не вмикаємо.
+**Розклад `daily-report` не вмикай, поки в CRM не всі замовлення:** він надсилає в топік «Київ» список на завтра, і той був би неповним. Розклади Нової Пошти й monobank: крок 10. Нагадування ([reminders-cron.md](reminders-cron.md)) лише на прохання Романа.
+
+## Крок 10. Нова Пошта й оплати (Ти й Роман)
+
+Усе тут справжнє: накладні з'являються в кабінеті Нової Пошти, гроші йдуть на рахунок ФОП. Кожне таке замовлення Роман вносить і в таблицю.
+
+### 10.1 Ключі (Роман дає, ти вносиш)
+
+Vercel, лише Production, Sensitive: `NOVA_POSHTA_API_KEY`, `MONOPAY_API_KEY`, `IBANOPLATA_API_KEY`. Передавати захищено, не в загальний чат. Потім Redeploy, як у 7.3.
+
+### 10.2 Нова Пошта (власник)
+
+Екран **Нова Пошта**:
+
+1. **Перевірити з'єднання**.
+2. «Довідники міст і відділень», **Оновити зараз**. Перше повне завантаження довге (близько 140 сторінок, на dev 10.12.2026 зайняло 9 хвилин): коли Нова Пошта обмежує частоту запитів, кнопка чекає й продовжує сама, вкладку не закривати (D284). Швидше скопіювати довідник з dev (на staging так зроблено 10.12.2026). Далі його щоночі оновлює розклад `np-directories` (10.4).
+3. «Відправник по локаціях»: для Києва і Львова натиснути **Завантажити відправників з Нової Пошти**, обрати відправника, контактну особу, місто й відділення, вписати телефон, **Зберегти відправника**.
+4. «Вага порожніх боксів»: перевірити.
+
+У замовленнях з імпорту адреса записана текстом: перед накладною вибери місто й відділення з довідника.
+
+### 10.3 Оплати (власник)
+
+Екран **Оплати**, вкладка **Банк**:
+
+1. Банк (monobank): **Перевірити з'єднання й забрати виписку**.
+2. Посилання на оплату (IBAN oplata): обрати **Рахунок для посилань**.
+
+### 10.4 Розклади (Ти)
+
+Спершу пункти 1 і 2 з 9.5 (розширення й `cron_secret`), якщо ще не зроблені. Потім у **SQL Editor** staging:
+
+```sql
+-- Трекінг накладних кожні 15 хвилин.
+select cron.schedule(
+  'np-tracking',
+  '*/15 * * * *',
+  $$
+  select net.http_post(
+    url := 'https://icelab-crm.vercel.app/api/cron/np-tracking',
+    headers := jsonb_build_object(
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')
+    ),
+    timeout_milliseconds := 10000
+  );
+  $$
+);
+
+-- Довідники: щодоби о 04:00 починаємо, далі кожні 2 хвилини до 06:00 продовжуємо. Один виклик бере
+-- кілька сторінок, а їх понад сто: за годину прогін не встигає, і наступної ночі починається спочатку.
+-- Коли довідники свіжі, відповідь приходить одразу.
+select cron.schedule(
+  'np-directories',
+  '*/2 4-5 * * *',
+  $$
+  select net.http_post(
+    url := 'https://icelab-crm.vercel.app/api/cron/np-directories',
+    headers := jsonb_build_object(
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')
+    ),
+    timeout_milliseconds := 10000
+  );
+  $$
+);
+```
+
+```sql
+select cron.schedule(
+  'monobank-statement',
+  '*/15 * * * *',
+  $$
+  select net.http_post(
+    url := 'https://icelab-crm.vercel.app/api/cron/monobank',
+    headers := jsonb_build_object(
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')
+    ),
+    timeout_milliseconds := 30000
+  );
+  $$
+);
+```
+
+Перевірка: `select jobname from cron.job;` показує розклади, а `select status_code from net._http_response order by created desc limit 5;` має показувати 200, не 401.
+
+## Крок 11. Резервна копія staging (Ти, після імпорту)
+
+1. GitHub, репозиторій, **Settings**, **Secrets and variables**, **Actions**: у `BACKUP_DATABASE_URL` натисни Update і встав `DATABASE_URL` з `.env.staging.local` (Session pooler).
+2. **Actions**, «Резервна копія бази», **Run workflow**. Запуск має бути зелений.
+
+Копії dev після цього припиняються: там лише тестові дані. На запуску секрет переходить на prod.
 
 ## Якщо щось пішло не так
 
@@ -295,8 +389,8 @@ select vault.create_secret('ЗНАЧЕННЯ', 'cron_secret');
 | Google: `redirect_uri_mismatch` | Адреса в Google Cloud (4.1) не збігається з Project ID staging |
 | Після Google знову сторінка входу без повідомлення | Немає `https://icelab-crm.vercel.app/**` у Redirect URLs |
 | Google пускає, а CRM ні | Для цієї Gmail не створено акаунт на staging (крок 5) |
-| Розклад бота отримує 401 | `cron_secret` у Vault не збігається з `CRON_SECRET` у Vercel |
+| Розклад отримує 401 | `cron_secret` у Vault не збігається з `CRON_SECRET` у Vercel |
 
 ## Як повернути сайт на dev
 
-У Vercel для Production знову постав значення `icelab-dev`: `APP_ENV=dev`, `DATABASE_URL` (Supabase `icelab-dev`, Connect, Transaction pooler), адресу й обидва ключі (є в `.env.local`). Зроби Redeploy. База staging при цьому не змінюється.
+У Vercel для Production знову постав значення `icelab-dev`: `APP_ENV=dev`, `DATABASE_URL` (Supabase `icelab-dev`, Connect, Transaction pooler), адресу й обидва ключі (є в `.env.local`). Зроби Redeploy. База staging при цьому не змінюється. Зніми позначку Production з ключів Нової Пошти й оплат.

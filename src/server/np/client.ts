@@ -14,6 +14,10 @@ const TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 400;
 
+/** Обмеження частоти Нова Пошта пише англійською й з одруком («To many requests»). */
+const RATE_LIMIT_PATTERN = /too? many requests/i;
+const RATE_LIMIT_MESSAGE = "Нова Пошта тимчасово обмежила кількість запитів. Спробуйте за хвилину.";
+
 /** Ключ лише зі змінних середовища сервера; у базі, журналах і браузері його немає. */
 export function getNpApiKey(): string | null {
   return process.env.NOVA_POSHTA_API_KEY?.trim() || null;
@@ -24,12 +28,18 @@ export class NpError extends Error {
   /** `true`, якщо відповіді не було (мережа, таймаут). */
   readonly isNetwork: boolean;
   readonly errors: string[];
+  /** `true`, якщо Нова Пошта обмежила частоту запитів: той самий запит пройде пізніше. */
+  readonly isRateLimit: boolean;
 
-  constructor(message: string, options: { isNetwork?: boolean; errors?: string[] } = {}) {
+  constructor(
+    message: string,
+    options: { isNetwork?: boolean; errors?: string[]; isRateLimit?: boolean } = {},
+  ) {
     super(message);
     this.name = "NpError";
     this.isNetwork = options.isNetwork ?? false;
     this.errors = options.errors ?? [];
+    this.isRateLimit = options.isRateLimit ?? false;
   }
 }
 
@@ -204,7 +214,12 @@ export async function callNp<T = Record<string, unknown>>(
       response: { success: ok, count: data.length, errors, warnings },
       errorText,
     });
-    if (!ok) throw new NpError(errorText!, { errors });
+    if (!ok) {
+      const isRateLimit =
+        response.status === 429 || errors.some((error) => RATE_LIMIT_PATTERN.test(error));
+      // У журналі лишається текст Нової Пошти, користувачеві показуємо зрозумілий.
+      throw new NpError(isRateLimit ? RATE_LIMIT_MESSAGE : errorText!, { errors, isRateLimit });
+    }
     return { data, warnings };
   }
   // Недосяжно: цикл завжди повертає або кидає.
