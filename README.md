@@ -53,6 +53,7 @@ npm run dev
 | `npm run db:seed` | Додати початкові довідники (нічого не перезаписує) |
 | `npm run db:smoke` | Перевірка структури, тригерів і закритих прав на справжній базі (у транзакції з відкатом) |
 | `npm run db:reset -- --yes` | Скинути dev-базу (лише `APP_ENV=dev`) |
+| `npm run migrate:sheets -- --check\|--rehearsal\|--production [--since=РРРР-ММ-ДД]` | Перенесення даних із таблиць (файли `data/migration/kyiv.xlsx`, `lviv.xlsx`, `rozrahunky.xlsx`, у git не потрапляють). `--check` нічого не пише; `--rehearsal` лише на staging (`ENV_FILE=.env.staging.local`), `--production` лише в порожню бойову базу з підтвердженням. Правила в D282 |
 | `npm run staging:wipe -- --project=<Project ID> [--yes]` | Лише для staging (`APP_ENV=staging`, з `ENV_FILE=.env.staging.local`): очистити бізнес-дані (клієнти, замовлення, платежі, готівка, бокси, журнал), а акаунти, налаштування й довідники лишити. Без `--yes` лише показує, що буде очищено |
 | `npm run user:create -- --email=... --name=... --role=...` | Створити користувача (перший власник); пароль записується у файл `.dev-users.local` |
 | `npm run user:seed-dev -- --email-template="a+{role}@gmail.com"` | Створити в dev по одному тестовому користувачу на кожну роль |

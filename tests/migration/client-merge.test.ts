@@ -171,6 +171,28 @@ describe("зведення клієнтів Києва й Львова (D23, D24
   });
 });
 
+describe("правила ТЗ §10.1 для одного списку", () => {
+  it("той самий код двічі в одному списку це одна картка, навіть із різними назвами", () => {
+    row = 1;
+    const plan = planClients([
+      client("kyiv", "АА1", "Кафе Вогник", ["+380501112233"]),
+      client("kyiv", "АА1", "Інша назва", ["+380502223344"]),
+    ]);
+    expect(plan.cards).toHaveLength(1);
+    expect(plan.cards[0]).toMatchObject({ code: "АА1", name: "Кафе Вогник" });
+    expect(plan.cards[0]?.phones).toEqual(["+380501112233", "+380502223344"]);
+    expect(plan.reviews).toEqual([expect.objectContaining({ kind: "merged", by: "same_list" })]);
+  });
+
+  it("«АА35 Новий клієнт» це заглушка: картки немає, а замовлення з цим кодом ідуть на заглушку", () => {
+    row = 1;
+    const plan = planClients([client("kyiv", "АА35", "Новий клієнт")]);
+    expect(plan.cards).toEqual([]);
+    expect(plan.placeholderRows).toBe(1);
+    expect(resolveOrderClient("kyiv", "АА35", plan)).toEqual({ kind: "placeholder" });
+  });
+});
+
 describe("клієнт замовлення за кодом з аркуша", () => {
   row = 1;
   const plan = planClients([

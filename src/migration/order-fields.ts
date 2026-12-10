@@ -87,6 +87,10 @@ export function parseBoxType(value: unknown): LegacyBoxType {
   const lower = text.toLowerCase();
   if (/продаж/.test(lower)) return { kind: "sale" };
   if (/клієнт/.test(lower)) return { kind: "client" };
+  // «наш 15 кг (19л)», «наш 6 кг (9л)»: літри однозначно називають тип із довідника.
+  if (/(?<!\d)19\s*л/.test(lower)) return { kind: "ours", boxTypeCode: "ours_small_19" };
+  if (/(?<!\d)46\s*л/.test(lower)) return { kind: "ours", boxTypeCode: "ours_long_46" };
+  if (/(?<!\d)9\s*л/.test(lower)) return { kind: "ours", boxTypeCode: "mini_9" };
   if (/міні|mini/.test(lower)) return { kind: "ours", boxTypeCode: "mini_9" };
   if (/довг/.test(lower)) return { kind: "ours", boxTypeCode: "ours_long_46" };
   if (/мал/.test(lower)) return { kind: "ours", boxTypeCode: "ours_small_19" };

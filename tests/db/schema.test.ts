@@ -36,6 +36,8 @@ const EXPECTED_TABLE_NAMES = [
   "ledger_entries",
   "locations",
   "login_failures",
+  "migration_rows",
+  "migration_runs",
   "np_cities",
   "np_sync_state",
   "np_warehouses",
@@ -70,7 +72,7 @@ describe("структура бази", () => {
     await ctx.client.close();
   });
 
-  it("містить усі 17 таблиць блоку B1, невдалі входи з B2, журнал помилок з B3, області з B4 зміни цін замовлень з B5, готівку з B6, журнал експортів з B8, бокси з B9 Нову Пошту з B10 і приймання заявок з B11 і бокси клієнтів", async () => {
+  it("містить усі 17 таблиць блоку B1, невдалі входи з B2, журнал помилок з B3, області з B4 зміни цін замовлень з B5, готівку з B6, журнал експортів з B8, бокси з B9 Нову Пошту з B10 і приймання заявок з B11, бокси клієнтів і журнал перенесення з B7", async () => {
     const result = await ctx.db.execute(
       sql`select tablename from pg_tables where schemaname = 'public' order by tablename`,
     );

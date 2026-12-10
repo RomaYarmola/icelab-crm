@@ -9,7 +9,10 @@ import { parseLegacyClientCode, type LegacyClientCode } from "./client-code";
  *
  * Правила:
  *  - київські коди лишаються, львівські обробляємо після київських;
- *  - той самий код у двох рядках: якщо це той самий клієнт (збігається назва або телефон), рядки
+ *  - той самий код двічі в одному списку це один клієнт (ТЗ §10.1): дані першого рядка, телефони
+ *    другого дописуються;
+ *  - «АА35 Новий клієнт» (назва замість клієнта) це заглушка, як і 404 (ТЗ §10.1);
+ *  - той самий код у Києві й Львові: якщо це той самий клієнт (збігається назва або телефон), рядки
  *    зводяться в одну картку, інакше пізніший рядок отримує наступний вільний номер у своєму
  *    префіксі (найбільший у префіксі плюс 1, як видає CRM, D42), старий код іде в примітку;
  *  - «ТЕ» уже замінено на «ВО» розбором коду; якщо цей код зайнятий іншим клієнтом, діє те саме правило;
@@ -50,7 +53,7 @@ export type ClientReview =
   /** Код зайнятий іншим клієнтом: пізніший отримав новий (D23). */
   | { kind: "renumbered"; location: SourceLocation; rowNumber: number; from: string; to: string }
   /** Той самий клієнт у двох рядках зведено в одну картку (D23: Роман перевіряє). */
-  | { kind: "merged"; code: string; rows: CardSource[]; by: "name" | "phone" }
+  | { kind: "merged"; code: string; rows: CardSource[]; by: "name" | "phone" | "same_list" }
   /** Різні коди, але збігається телефон чи назва: не зводимо, питаємо. */
   | { kind: "possible_duplicate"; codes: [string, string]; by: "name" | "phone" }
   | { kind: "missing_code"; location: SourceLocation; rowNumber: number; name: string }
@@ -63,6 +66,8 @@ export type ClientPlan = {
   reviews: ClientReview[];
   /** Скільки рядків це заглушка (404 чи «Новий клієнт»): окремої картки не створюємо. */
   placeholderRows: number;
+  /** Ключі `місто:код`, за якими в списку стоїть «Новий клієнт»: замовлення з ними це заглушка. */
+  placeholderKeys: Set<string>;
 };
 
 /** Назва для порівняння: малі літери, без лапок і розділових знаків, пробіли стиснуті. */
@@ -118,6 +123,24 @@ export function planClients(rows: readonly LegacyClientRow[]): ClientPlan {
   const codeMap = new Map<string, string>();
   const reviews: ClientReview[] = [];
   let placeholderRows = 0;
+  const placeholderKeys = new Set<string>();
+
+  // Одна позиція на картку: якщо рядків більше двох, оновлюємо наявну.
+  const mergeInto = (
+    card: PlannedClient,
+    row: LegacyClientRow,
+    source: CardSource,
+    by: "name" | "phone" | "same_list",
+    oldCode: string | null,
+  ) => {
+    for (const phone of row.phones) if (!card.phones.includes(phone)) card.phones.push(phone);
+    card.sources.push(source);
+    if (oldCode && !card.legacyCodes.includes(oldCode)) card.legacyCodes.push(oldCode);
+    const merged: ClientReview = { kind: "merged", code: card.code, rows: [...card.sources], by };
+    const existing = reviews.findIndex((r) => r.kind === "merged" && r.code === card.code);
+    if (existing >= 0) reviews[existing] = merged;
+    else reviews.push(merged);
+  };
 
   for (const row of ordered) {
     const parsed = row.code;
@@ -144,47 +167,45 @@ export function planClients(rows: readonly LegacyClientRow[]): ClientPlan {
       continue;
     }
 
+    const key = codeKey(row.location, parsed.code);
+    if (/^новий\s+клієнт(?![\p{L}])/iu.test(row.name)) {
+      placeholderRows++;
+      placeholderKeys.add(key);
+      continue;
+    }
+
     const original = parsed.fix === "te_to_vo" ? (parsed.legacyCode ?? parsed.code) : parsed.code;
+    const teCode = parsed.fix === "te_to_vo" ? original : null;
     const source: CardSource = {
       location: row.location,
       rowNumber: row.rowNumber,
       legacyCode: original,
     };
-    const holder = cards.get(parsed.code);
-    // Другий рядок із тим самим старим кодом у тому самому місті може належати вже перенумерованій картці.
-    const earlier = cards.get(codeMap.get(codeKey(row.location, parsed.code)) ?? "");
 
+    // Той самий код уже був у цьому ж списку: той самий клієнт, навіть якщо картку перенумерували.
+    const earlier = cards.get(codeMap.get(key) ?? "");
+    if (earlier) {
+      mergeInto(earlier, row, source, matchBy(earlier, row) ?? "same_list", teCode);
+      continue;
+    }
+
+    const holder = cards.get(parsed.code);
     if (!holder) {
       cards.set(parsed.code, {
         code: parsed.code,
         name: row.name,
         phones: [...new Set(row.phones)],
-        legacyCodes: parsed.fix === "te_to_vo" ? [original] : [],
+        legacyCodes: teCode ? [teCode] : [],
         sources: [source],
       });
-      codeMap.set(codeKey(row.location, parsed.code), parsed.code);
+      codeMap.set(key, parsed.code);
       continue;
     }
 
-    const target = [holder, earlier].find((card) => card && matchBy(card, row));
-    if (target) {
-      const by = matchBy(target, row)!;
-      for (const phone of row.phones) if (!target.phones.includes(phone)) target.phones.push(phone);
-      target.sources.push(source);
-      if (parsed.fix === "te_to_vo" && !target.legacyCodes.includes(original)) {
-        target.legacyCodes.push(original);
-      }
-      codeMap.set(codeKey(row.location, parsed.code), target.code);
-      // Одна позиція на картку: якщо рядків більше двох, оновлюємо наявну.
-      const merged: ClientReview = {
-        kind: "merged",
-        code: target.code,
-        rows: [...target.sources],
-        by,
-      };
-      const existing = reviews.findIndex((r) => r.kind === "merged" && r.code === target.code);
-      if (existing >= 0) reviews[existing] = merged;
-      else reviews.push(merged);
+    const by = matchBy(holder, row);
+    if (by) {
+      mergeInto(holder, row, source, by, teCode);
+      codeMap.set(key, holder.code);
       continue;
     }
 
@@ -196,7 +217,7 @@ export function planClients(rows: readonly LegacyClientRow[]): ClientPlan {
       legacyCodes: [original],
       sources: [source],
     });
-    codeMap.set(codeKey(row.location, parsed.code), code);
+    codeMap.set(key, code);
     reviews.push({
       kind: "renumbered",
       location: row.location,
@@ -207,7 +228,7 @@ export function planClients(rows: readonly LegacyClientRow[]): ClientPlan {
   }
 
   reviews.push(...possibleDuplicates([...cards.values()]));
-  return { cards: [...cards.values()], codeMap, reviews, placeholderRows };
+  return { cards: [...cards.values()], codeMap, reviews, placeholderRows, placeholderKeys };
 }
 
 /** Пари карток з різними кодами, де збігається телефон чи назва. Кожна пара один раз. */
@@ -246,7 +267,7 @@ export type OrderClientRef =
 export function resolveOrderClient(
   location: SourceLocation,
   rawCode: unknown,
-  plan: Pick<ClientPlan, "codeMap">,
+  plan: Pick<ClientPlan, "codeMap" | "placeholderKeys">,
 ): OrderClientRef {
   const parsed = parseLegacyClientCode(rawCode);
   if (parsed.kind === "placeholder") return { kind: "placeholder" };
@@ -255,6 +276,7 @@ export function resolveOrderClient(
     return { kind: "clarify", reason: "unparsed", text: parsed.text };
   }
 
+  if (plan.placeholderKeys.has(codeKey(location, parsed.code))) return { kind: "placeholder" };
   const own = plan.codeMap.get(codeKey(location, parsed.code));
   if (own) return { kind: "client", code: own, crossLocation: false };
   const otherLocation: SourceLocation = location === "kyiv" ? "lviv" : "kyiv";
