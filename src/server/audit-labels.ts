@@ -195,6 +195,8 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       draft_payload: hidden("Дані розбору заявки"),
       duplicate_of: ref("Дубль замовлення", "order"),
       cancel_reason: text("Причина скасування"),
+      schedule_id: hidden("Графік"),
+      schedule_date: date("Дата за графіком"),
       is_archive: bool("Архівне"),
       deleted_at: timestamp("Видалено"),
       created_by: hidden("Автор"),

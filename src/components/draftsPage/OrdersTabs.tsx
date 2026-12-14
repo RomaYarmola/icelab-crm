@@ -1,12 +1,12 @@
 import TabLinks from "../shared/tabs/TabLinks";
 
 interface OrdersTabsProps {
-  active: "orders" | "drafts";
+  active: "orders" | "drafts" | "schedules";
   /** Скільки чернеток чекає підтвердження. */
   draftsCount: number;
 }
 
-/** Вкладки «Замовлення» і «Чернетки» (з лічильником) для власника й менеджера. */
+/** Вкладки «Замовлення», «Чернетки» (з лічильником) і «Регулярні» для власника й менеджера. */
 export default function OrdersTabs({ active, draftsCount }: OrdersTabsProps) {
   return (
     <TabLinks
@@ -19,6 +19,7 @@ export default function OrdersTabs({ active, draftsCount }: OrdersTabsProps) {
           label: draftsCount > 0 ? `Чернетки (${draftsCount})` : "Чернетки",
           href: "/orders/drafts",
         },
+        { id: "schedules", label: "Регулярні", href: "/orders/schedules" },
       ]}
     />
   );

@@ -23,6 +23,7 @@ import OrderShipment, { type ShipmentActions } from "./OrderShipment";
 import OrderItemsList from "./OrderItemsList";
 import OrderPaymentKindForm from "./OrderPaymentKindForm";
 import OrderPriceForm from "./OrderPriceForm";
+import OrderSchedule, { type OrderScheduleProps } from "./OrderSchedule";
 import OrderSummary from "./OrderSummary";
 import OrderTransitions from "./OrderTransitions";
 
@@ -53,6 +54,8 @@ interface OrderCardContentProps {
   bankPayments?: OrderPaymentView[] | null;
   /** Замовлення щойно створено чи змінено: показуємо підтвердження. */
   notice?: "created" | "saved";
+  /** Повтор щотижня (D292): лише власник і менеджер. */
+  schedule?: OrderScheduleProps | null;
 }
 
 /**
@@ -70,6 +73,7 @@ export default function OrderCardContent({
   shipment,
   bankPayments,
   notice,
+  schedule,
 }: OrderCardContentProps) {
   const isCancelled = order.status === "cancelled";
   const canChangePrice =
@@ -127,6 +131,14 @@ export default function OrderCardContent({
         <ButtonLink href={`/orders/${order.id}/edit`} variant="outline" fullWidth>
           Змінити замовлення
         </ButtonLink>
+      ) : null}
+      {schedule ? (
+        <OrderSchedule
+          orderId={order.id}
+          orderDate={order.orderDate}
+          status={order.status}
+          {...schedule}
+        />
       ) : null}
 
       <OrderSummary order={order} />

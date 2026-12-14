@@ -17,10 +17,20 @@ interface DeleteRecordFormProps {
   summary: string;
   /** Що станеться: показуємо перед остаточною кнопкою. */
   warning: string;
+  /** Остаточна кнопка, коли це не видалення запису («Так, припинити»). */
+  confirmLabel?: string;
+  pendingLabel?: string;
 }
 
 /** Видалення запису у два кроки: розкрити підтвердження, потім натиснути «Видалити». */
-export default function DeleteRecordForm({ action, id, summary, warning }: DeleteRecordFormProps) {
+export default function DeleteRecordForm({
+  action,
+  id,
+  summary,
+  warning,
+  confirmLabel = "Так, видалити",
+  pendingLabel = "Видаляємо…",
+}: DeleteRecordFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
 
   return (
@@ -29,8 +39,13 @@ export default function DeleteRecordForm({ action, id, summary, warning }: Delet
         <input type="hidden" name="id" value={id} />
         <Text variant="muted">{warning}</Text>
         <FormMessage state={state} />
-        <MainButton type="submit" variant="outline" isLoading={isPending} loadingText="Видаляємо…">
-          Так, видалити
+        <MainButton
+          type="submit"
+          variant="outline"
+          isLoading={isPending}
+          loadingText={pendingLabel}
+        >
+          {confirmLabel}
         </MainButton>
       </Form>
     </Disclosure>

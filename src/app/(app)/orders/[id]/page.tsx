@@ -7,6 +7,13 @@ import {
   setPaymentKindAction,
   transitionOrderAction,
 } from "@/app/(app)/orders/actions";
+import {
+  applyToFollowingAction,
+  changeScheduleDaysAction,
+  createScheduleAction,
+  deleteScheduleAction,
+  setSchedulePausedAction,
+} from "@/app/(app)/orders/schedule-actions";
 import OrderCardContent from "@/components/ordersPage/OrderCardContent";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
@@ -19,11 +26,13 @@ import {
 } from "@/app/(app)/orders/shipment-actions";
 import { getShipmentCard } from "@/server/np/shipments";
 import { listOrderBoxes } from "@/server/boxes";
+import { getSchedule } from "@/server/order-schedules";
 import { getOrder } from "@/server/orders";
 import { can } from "@/server/permissions";
 import { listEntityHistory } from "@/server/audit";
 import { listOrderPayments } from "@/server/payment-views";
 import { cashLinkFor } from "@/utils/cashLink";
+import { todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Замовлення" };
 
@@ -65,9 +74,26 @@ export default async function OrderPage({
       ? await listOrderPayments(getDb(), user, id)
       : null;
 
+  // Повтор щотижня (D292): графіки ведуть власник і менеджер.
+  const isOffice = user.role === "owner" || user.role === "manager";
+  const schedule = isOffice
+    ? {
+        summary: await getSchedule(getDb(), user, order.scheduleId),
+        today: todayIso(),
+        actions: {
+          create: createScheduleAction,
+          applyFollowing: applyToFollowingAction,
+          changeDays: changeScheduleDaysAction,
+          setPaused: setSchedulePausedAction,
+          remove: deleteScheduleAction,
+        },
+      }
+    : null;
+
   return (
     <OrderCardContent
       order={order}
+      schedule={schedule}
       transitions={transitionOptions(order.status, user.role)}
       permissions={{
         canOverridePrice: can(user.role, "order_price_override", "write"),

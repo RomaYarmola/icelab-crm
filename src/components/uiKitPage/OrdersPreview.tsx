@@ -120,6 +120,8 @@ function orderRow(status: OrderStatus, overrides: Partial<OrderRow> = {}): Order
     duplicateOf: null,
     cancelReason: status === "cancelled" ? "Клієнт передумав." : null,
     isArchive: false,
+    scheduleId: null,
+    scheduleDate: null,
     deletedAt: null,
     createdBy: null,
     createdAt: at("2026-11-12T08:00:00Z"),

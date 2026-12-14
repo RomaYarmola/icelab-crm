@@ -11,6 +11,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { kg, money, percent, pk, restrict, timestamps } from "./_common";
@@ -34,6 +35,42 @@ import {
 } from "./reference";
 
 // Замовлення (розділ 4.3 ТЗ).
+
+/**
+ * Графік повторюваного замовлення (D292): щотижня в обрані дні CRM сама створює підтверджені
+ * замовлення на місяць наперед за даними `template`.
+ */
+export const orderSchedules = pgTable(
+  "order_schedules",
+  {
+    id: pk(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, restrict),
+    locationId: uuid("location_id")
+      .notNull()
+      .references(() => locations.id, restrict),
+    /** Дні тижня за ISO: 1 понеділок … 7 неділя. */
+    weekdays: integer("weekdays").array().notNull(),
+    /** Дані замовлення без дати: вхід `createOrder`. */
+    template: jsonb("template").notNull(),
+    /** Останній день графіка; порожньо: без кінця. */
+    untilDate: date("until_date"),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdBy: createdBy(),
+    ...timestamps,
+  },
+  (t) => [
+    index("order_schedules_client_id_idx").on(t.clientId),
+    index("order_schedules_location_id_idx").on(t.locationId),
+    index("order_schedules_created_by_idx").on(t.createdBy),
+    check(
+      "order_schedules_weekdays_ok",
+      sql`cardinality(${t.weekdays}) between 1 and 7 and ${t.weekdays} <@ array[1,2,3,4,5,6,7]`,
+    ),
+  ],
+).enableRLS();
 
 export const orders = pgTable(
   "orders",
@@ -101,6 +138,10 @@ export const orders = pgTable(
     duplicateOf: uuid("duplicate_of").references((): AnyPgColumn => orders.id, restrict),
     /** Чому замовлення скасовано (обов'язково для нових скасувань, D51). */
     cancelReason: text("cancel_reason"),
+    /** Графік, за яким створено замовлення (D292). */
+    scheduleId: uuid("schedule_id").references(() => orderSchedules.id, restrict),
+    /** Дата графіка: одна дата дає одне замовлення, навіть коли його скасували чи перенесли. */
+    scheduleDate: date("schedule_date"),
     /** Імпортовані архівні замовлення (B7). */
     isArchive: boolean("is_archive").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -119,6 +160,10 @@ export const orders = pgTable(
     index("orders_confirmed_by_idx").on(t.confirmedBy),
     index("orders_duplicate_of_idx").on(t.duplicateOf),
     index("orders_created_by_idx").on(t.createdBy),
+    index("orders_schedule_id_idx").on(t.scheduleId),
+    uniqueIndex("orders_schedule_date_key")
+      .on(t.scheduleId, t.scheduleDate)
+      .where(sql`${t.scheduleDate} is not null`),
     // Пошук дублів і «як минулого разу»: замовлення клієнта за датою.
     index("orders_client_date_idx").on(t.clientId, t.orderDate),
     // Підтверджене замовлення вже має зафіксовану ціну (D52). Чернетка й скасоване її не мають;

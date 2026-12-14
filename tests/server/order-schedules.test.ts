@@ -1,0 +1,237 @@
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { orders, orderSchedules } from "@/db/schema";
+import { ForbiddenError } from "@/server/guards";
+import { addOrderItem } from "@/server/order-items";
+import {
+  applyToFollowing,
+  changeScheduleDays,
+  createSchedule,
+  deleteSchedule,
+  listSchedules,
+  runSchedules,
+  setSchedulePaused,
+} from "@/server/order-schedules";
+import { transitionOrder } from "@/server/order-status";
+import { updateOrder } from "@/server/orders";
+import { changeDefaultPrice } from "@/server/prices";
+import { isoWeekday, scheduleDates } from "@/utils/schedule";
+import { makeClient } from "../db/helpers";
+import { type OrderTestContext, setupOrderTests } from "./order-helpers";
+
+/** Понеділок 14.12.2026, полудень за Києвом. */
+const NOW = new Date("2026-12-14T10:00:00Z");
+const MONDAY = "2026-12-14";
+const MON_WED_FRI = { weekdays: [1, 3, 5] };
+const DATES = [
+  "2026-12-16",
+  "2026-12-18",
+  "2026-12-21",
+  "2026-12-23",
+  "2026-12-25",
+  "2026-12-28",
+  "2026-12-30",
+  "2027-01-01",
+  "2027-01-04",
+  "2027-01-06",
+  "2027-01-08",
+  "2027-01-11",
+  "2027-01-13",
+];
+
+describe("дати графіка", () => {
+  it("з завтра на 31 день у вибрані дні, не пізніше «до»", () => {
+    expect(isoWeekday(MONDAY)).toBe(1);
+    expect(isoWeekday("2026-12-20")).toBe(7);
+    expect(scheduleDates([1, 3, 5], MONDAY)).toEqual(DATES);
+    expect(scheduleDates([1, 3, 5], MONDAY, "2026-12-21")).toEqual(DATES.slice(0, 3));
+    expect(scheduleDates([], MONDAY)).toEqual([]);
+  });
+});
+
+describe("графіки замовлень (D292)", () => {
+  let t: OrderTestContext;
+  let clientId: string;
+  let counter = 0;
+
+  beforeAll(async () => {
+    t = await setupOrderTests();
+  });
+  afterAll(async () => {
+    await t.ctx.client.close();
+  });
+  beforeEach(async () => {
+    // Кожен тест зі своїм клієнтом, щоб графіки не перетиналися.
+    await t.db.update(orderSchedules).set({ deletedAt: new Date() });
+    counter += 1;
+    clientId = (await makeClient(t.db, { name: `Графік ${counter}` })).id;
+  });
+
+  const draft = (overrides: Parameters<OrderTestContext["create"]>[0] = {}) =>
+    t.create({ clientId, orderDate: MONDAY, kgSold: 40, deliveryText: "Склад", ...overrides });
+
+  const origin = async (overrides: Parameters<OrderTestContext["create"]>[0] = {}) => {
+    const order = await draft(overrides);
+    await transitionOrder(t.db, t.users.manager, order.id, "confirmed");
+    return order;
+  };
+
+  const ofClient = () =>
+    t.db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.clientId, clientId), isNull(orders.deletedAt)))
+      .orderBy(asc(orders.orderDate), asc(orders.number));
+
+  const scheduled = async () => (await ofClient()).filter((row) => row.scheduleDate !== null);
+
+  const make = async (days: { weekdays: number[]; untilDate?: string } = MON_WED_FRI) => {
+    const order = await origin();
+    const result = await createSchedule(t.db, t.users.manager, order.id, days, NOW);
+    return { order, ...result };
+  };
+
+  it("створює підтверджені замовлення на місяць наперед із даними замовлення", async () => {
+    const { order, created, scheduleId } = await make();
+    expect(created).toBe(DATES.length);
+    const rows = await scheduled();
+    expect(rows.map((row) => row.orderDate)).toEqual(DATES);
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        status: "confirmed",
+        scheduleId,
+        kgSold: "40.000",
+        deliveryText: "Склад",
+        paymentKind: "fop",
+        pricePerKgSnapshot: "75.00",
+      });
+    }
+    // Вихідне замовлення позначене графіком, але своєї дати в ньому не займає.
+    const [source] = await t.db.select().from(orders).where(eq(orders.id, order.id));
+    expect(source).toMatchObject({ scheduleId, scheduleDate: null });
+  });
+
+  it("повторний прохід нічого не дублює, а через тиждень додає наступні", async () => {
+    await make();
+    expect(await runSchedules(t.db, NOW)).toMatchObject({ created: 0, failed: 0 });
+    const later = new Date("2026-12-21T10:00:00Z");
+    expect(await runSchedules(t.db, later)).toMatchObject({ created: 3, failed: 0 });
+    expect((await scheduled()).at(-1)!.orderDate).toBe("2027-01-20");
+  });
+
+  it("скасоване й перенесене замовлення не створюються знову", async () => {
+    await make();
+    const [first, second] = await scheduled();
+    await transitionOrder(t.db, t.users.owner, first!.id, "cancelled", { note: "не треба" });
+    await updateOrder(t.db, t.users.manager, second!.id, { orderDate: "2026-12-19" });
+    expect(await runSchedules(t.db, NOW)).toMatchObject({ created: 0 });
+    expect(await scheduled()).toHaveLength(DATES.length);
+  });
+
+  it("замовлення, вже введене руками на ту саму дату, не дублюється", async () => {
+    const manual = await draft({ orderDate: DATES[0]! });
+    const { created } = await make();
+    expect(created).toBe(DATES.length - 1);
+    const onDate = (await ofClient()).filter((row) => row.orderDate === DATES[0]);
+    expect(onDate.map((row) => row.id)).toEqual([manual.id]);
+    expect(onDate[0]!.scheduleDate).toBe(DATES[0]);
+  });
+
+  it("копіює другий вид льоду, доставку й додаткові позиції", async () => {
+    const order = await draft({
+      extraIce: [{ iceTypeId: t.ice3, kgSold: 10, price: "90" }],
+      deliveryMethod: "our_delivery",
+      deliveryPrice: "200",
+    });
+    await t.db.transaction(async (tx) => {
+      await addOrderItem(tx, t.users.manager, order.id, {
+        kind: "other",
+        title: "Рукавиці",
+        qty: 2,
+        price: 50,
+      });
+    });
+    await transitionOrder(t.db, t.users.manager, order.id, "confirmed");
+    await changeDefaultPrice(t.db, t.users.owner, {
+      iceTypeId: t.ice3,
+      pricePerKg: "80",
+      validFrom: "2026-01-01",
+    });
+    await createSchedule(t.db, t.users.manager, order.id, { weekdays: [2] }, NOW);
+    const [next] = await scheduled();
+    const [source] = await t.db.select().from(orders).where(eq(orders.id, order.id));
+    expect(next).toMatchObject({ kgSold: "50.000", deliveryMethod: "our_delivery" });
+    // Лід 40×75 + 10×80 (з прайсу), доставка 200, позиція 2×50; ручна ціна 90 не переноситься.
+    expect(next!.total).toBe("4100.00");
+    expect(source!.kgSold).toBe("50.000");
+  });
+
+  it("інші дні: зайві майбутні замовлення прибираються, бракуючі з'являються", async () => {
+    const { scheduleId } = await make();
+    await changeScheduleDays(t.db, t.users.manager, scheduleId, { weekdays: [1, 2] }, NOW);
+    const days = new Set((await scheduled()).map((row) => isoWeekday(row.orderDate)));
+    expect([...days].sort()).toEqual([1, 2]);
+    expect((await ofClient()).some((row) => row.orderDate === MONDAY)).toBe(true);
+  });
+
+  it("пауза прибирає майбутні (крім узятих у роботу), відновлення створює знову", async () => {
+    const { scheduleId, order } = await make();
+    const [first] = await scheduled();
+    await transitionOrder(t.db, t.users.owner, first!.id, "in_production");
+    await setSchedulePaused(t.db, t.users.manager, scheduleId, true, NOW);
+    expect((await ofClient()).map((row) => row.id)).toEqual([order.id, first!.id]);
+    expect(await runSchedules(t.db, NOW)).toMatchObject({ created: 0 });
+    await setSchedulePaused(t.db, t.users.manager, scheduleId, false, NOW);
+    expect(await scheduled()).toHaveLength(DATES.length);
+  });
+
+  it("«це й наступні» міняє це й пізніші, раніші лишає", async () => {
+    await make();
+    const rows = await scheduled();
+    const third = rows[2]!;
+    await updateOrder(t.db, t.users.manager, third.id, { kgSold: 60 });
+    await applyToFollowing(t.db, t.users.manager, third.id, NOW);
+    const after = await scheduled();
+    expect(after.map((row) => row.orderDate)).toEqual(DATES);
+    expect(after.map((row) => Number(row.kgSold))).toEqual([40, 40, ...Array(11).fill(60)]);
+    expect(after[2]!.id).toBe(third.id);
+  });
+
+  it("видалення графіка прибирає майбутні замовлення; «Регулярні» показують лише діючі", async () => {
+    const { scheduleId, order } = await make();
+    const [item] = await listSchedules(t.db, t.users.manager, { now: NOW });
+    expect(item).toMatchObject({
+      id: scheduleId,
+      weekdays: [1, 3, 5],
+      kg: 40,
+      iceTypeName: expect.any(String),
+      place: "Склад",
+      isPaused: false,
+      nextDate: DATES[0],
+    });
+    await deleteSchedule(t.db, t.users.manager, scheduleId, NOW);
+    expect((await ofClient()).map((row) => row.id)).toEqual([order.id]);
+    expect(await listSchedules(t.db, t.users.manager)).toEqual([]);
+  });
+
+  it("чернетку, без способу оплати, двічі чи чужою роллю графік не створити", async () => {
+    await expect(
+      createSchedule(t.db, t.users.manager, (await draft()).id, MON_WED_FRI, NOW),
+    ).rejects.toThrow("Спершу підтвердіть");
+    const unknown = await origin();
+    await t.db.update(orders).set({ paymentKind: "unknown" }).where(eq(orders.id, unknown.id));
+    await expect(
+      createSchedule(t.db, t.users.manager, unknown.id, MON_WED_FRI, NOW),
+    ).rejects.toThrow("Вкажіть спосіб оплати");
+    const { order } = await make();
+    await expect(createSchedule(t.db, t.users.manager, order.id, MON_WED_FRI, NOW)).rejects.toThrow(
+      "вже повторюється",
+    );
+    await expect(
+      createSchedule(t.db, t.users.production, order.id, MON_WED_FRI, NOW),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
+      createSchedule(t.db, t.users.manager, (await origin()).id, { weekdays: [] }, NOW),
+    ).rejects.toThrow("Оберіть хоча б один день тижня.");
+  });
+});
