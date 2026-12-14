@@ -7,6 +7,7 @@ import { kyivDay } from "../intake/prompt";
 import { getTelegramToken, sendMessage } from "./client";
 import { claimDay } from "./day-claim";
 import { getTelegramSettings } from "./settings";
+import { withoutMethodName } from "@/utils/delivery";
 
 /**
  * Список замовлень на завтра для Києва (B11, D160): щодня о 18:00 за київським часом у топік «Київ»
@@ -109,7 +110,7 @@ export function formatTomorrowList(day: string, data: TomorrowData): string {
               row.deliveryMethod === "np" && row.npDeliveryKind
                 ? `${DELIVERY_METHOD_LABELS.np} (${NP_DELIVERY_KIND_SHORT[row.npDeliveryKind]})`
                 : DELIVERY_METHOD_LABELS[row.deliveryMethod],
-              row.deliveryText,
+              withoutMethodName(DELIVERY_METHOD_LABELS[row.deliveryMethod], row.deliveryText),
             ]
               .filter(Boolean)
               .join(", ");

@@ -31,6 +31,7 @@ import {
 import { sendConfirmedNotice, sendNoClientNotice } from "../telegram/notify";
 import { processIntakeMessage, type ProcessDeps, type ProcessOutcome } from "./process";
 import type { DraftBuild } from "./draft";
+import { withoutMethodName } from "@/utils/delivery";
 
 /**
  * Чернетка в Telegram (B11, ТЗ 6.13, 8.2, D142–D144): відповідь бота в тред заявки з кнопками й
@@ -141,12 +142,11 @@ export async function describeDraft(
       ? [describeIce(iceLines.map((l) => ({ name: l.iceTypeName, kg: Number(l.kgSold) })))]
       : [kg > 0 ? `${kg.toLocaleString("uk-UA")} кг` : null, row.iceName];
   const delivery = DELIVERY_METHOD_LABELS[order.deliveryMethod];
+  const details = withoutMethodName(delivery, order.deliveryText);
   const parts = [
     row.clientName,
     ...iceParts,
-    order.deliveryText
-      ? `${delivery} (${order.deliveryText})`
-      : `доставка: ${delivery.toLowerCase()}`,
+    details ? `${delivery} (${details})` : `доставка: ${delivery.toLowerCase()}`,
     order.timeWindow ? `вікно ${order.timeWindow}` : null,
     formatIsoDate(order.orderDate),
   ].filter(Boolean);

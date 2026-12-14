@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ClientListItem } from "@/server/client-views";
 import { formatPhone } from "@/utils/phone";
+import ButtonLink from "../shared/buttons/ButtonLink";
 import MainButton from "../shared/buttons/MainButton";
 import Card from "../shared/cards/Card";
 import { getFieldClassName } from "../shared/customizedInput/fieldStyles";
@@ -19,14 +20,23 @@ interface ClientPickerProps {
   onChange: (client: PickedClient | null) => void;
   searchClients: (query: string) => Promise<ClientListItem[]>;
   error?: string;
+  /** Чернетка заявки з «Новим клієнтом»: нового створюють із її даних (D294). */
+  fromRequest?: { href: string; placeholderId: string };
 }
 
 /**
  * Вибір клієнта в замовленні: пошук за кодом, назвою чи телефоном (від двох символів), список
  * результатів кнопками від 44 px. Вибраний клієнт показується карткою зі «Змінити». Нового клієнта
- * створюють у сусідній вкладці, щоб не втратити введене в замовленні.
+ * створюють у сусідній вкладці, щоб не втратити введене в замовленні. Виняток: чернетка заявки без
+ * клієнта, там створення з її даних відкривається тут же й повертає в чернетку.
  */
-export default function ClientPicker({ value, onChange, searchClients, error }: ClientPickerProps) {
+export default function ClientPicker({
+  value,
+  onChange,
+  searchClients,
+  error,
+  fromRequest,
+}: ClientPickerProps) {
   const id = useId();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ query: string; items: ClientListItem[] } | null>(null);
@@ -68,6 +78,14 @@ export default function ClientPicker({ value, onChange, searchClients, error }: 
             Змінити
           </MainButton>
         </Card>
+        {fromRequest && value.id === fromRequest.placeholderId ? (
+          <>
+            <ButtonLink href={fromRequest.href} variant="outline" fullWidth>
+              Створити клієнта з даних заявки
+            </ButtonLink>
+            <Text variant="muted">Незбережені зміни в замовленні не збережуться.</Text>
+          </>
+        ) : null}
       </div>
     );
   }
@@ -123,13 +141,22 @@ export default function ClientPicker({ value, onChange, searchClients, error }: 
           ))}
         </ul>
       ) : null}
-      <Text variant="muted">
-        Немає в списку?{" "}
-        <MainLink href="/clients/new" isExternal className="inline-flex min-h-11 items-center">
-          Створити нового клієнта
-        </MainLink>{" "}
-        (відкриється в новій вкладці).
-      </Text>
+      {fromRequest ? (
+        <Text variant="muted">
+          Немає в списку?{" "}
+          <MainLink href={fromRequest.href} className="inline-flex min-h-11 items-center">
+            Створити клієнта з даних заявки
+          </MainLink>
+        </Text>
+      ) : (
+        <Text variant="muted">
+          Немає в списку?{" "}
+          <MainLink href="/clients/new" isExternal className="inline-flex min-h-11 items-center">
+            Створити нового клієнта
+          </MainLink>{" "}
+          (відкриється в новій вкладці).
+        </Text>
+      )}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getOrderFormPrices } from "@/server/order-form";
 import { getClientFormOptions } from "@/server/client-options";
+import { loadDraftForNewClient } from "@/server/intake/new-client";
 import { listActiveLocations } from "@/server/locations";
 import { editPolicy } from "@/server/order-rules";
 import { getEditProduceContext, getOrder } from "@/server/orders";
@@ -27,7 +28,13 @@ export const metadata: Metadata = { title: "Змінити замовлення"
  * Зміна замовлення за правилами D58: що можна змінювати, залежить від статусу й ролі. Якщо роль
  * нічого змінювати не може (наприклад, замовлення закрите), повертаємо на картку.
  */
-export default async function EditOrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditOrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ client?: string }>;
+}) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
@@ -53,6 +60,12 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     getOrderFormPrices(db, user),
     getEditProduceContext(db, user, order.id),
   ]);
+  // Чернетка з «Новим клієнтом»: його створюють із даних заявки (D294).
+  const needsClient =
+    order.status === "draft" &&
+    can(user.role, "clients", "write") &&
+    (await loadDraftForNewClient(db, user, id)).state === "ready";
+  const clientCreated = (await searchParams)?.client === "created" && !needsClient;
   // Поточна ціна за кг для підказки: лише тим, хто бачить гроші (позиція «Лід» без ціни не прийшла б).
   const currentPrice =
     order.pricePerKgSnapshot ?? order.items.find((item) => item.kind === "ice")?.price ?? null;
@@ -79,6 +92,12 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       }}
       defaults={buildEditDefaults(order, prices.products)}
       initialClient={{ id: order.clientId, code: order.clientCode, name: order.clientName }}
+      newClientHref={needsClient ? `/clients/new?draft=${order.id}` : undefined}
+      notice={
+        clientCreated
+          ? "Клієнта створено й додано в чернетку. Перевірте решту полів і збережіть."
+          : undefined
+      }
       policy={policy}
       currentPrice={currentPrice}
       currentIcePrices={currentIcePrices}

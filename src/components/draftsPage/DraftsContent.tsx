@@ -14,6 +14,7 @@ import OrdersIcon from "../shared/icons/OrdersIcon";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import OrdersTabs from "./OrdersTabs";
+import { withoutMethodName } from "@/utils/delivery";
 
 export interface DraftsActions {
   confirm: FormAction;
@@ -39,8 +40,13 @@ function fieldsOf(draft: IntakeDraft): { label: string; value: string | null }[]
     {
       label: "Доставка",
       value:
-        [draft.deliveryLabel, draft.deliveryText, draft.timeWindow].filter(Boolean).join(", ") ||
-        null,
+        [
+          draft.deliveryLabel,
+          withoutMethodName(draft.deliveryLabel, draft.deliveryText),
+          draft.timeWindow,
+        ]
+          .filter(Boolean)
+          .join(", ") || null,
     },
     { label: "Тара", value: draft.boxText },
     { label: "Коментар", value: draft.comment },
@@ -95,8 +101,8 @@ export default function DraftsContent({ drafts, actions }: DraftsContentProps) {
 
               {draft.isPlaceholder ? (
                 <Notification variant="warning">
-                  Клієнта не визначено. Натисніть «Виправити» й оберіть клієнта, тоді можна
-                  підтвердити.
+                  Клієнта не визначено. Створіть нового з даних заявки або натисніть «Виправити» й
+                  оберіть наявного, тоді можна підтвердити.
                 </Notification>
               ) : null}
 
@@ -142,6 +148,11 @@ export default function DraftsContent({ drafts, actions }: DraftsContentProps) {
                     variant="fill"
                   />
                 )}
+                {draft.isPlaceholder ? (
+                  <ButtonLink href={`/clients/new?draft=${draft.orderId}`}>
+                    Створити клієнта
+                  </ButtonLink>
+                ) : null}
                 <ButtonLink href={`/orders/${draft.orderId}/edit`} variant="outline">
                   Виправити
                 </ButtonLink>

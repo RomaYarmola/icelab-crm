@@ -10,3 +10,10 @@ export const QUICK_ORDER_NOTE =
 
 /** Телефон уже звертався раніше (D154). */
 export const REPEAT_CONTACT_NOTE = "Повторне звернення з цього телефону.";
+
+/**
+ * Пункт «Неясно» про невизначеного клієнта (його пише `buildDraft`): коли клієнта створили з цієї
+ * чернетки, пункт прибираємо (D294).
+ */
+export const isNoClientNote = (line: string) =>
+  line.startsWith("Клієнта не визначено") && line.endsWith("Оберіть клієнта перед підтвердженням.");
