@@ -110,18 +110,65 @@ describe("сповіщення менеджерам і вечірнє зведе
     expect(await sendChangedTodayNotice(t.db, today.id, manager().id, { send, now: NOW })).toBe(0);
   });
 
-  it("заявка з сайту: невідомий клієнт іде власнику й менеджерам з Telegram, відомий його менеджеру й власнику", async () => {
+  const siteLead = async (phone: string, delivery: string) => {
     const lead = await receiveSiteLead(t.db, {
-      lead: { name: "Невідомий", phone: "+380679990001", delivery: "Самовивіз" },
+      lead: { name: "Невідомий", phone, delivery },
       receivedAt: "2034-08-10T09:00:00Z",
     });
     if (!lead.ok) throw new Error(lead.error);
-    sent.length = 0;
-    await sendSiteLeadNotice(t.db, lead.draftId, { send });
-    const chats = sent.map((m) => m.chatId).sort();
-    expect(chats).toEqual([OWNER_TG, MANAGER_TG].sort());
+    return lead.draftId;
+  };
+
+  it("заявка з сайту без групи: лише менеджерам, власникам особисто нічого", async () => {
+    const draftId = await siteLead("+380679990001", "Самовивіз");
+    const sent: { chatId: number; text: string }[] = [];
+    await sendSiteLeadNotice(t.db, draftId, {
+      send: async (chatId, text) => {
+        sent.push({ chatId, text });
+      },
+    });
+    expect(sent.map((m) => m.chatId)).toEqual([MANAGER_TG]);
     expect(sent[0]!.text).toContain("Нова заявка з сайту");
     expect(sent[0]!.text).toContain("клієнта ще не визначено");
+  });
+
+  it("заявка з сайту з групою: одне повідомлення в топік свого міста", async () => {
+    await setTelegramSettings(t.db, owner().id, {
+      groupChatId: -500,
+      topicKyiv: 11,
+      topicLviv: 22,
+    });
+    const posts: unknown[][] = [];
+    const post = async (chatId: number, _text: string, threadId?: number) => {
+      posts.push([chatId, threadId]);
+    };
+    await sendSiteLeadNotice(t.db, await siteLead("+380679990002", "Самовивіз"), { send: post });
+    await sendSiteLeadNotice(
+      t.db,
+      await siteLead("+380679990003", "Самовивіз зі складу у Львові"),
+      {
+        send: post,
+      },
+    );
+    expect(posts).toEqual([
+      [-500, 11],
+      [-500, 22],
+    ]);
+
+    // Бот не може написати в групу: заявка не губиться, іде менеджеру.
+    const reached: number[] = [];
+    await sendSiteLeadNotice(t.db, await siteLead("+380679990004", "Самовивіз"), {
+      send: async (chatId) => {
+        if (chatId === -500) throw new Error("kicked");
+        reached.push(chatId);
+      },
+    });
+    expect(reached).toEqual([MANAGER_TG]);
+    await setTelegramSettings(t.db, owner().id, {
+      groupChatId: null,
+      topicKyiv: null,
+      topicLviv: null,
+    });
   });
 
   it("чернетка без клієнта з Telegram: автору приходить окреме повідомлення", async () => {

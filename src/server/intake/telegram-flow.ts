@@ -60,7 +60,9 @@ const withSender = (db: AnyPgDatabase, deps: FlowDeps): TelegramSender => ({
 
 /** Особисте повідомлення в тестах іде через ту саму підміну `send`; без неї відправляє справжній бот. */
 const directSend = (deps: FlowDeps) =>
-  deps.send ? (chatId: number, text: string) => deps.send!({ chatId, text }) : undefined;
+  deps.send
+    ? (chatId: number, text: string, threadId?: number) => deps.send!({ chatId, text, threadId })
+    : undefined;
 
 /** Відповідь Telegram, що не вдалась (бота вилучили з групи, мережа), приймання не ламає. */
 async function safely(task: () => Promise<unknown>): Promise<void> {
@@ -172,7 +174,6 @@ export async function processAndReply(
   const target = {
     chatId: message.telegramChatId,
     threadId: message.telegramThreadId ?? undefined,
-    replyToMessageId: message.telegramMessageId ?? undefined,
   };
   const base = await getPublicUrl(db);
 
@@ -314,12 +315,11 @@ export async function handleCallback(
     const base = await getPublicUrl(db);
     await alert("Відкрийте форму в CRM.");
     if (callback.message) {
-      const { chat, message_id: replyTo, message_thread_id: threadId } = callback.message;
+      const { chat, message_thread_id: threadId } = callback.message;
       await safely(() =>
         telegram.send({
           chatId: chat.id,
           threadId,
-          replyToMessageId: replyTo,
           text: `Виправте чернетку № ${order.number ?? ""} у CRM: ${base}/orders/${order.id}/edit`,
         }),
       );

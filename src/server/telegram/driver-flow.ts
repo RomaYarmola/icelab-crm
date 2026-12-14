@@ -131,8 +131,7 @@ async function askCash(
   await safely(() =>
     send({
       chatId,
-      text: `Скільки готівки отримали?${due ? ` Очікується ${formatMoney(Number(due))}.` : ""}`,
-      forceReply: "Сума в гривнях, наприклад 450",
+      text: `Скільки готівки отримали?${due ? ` Очікується ${formatMoney(Number(due))}.` : ""} Напишіть суму в гривнях, наприклад 450.`,
     }),
   );
 }
@@ -178,7 +177,6 @@ export async function handleDriverMessage(
           send({
             chatId,
             text: `${error.message}\nНапишіть суму ще раз або /today, щоб вийти.`,
-            forceReply: "Сума в гривнях, наприклад 450",
           }),
         );
         return "cash_error";

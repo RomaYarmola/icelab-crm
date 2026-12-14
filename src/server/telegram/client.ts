@@ -195,14 +195,17 @@ export const setWebhook = (
 export type SendMessageParams = {
   chatId: number;
   text: string;
-  /** Відповісти в тред цього повідомлення (топік групи). */
-  replyToMessageId?: number;
+  /** Топік групи. */
   threadId?: number;
   /** Кнопки під повідомленням: ряди `{ text, callback_data }`. */
   buttons?: { text: string; callbackData: string }[][];
-  /** Відкрити користувачеві поле відповіді під повідомленням (ForceReply, B12); текст підказки в полі. */
-  forceReply?: string;
 };
+
+/**
+ * Бот нічого не цитує (D287): ні відповідей «на повідомлення», ні примусового поля відповіді, ні
+ * карток перегляду посилань під текстом.
+ */
+const NO_PREVIEW = { link_preview_options: { is_disabled: true } };
 
 export const sendMessage = (
   db: AnyPgDatabase | null,
@@ -215,15 +218,8 @@ export const sendMessage = (
     {
       chat_id: params.chatId,
       text: params.text,
+      ...NO_PREVIEW,
       ...(params.threadId ? { message_thread_id: params.threadId } : {}),
-      ...(params.replyToMessageId
-        ? {
-            reply_parameters: {
-              message_id: params.replyToMessageId,
-              allow_sending_without_reply: true,
-            },
-          }
-        : {}),
       ...(params.buttons
         ? {
             reply_markup: {
@@ -232,9 +228,7 @@ export const sendMessage = (
               ),
             },
           }
-        : params.forceReply
-          ? { reply_markup: { force_reply: true, input_field_placeholder: params.forceReply } }
-          : {}),
+        : {}),
     },
     options,
   );
@@ -247,7 +241,7 @@ export const editMessageText = (
   callTelegram(
     db,
     "editMessageText",
-    { chat_id: params.chatId, message_id: params.messageId, text: params.text },
+    { chat_id: params.chatId, message_id: params.messageId, text: params.text, ...NO_PREVIEW },
     options,
   );
 

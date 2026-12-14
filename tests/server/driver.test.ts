@@ -21,7 +21,7 @@ const CHAT = 7001;
 
 describe("водій: доставки дня, «Доставив», готівка через бота (B12)", () => {
   let t: OrderTestContext;
-  const sent: { chatId: number; text: string; buttons?: unknown; forceReply?: string }[] = [];
+  const sent: { chatId: number; text: string; buttons?: unknown }[] = [];
   const answers: string[] = [];
   const deps = {
     send: async (p: (typeof sent)[number]) => {
@@ -190,7 +190,7 @@ describe("водій: доставки дня, «Доставив», готів�
       sent.length = 0;
       await press(`drv:${id}:done`);
       expect(await status(id)).toBe("shipped");
-      expect(sent.at(-1)).toMatchObject({ forceReply: expect.any(String) });
+      expect(sent.at(-1)!.text).toContain("Напишіть суму");
 
       await say("abc");
       expect(sent.at(-1)!.text).toContain("числом");

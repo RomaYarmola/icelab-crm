@@ -63,11 +63,11 @@ async function reply(
   deps: Deps,
   chatId: number,
   text: string,
-  extra: { threadId?: number; replyTo?: number } = {},
+  extra: { threadId?: number } = {},
 ): Promise<void> {
   try {
     const send = deps.send ?? ((params) => sendMessage(db, params));
-    await send({ chatId, text, threadId: extra.threadId, replyToMessageId: extra.replyTo });
+    await send({ chatId, text, threadId: extra.threadId });
   } catch {
     // Відповідь не вдалась (мережа, бот видалений з групи): приймання від цього не залежить.
   }
@@ -251,7 +251,6 @@ async function handleEdit(
       if (order && !same && message.telegramChatId !== null) {
         await reply(db, deps, message.telegramChatId, await notAppliedText(db, message, order), {
           threadId: message.telegramThreadId ?? undefined,
-          replyTo: message.telegramMessageId ?? undefined,
         });
       }
       return { kind: "ignored", reason: NOT_DRAFT_NOTE };
@@ -285,9 +284,6 @@ async function handleGroup(
           deps,
           message.chat.id,
           "Напишіть у потрібному топіку групи, а не в загальній стрічці.",
-          {
-            replyTo: message.message_id,
-          },
         );
         return { kind: "ignored", reason: "визначення топіка: немає топіка" };
       }
@@ -298,7 +294,6 @@ async function handleGroup(
       });
       await reply(db, deps, message.chat.id, `Топік «${TOPIC_LABELS[target]}» запам'ятовано.`, {
         threadId: message.message_thread_id,
-        replyTo: message.message_id,
       });
       return { kind: "captured", target };
     }

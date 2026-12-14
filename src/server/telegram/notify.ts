@@ -1,21 +1,22 @@
 import { after } from "next/server";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { clients, orders, profiles } from "@/db/schema";
+import { clients, locations, orders, profiles } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatIsoDate } from "@/utils/isoDate";
 import { getPublicUrl } from "../box-labels";
 import { kyivDay } from "../intake/prompt";
 import { getTelegramToken, sendMessage } from "./client";
+import { getTelegramSettings } from "./settings";
 
 /**
- * Повідомлення менеджерам у приватний чат Telegram (B11, ТЗ 8.3, D149). Надсилаємо лише тим, хто
- * прив'язав Telegram; той, хто сам зробив дію, свого повідомлення не отримує. Збій Telegram ніколи
- * не ламає дію користувача: усе йде після відповіді й помилки ковтаються.
+ * Повідомлення в Telegram (B11, ТЗ 8.3, D149, D287). Особисті надсилаємо лише тим, хто прив'язав
+ * Telegram; той, хто сам зробив дію, свого повідомлення не отримує. Заявки з сайту йдуть у групу.
+ * Збій Telegram ніколи не ламає дію користувача: усе йде після відповіді й помилки ковтаються.
  *
  * Чат із користувачем має той самий номер, що й його Telegram-ідентифікатор.
  */
 
-export type DirectSender = (chatId: number, text: string) => Promise<unknown>;
+export type DirectSender = (chatId: number, text: string, threadId?: number) => Promise<unknown>;
 
 export type NotifyDeps = { send?: DirectSender };
 
@@ -32,7 +33,7 @@ function runAfterResponse(task: () => Promise<unknown>): void {
 function senderFor(db: AnyPgDatabase, deps: NotifyDeps): DirectSender | null {
   if (deps.send) return deps.send;
   if (!getTelegramToken()) return null;
-  return (chatId, text) => sendMessage(db, { chatId, text });
+  return (chatId, text, threadId) => sendMessage(db, { chatId, text, threadId });
 }
 
 /** Прив'язані до Telegram активні користувачі з цього списку (без виключених). */
@@ -54,15 +55,6 @@ async function linkedChats(
       ),
     );
   return rows.map((row) => row.telegramUserId!).filter((id) => Number.isFinite(id));
-}
-
-/** Усі власники й менеджери з активним обліковим записом. */
-async function officeIds(db: AnyPgDatabase): Promise<string[]> {
-  const rows = await db
-    .select({ id: profiles.id })
-    .from(profiles)
-    .where(and(inArray(profiles.role, ["owner", "manager"]), eq(profiles.isActive, true)));
-  return rows.map((row) => row.id);
 }
 
 async function deliver(
@@ -96,6 +88,7 @@ type OrderFacts = {
   clientName: string;
   isPlaceholder: boolean;
   clientManagerId: string | null;
+  locationCode: string;
 };
 
 async function loadFacts(db: AnyPgDatabase, orderId: string): Promise<OrderFacts | null> {
@@ -109,9 +102,11 @@ async function loadFacts(db: AnyPgDatabase, orderId: string): Promise<OrderFacts
       clientName: clients.name,
       isPlaceholder: clients.isPlaceholder,
       clientManagerId: clients.managerId,
+      locationCode: locations.code,
     })
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
+    .innerJoin(locations, eq(locations.id, orders.locationId))
     .where(eq(orders.id, orderId));
   return row ? { ...row, kg: Number(row.kg) } : null;
 }
@@ -123,7 +118,11 @@ const link = (base: string, id: string) => `${base}/orders/${id}`;
 // Події
 // ---------------------------------------------------------------------------------------------
 
-/** Нова заявка з сайту: власникам і менеджерам (клієнта часто ще не визначено). */
+/**
+ * Нова заявка з сайту: одним повідомленням у топік групи за містом заявки, особисто нікому (D287).
+ * Поки групу не підключено чи бот не може в неї написати, заявка не повинна загубитись: пишемо
+ * менеджеру клієнта, а коли його немає, усім менеджерам. Власники особистих повідомлень не отримують.
+ */
 export async function sendSiteLeadNotice(
   db: AnyPgDatabase,
   orderId: string,
@@ -134,14 +133,27 @@ export async function sendSiteLeadNotice(
   const base = await getPublicUrl(db);
   const who = facts.isPlaceholder ? "клієнта ще не визначено" : facts.clientName;
   const text = `Нова заявка з сайту № ${facts.number ?? "—"}: ${who}${kgText(facts.kg)}. Перевірте чернетку: ${link(base, orderId)}`;
-  // Клієнт відомий: сповіщаємо його менеджера й власників; невідомий: усіх з офісу.
-  const recipients = facts.isPlaceholder || !facts.clientManagerId ? await officeIds(db) : null;
-  if (recipients) return deliver(db, recipients, text, deps);
-  const owners = await db
+
+  const { groupChatId, topicKyiv, topicLviv } = await getTelegramSettings(db);
+  const send = senderFor(db, deps);
+  if (!send) return 0;
+  if (groupChatId !== null) {
+    const topic = facts.locationCode === "lviv" ? topicLviv : topicKyiv;
+    try {
+      await send(groupChatId, text, topic ?? undefined);
+      return 1;
+    } catch {
+      // Бота прибрали з групи чи топік видалили: нижче напишемо менеджерам.
+    }
+  }
+
+  const managers = await db
     .select({ id: profiles.id })
     .from(profiles)
-    .where(and(eq(profiles.role, "owner"), eq(profiles.isActive, true)));
-  return deliver(db, [facts.clientManagerId!, ...owners.map((o) => o.id)], text, deps);
+    .where(and(eq(profiles.role, "manager"), eq(profiles.isActive, true)));
+  const ids = managers.map((manager) => manager.id);
+  const own = facts.isPlaceholder ? null : facts.clientManagerId;
+  return deliver(db, own && ids.includes(own) ? [own] : ids, text, deps);
 }
 
 /** Чернетка без визначеного клієнта: автору заявки, щоб обрав клієнта. */

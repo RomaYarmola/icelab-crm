@@ -50,7 +50,6 @@ describe("клієнт Telegram Bot API (B11)", () => {
         chatId: -100,
         text: "Привіт",
         threadId: 5,
-        replyToMessageId: 9,
         buttons: [[{ text: "Так", callbackData: "ord:1:confirm" }]],
       },
       opts(fetchImpl),
@@ -63,9 +62,10 @@ describe("клієнт Telegram Bot API (B11)", () => {
       chat_id: -100,
       text: "Привіт",
       message_thread_id: 5,
-      reply_parameters: { message_id: 9 },
+      link_preview_options: { is_disabled: true },
       reply_markup: { inline_keyboard: [[{ text: "Так", callback_data: "ord:1:confirm" }]] },
     });
+    expect(body).not.toHaveProperty("reply_parameters");
     expect(JSON.stringify(body)).not.toContain("TOKEN-VALUE");
   });
 
