@@ -12,7 +12,7 @@ import {
   settings,
 } from "@/db/schema";
 import { listClients } from "@/server/clients";
-import { ensurePlaceholderClient } from "@/server/intake/draft";
+import { buildDraft, ensurePlaceholderClient } from "@/server/intake/draft";
 import {
   buildClaudeRequest,
   describeDay,
@@ -662,6 +662,58 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect((await t.db.select().from(orders).where(eq(orders.id, first.orderId)))[0]!.kgSold).toBe(
       "10.000",
     );
+  });
+
+  it("вид льоду не названо: береться з картки клієнта; названий у повідомленні сильніший (D291)", async () => {
+    const dictionaries = await loadDictionaries(t.db);
+    const idOf = (type: string) => dictionaries.iceTypes.find((item) => item.code === type)!.id;
+    const [card] = await t.db.select().from(clients).where(eq(clients.id, t.client.id));
+    const setCardIce = (iceTypeId: string | null) =>
+      t.db.update(clients).set({ iceTypeId }).where(eq(clients.id, t.client.id));
+    const draft = (overrides: Partial<ParseResult> = {}) =>
+      buildDraft(
+        t.db,
+        parsed({
+          client: { code: card!.code, name_guess: null, confidence: 0.9 },
+          kg_sold: 10,
+          ice_type: null,
+          unclear: ["Тип льоду не вказано"],
+          ...overrides,
+        }),
+        { locationId: kyivId, messageDay: "2034-06-01", dictionaries },
+      );
+    const aboutIce = (notes: string[]) => notes.filter((note) => /тип льоду/i.test(note));
+
+    await setCardIce(idOf("16mm"));
+    const fromCard = await draft();
+    expect(fromCard.input.iceTypeId).toBe(idOf("16mm"));
+    expect(aboutIce(fromCard.unclear)).toEqual([]);
+
+    expect((await draft({ ice_type: "3mm", unclear: [] })).input.iceTypeId).toBe(idOf("3mm"));
+
+    const several = await draft({ extra_ice: [{ ice_type: "3mm", kg_sold: 5 }] });
+    expect(several.input.iceTypeId).toBe(idOf("16mm"));
+    expect(several.input.extraIce).toEqual([{ iceTypeId: idOf("3mm"), kgSold: 5 }]);
+
+    const onlyBoxes = await draft({
+      kg_sold: null,
+      box_sales: [{ type_code: dictionaries.boxTypes[0]!.code, count: 1 }],
+      unclear: [],
+    });
+    expect(onlyBoxes.input.iceTypeId).toBeNull();
+
+    const stranger = await draft({
+      client: { code: null, name_guess: "Невідомий бар", confidence: 0.9 },
+    });
+    expect(stranger.input.iceTypeId).toBeNull();
+    expect(aboutIce(stranger.unclear)).toEqual(["Не вказано тип льоду."]);
+
+    await setCardIce(null);
+    const emptyCard = await draft();
+    expect(emptyCard.input.iceTypeId).toBeNull();
+    expect(aboutIce(emptyCard.unclear)).toEqual(["Не вказано тип льоду."]);
+
+    await setCardIce(card!.iceTypeId);
   });
 
   it("змінене повідомлення оновлює ту саму чернетку; після підтвердження не чіпає", async () => {
