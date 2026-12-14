@@ -1,7 +1,9 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { orders, orderSchedules } from "@/db/schema";
+import { clients, orders, orderSchedules } from "@/db/schema";
 import { ForbiddenError } from "@/server/guards";
+import { buildDraft } from "@/server/intake/draft";
+import { loadDictionaries } from "@/server/intake/prompt";
 import { addOrderItem } from "@/server/order-items";
 import {
   applyToFollowing,
@@ -212,6 +214,52 @@ describe("графіки замовлень (D292)", () => {
     await deleteSchedule(t.db, t.users.manager, scheduleId, NOW);
     expect((await ofClient()).map((row) => row.id)).toEqual([order.id]);
     expect(await listSchedules(t.db, t.users.manager)).toEqual([]);
+  });
+
+  it("заявка на день із замовленням за графіком: чернетка попереджає першим пунктом", async () => {
+    await make();
+    const [first] = await scheduled();
+    const [card] = await t.db.select().from(clients).where(eq(clients.id, clientId));
+    const dictionaries = await loadDictionaries(t.db);
+    const draftFor = async (date: string) =>
+      (
+        await buildDraft(
+          t.db,
+          {
+            client: { code: card!.code, name_guess: null, confidence: 0.9 },
+            order_date: date,
+            kg_sold: 45,
+            kg_to_produce: null,
+            price_per_kg: null,
+            delivery_price: null,
+            ice_type: null,
+            box: { type_code: null, count: null, ownership: null },
+            delivery: {
+              method: "pickup",
+              city: null,
+              np_warehouse_number: null,
+              address: null,
+              time_window: null,
+              recipient_name: null,
+              recipient_phone: null,
+            },
+            payment_hint: null,
+            comment: null,
+            unclear: ["Щось інше"],
+          },
+          { locationId: t.location, messageDay: MONDAY, dictionaries },
+        )
+      ).unclear;
+
+    const notes = await draftFor(DATES[0]!);
+    expect(notes[0]).toBe(
+      `За графіком на 16.12.2026 вже є замовлення № ${first!.number} (40 кг): якщо це коригування, змініть його, а цю чернетку відхиліть.`,
+    );
+    expect(notes).toContain("Щось інше");
+    // День без графіка й скасоване замовлення не попереджають.
+    expect((await draftFor("2026-12-17")).join(" ")).not.toContain("За графіком");
+    await transitionOrder(t.db, t.users.owner, first!.id, "cancelled", { note: "не треба" });
+    expect((await draftFor(DATES[0]!)).join(" ")).not.toContain("За графіком");
   });
 
   it("чернетку, без способу оплати, двічі чи чужою роллю графік не створити", async () => {
