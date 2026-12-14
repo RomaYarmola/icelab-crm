@@ -41,6 +41,7 @@ import OrderBoxesField from "./OrderBoxesField";
 import OrderBoxSalesField from "./OrderBoxSalesField";
 import OrderIceLinesField from "./OrderIceLinesField";
 import OrderProductsField from "./OrderProductsField";
+import OrderTimeWindowField from "./OrderTimeWindowField";
 import type {
   OrderFormActions,
   OrderFormOptions,
@@ -814,13 +815,10 @@ export default function OrderForm({
           />
         ) : null}
         {!isNp ? (
-          <CustomizedInput
-            name="timeWindow"
-            label="Вікно часу"
-            autoComplete="off"
+          <OrderTimeWindowField
             value={values.timeWindow}
-            onChange={(event) => set("timeWindow", event.target.value)}
-            hint="Необов'язково: наприклад, 10:00-14:00."
+            original={defaults.timeWindow}
+            onChange={(value) => set("timeWindow", value)}
           />
         ) : null}
         {!fromSaved ? (

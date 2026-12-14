@@ -262,7 +262,9 @@ export async function updateOrderAction(
 ): Promise<FormState> {
   const actor = await requireUser();
   const values = echo(formData, ORDER_FIELD_NAMES);
-  return runFormAction(
+  let savedId: string | undefined;
+
+  const state = await runFormAction(
     async () => {
       const id = readId(formData);
       // «Змінити» біля клієнта без нового вибору: поле надіслане порожнім.
@@ -283,9 +285,14 @@ export async function updateOrderAction(
       });
       refresh(id);
       notifyOrderChangedToday(getDb(), id, actor.id);
+      savedId = id;
     },
     { success: "Зміни збережено.", values },
   );
+
+  // Після збереження ведемо на картку: там видно збережене й кнопки «Що далі».
+  if (savedId) redirect(`/orders/${savedId}?saved=1`);
+  return state;
 }
 
 export async function transitionOrderAction(
