@@ -196,6 +196,19 @@ function collectIce(
   };
 }
 
+/** Код виду льоду з картки клієнта; `null`, якщо в картці його немає чи вид прихований. */
+async function cardIceCode(
+  db: AnyPgDatabase,
+  clientId: string,
+  types: DraftDictionaries["iceTypes"],
+): Promise<string | null> {
+  const [row] = await db
+    .select({ iceTypeId: clients.iceTypeId })
+    .from(clients)
+    .where(eq(clients.id, clientId));
+  return types.find((type) => type.id === row?.iceTypeId)?.code ?? null;
+}
+
 /**
  * Пункт, який лише каже, що чогось не названо («Тип льоду не вказано»). Інструкція забороняє моделі
  * таке писати, але інколи вона пише, і поруч із нашим пунктом про те саме виходить дубль (D290).
@@ -235,10 +248,15 @@ export async function buildDraft(
   },
 ): Promise<DraftBuild> {
   const unclear = [...parsed.unclear];
+  /** Прибирає пункт моделі, який лише каже, що чогось не названо. */
+  const drop = (subject: keyof typeof MISSING_SUBJECTS) => {
+    const others = unclear.filter((line) => !saysOnlyMissing(line, MISSING_SUBJECTS[subject]));
+    unclear.splice(0, unclear.length, ...others);
+  };
   /** Наш пункт «чогось не вказано» замість такого самого пункту моделі. */
   const missing = (subject: keyof typeof MISSING_SUBJECTS, note: string) => {
-    const others = unclear.filter((line) => !saysOnlyMissing(line, MISSING_SUBJECTS[subject]));
-    unclear.splice(0, unclear.length, ...others, note);
+    drop(subject);
+    unclear.push(note);
   };
   // Лід продаємо лише цілими кілограмами (Роман, 20.11.2026): дробове число округлюємо вниз.
   const whole = (value: number | null | undefined, what: string): number | null => {
@@ -254,6 +272,31 @@ export async function buildDraft(
     kg_sold: whole(parsed.kg_sold, "Продано"),
     kg_to_produce: whole(parsed.kg_to_produce, "Виготовити"),
   };
+  const recognized = await resolveClient(db, parsed.client);
+  const namedAnew = recognized !== null && recognized !== context.previous?.namedClientId;
+  const kept = namedAnew ? null : (context.previous?.draftClientId ?? null);
+  const resolved = kept ?? recognized;
+
+  // Клієнти рідко міняють вид льоду: коли його не названо, беремо з картки (D291).
+  const hasExtras = Boolean(parsed.box_sales?.length || parsed.extra_products?.length);
+  const onlyExtras =
+    hasExtras && parsed.kg_sold === null && !parsed.ice_type && !parsed.extra_ice?.length;
+  const unnamedIce = !parsed.ice_type || parsed.extra_ice?.some((line) => !line.ice_type);
+  if (resolved && unnamedIce && !onlyExtras) {
+    const cardIce = await cardIceCode(db, resolved, context.dictionaries.iceTypes);
+    if (cardIce) {
+      parsed = {
+        ...parsed,
+        ice_type: parsed.ice_type ?? cardIce,
+        extra_ice: parsed.extra_ice?.map((line) => ({
+          ...line,
+          ice_type: line.ice_type ?? cardIce,
+        })),
+      };
+      drop("ice");
+    }
+  }
+
   const several = collectIce(parsed, context.dictionaries.iceTypes, whole, unclear);
   if (several) {
     // «Виготовити» з повідомлення стосується першого названого виду.
@@ -265,10 +308,6 @@ export async function buildDraft(
       kg_to_produce: keepProduce ? parsed.kg_to_produce : null,
     };
   }
-  const recognized = await resolveClient(db, parsed.client);
-  const namedAnew = recognized !== null && recognized !== context.previous?.namedClientId;
-  const kept = namedAnew ? null : (context.previous?.draftClientId ?? null);
-  const resolved = kept ?? recognized;
   const isPlaceholder = resolved === null;
   const clientId = resolved ?? (await ensurePlaceholderClient(db));
   const guess = parsed.client.name_guess ? `: «${parsed.client.name_guess}»` : "";
@@ -289,7 +328,6 @@ export async function buildDraft(
     orderDate = context.messageDay;
     missing("date", "Дату не вказано: поставлено дату повідомлення.");
   }
-  const hasExtras = Boolean(parsed.box_sales?.length || parsed.extra_products?.length);
   // Лише бокси на продаж чи інший товар (азот) без льоду: кілограмів і типу льоду не вимагаємо.
   const iceExpected = !(hasExtras && parsed.kg_sold === null && !parsed.ice_type);
   if (parsed.kg_sold === null && iceExpected) missing("kg", "Не вказано кілограмів.");
