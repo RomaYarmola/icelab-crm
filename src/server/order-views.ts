@@ -1,6 +1,7 @@
 import type { OrderStatus } from "@/constants/constants";
 import type { orderItems, orderPriceChanges, orderStatusHistory, orders } from "@/db/schema";
 import { type OrderItemView, type OrderView, toOrderItemView, toOrderView } from "./dto";
+import type { MoneyReceived } from "./order-received";
 import { can, type UserRole } from "./permissions";
 
 /**
@@ -33,6 +34,8 @@ export type OrderListItem = {
   /** Створене за графіком (D292). */
   isScheduled?: true;
   total?: string;
+  /** Гроші вже є, а замовлення ще не «Оплачено» (D295). Лише для ролей з правом на суми. */
+  moneyReceived?: MoneyReceived;
 };
 
 export type OrderListNames = {
@@ -46,6 +49,7 @@ export function toOrderListItem(
   row: OrderRow,
   names: OrderListNames,
   role: UserRole,
+  moneyReceived?: MoneyReceived,
 ): OrderListItem {
   const item: OrderListItem = {
     id: row.id,
@@ -64,7 +68,10 @@ export function toOrderListItem(
   };
   // Саме замовлення, з якого зроблено графік, дати графіка не має й позначки теж.
   if (row.scheduleDate) item.isScheduled = true;
-  if (can(role, "order_money", "read")) item.total = row.total;
+  if (can(role, "order_money", "read")) {
+    item.total = row.total;
+    if (moneyReceived) item.moneyReceived = moneyReceived;
+  }
   return item;
 }
 
@@ -152,6 +159,8 @@ export type OrderCardView = OrderView &
     history: OrderHistoryItem[];
     /** Є лише у ролей з правом на гроші. */
     priceChanges?: PriceChangeView[];
+    /** Як у рядку списку (D295): лише для ролей з правом на суми. */
+    moneyReceived?: MoneyReceived;
   };
 
 export function toOrderCardView(
@@ -161,6 +170,7 @@ export function toOrderCardView(
   history: OrderHistoryItem[],
   priceChanges: PriceChangeView[] | null,
   role: UserRole,
+  moneyReceived?: MoneyReceived,
 ): OrderCardView {
   const sawMoney = can(role, "order_money", "read");
   const view: OrderCardView = {
@@ -182,5 +192,6 @@ export function toOrderCardView(
   };
   // Подвійний захист: зміни ціни додаємо лише коли роль має право, навіть якщо їх передали.
   if (priceChanges && can(role, "order_money", "read")) view.priceChanges = priceChanges;
+  if (moneyReceived && sawMoney) view.moneyReceived = moneyReceived;
   return view;
 }

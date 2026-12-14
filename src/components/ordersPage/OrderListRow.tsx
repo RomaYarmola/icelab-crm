@@ -8,6 +8,7 @@ import StatusChip from "../shared/chips/StatusChip";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
+import MoneyReceivedNote from "./MoneyReceivedNote";
 
 interface OrderListRowProps {
   order: OrderListItem;
@@ -18,9 +19,9 @@ interface OrderListRowProps {
 }
 
 /**
- * Рядок списку замовлень: клієнт, номер і код, статус, скільки й чого, спосіб доставки. Сума лише
- * у тих, хто бачить гроші (старший локації її не отримує). «Виготовити» показуємо, якщо воно
- * відрізняється від проданого. Веде на картку замовлення.
+ * Рядок списку замовлень: клієнт, номер і код, статус, скільки й чого, спосіб доставки. Сума й
+ * «гроші отримано» (D295) лише у тих, хто бачить гроші (старший локації їх не отримує).
+ * «Виготовити» показуємо, якщо воно відрізняється від проданого. Веде на картку замовлення.
  */
 export default function OrderListRow({ order, showDate, showClient = true }: OrderListRowProps) {
   const sold = parseDecimal(order.kgSold);
@@ -63,7 +64,12 @@ export default function OrderListRow({ order, showDate, showClient = true }: Ord
           ) : null}
         </div>
         <Text variant="muted">{details.join(" · ")}</Text>
-        <StatusChip status={order.status} className="mt-0.5 w-fit" />
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <StatusChip status={order.status} />
+          {order.moneyReceived && order.total !== undefined ? (
+            <MoneyReceivedNote received={order.moneyReceived} total={order.total} />
+          ) : null}
+        </div>
       </Link>
     </li>
   );
