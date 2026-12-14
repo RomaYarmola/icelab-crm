@@ -96,8 +96,10 @@ export function patchFromEdit({ before, after, order, others }: Context): {
   for (const key of PLAIN_FIELDS) if (differs(key)) patch[key] = next[key];
   if (BOX_FIELDS.some(differs)) for (const key of BOX_FIELDS) patch[key] = next[key];
   // Коли в тексті способу оплати немає, не чіпаємо той, що вже в чернетці: назад у «Не вказано»
-  // його не повертають (D258).
-  if (differs("paymentKind") && next.paymentKind !== "unknown")
+  // його не повертають (D258). Звичний спосіб клієнта (D293) замінює чернетковий лише тоді, коли
+  // виправлене повідомлення назвало іншого клієнта.
+  const paymentNamed = after.parsed.payment_hint !== null || next.clientId !== order.clientId;
+  if (paymentNamed && differs("paymentKind") && next.paymentKind !== "unknown")
     patch.paymentKind = next.paymentKind;
 
   if (listed("extraIce")) patch.extraIce = next.extraIce ?? [];

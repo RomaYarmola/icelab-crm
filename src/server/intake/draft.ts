@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { canChargeDelivery } from "@/constants/orders";
+import { canChargeDelivery, paymentKindForLegalType } from "@/constants/orders";
 import { clients, orders, orderSources, products } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { normalizeClientCode } from "@/utils/clientCode";
@@ -209,6 +209,38 @@ async function cardIceCode(
   return types.find((type) => type.id === row?.iceTypeId)?.code ?? null;
 }
 
+/** Скільки останніх замовлень мають збігатися способом оплати, щоб узяти його в чернетку. */
+const PAYMENT_HISTORY = 3;
+
+/**
+ * Спосіб оплати постійного клієнта, коли в повідомленні його не назвали (D293): з типу картки (ФОП,
+ * ТОВ, як у формі, D258), інакше з останніх замовлень, якщо всі вони з одним способом. `null`, якщо
+ * певності немає: тоді спосіб вибирає менеджер.
+ */
+async function usualPaymentKind(db: AnyPgDatabase, clientId: string) {
+  const [card] = await db
+    .select({ legalType: clients.legalType })
+    .from(clients)
+    .where(eq(clients.id, clientId));
+  const fromCard = paymentKindForLegalType(card?.legalType);
+  if (fromCard) return fromCard;
+  const last = await db
+    .select({ paymentKind: orders.paymentKind })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.clientId, clientId),
+        isNull(orders.deletedAt),
+        notInArray(orders.status, ["draft", "cancelled"]),
+        ne(orders.paymentKind, "unknown"),
+      ),
+    )
+    .orderBy(desc(orders.orderDate), desc(orders.number))
+    .limit(PAYMENT_HISTORY);
+  const kinds = new Set(last.map((order) => order.paymentKind));
+  return kinds.size === 1 ? last[0]!.paymentKind : null;
+}
+
 /**
  * Пункт, який лише каже, що чогось не названо («Тип льоду не вказано»). Інструкція забороняє моделі
  * таке писати, але інколи вона пише, і поруч із нашим пунктом про те саме виходить дубль (D290).
@@ -228,6 +260,7 @@ const MISSING_SUBJECTS = {
   ice: "(?:тип|вид)\\s+льоду",
   date: "дат[ауи](?:\\s+(?:замовлення|доставки))?",
   delivery: "спос[іо]бу?\\s+доставки",
+  payment: "(?:(?:спос[іо]бу?|тип|вид)\\s+(?:оплати|розрахунку)|оплат[ауи])",
 };
 
 /** Будує вхід для `createOrder` з результату розбору. Нічого не записує. */
@@ -407,6 +440,17 @@ export async function buildDraft(
     }
   }
 
+  // Постійний клієнт платить однаково: коли оплату не названо, беремо звичну (D293).
+  let paymentKind: NonNullable<CreateOrderInput["paymentKind"]> = "unknown";
+  if (parsed.payment_hint) paymentKind = PAYMENT_KINDS[parsed.payment_hint];
+  else if (resolved) {
+    const usual = await usualPaymentKind(db, resolved);
+    if (usual) {
+      paymentKind = usual;
+      drop("payment");
+    }
+  }
+
   const input: CreateOrderInput = {
     clientId,
     locationId: context.locationId,
@@ -430,7 +474,7 @@ export async function buildDraft(
     boxTypeId,
     boxCount: parsed.box.count ?? 0,
     boxOwnership: parsed.box.ownership ?? "ours",
-    paymentKind: parsed.payment_hint ? PAYMENT_KINDS[parsed.payment_hint] : "unknown",
+    paymentKind,
     comment: clip(parsed.comment, 2000),
   };
   // Ціна доставки з повідомлення стає платною доставкою (D161, D235); ціну боксів беремо з довідника.

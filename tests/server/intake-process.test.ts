@@ -24,6 +24,7 @@ import {
 import { DEFAULT_DAILY_LIMIT, processIntakeMessage } from "@/server/intake/process";
 import type { ParseResult } from "@/server/intake/schema";
 import { transitionOrder } from "@/server/order-status";
+import { makeClient } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 const parsed = (overrides: Partial<ParseResult> = {}): ParseResult => ({
@@ -714,6 +715,69 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect(aboutIce(emptyCard.unclear)).toEqual(["Не вказано тип льоду."]);
 
     await setCardIce(card!.iceTypeId);
+  });
+
+  it("оплату не названо: з типу картки, інакше з однакових останніх замовлень (D293)", async () => {
+    const dictionaries = await loadDictionaries(t.db);
+    const regular = await makeClient(t.db, { name: "Постійний бар" });
+    const setType = (legalType: "person" | "fop" | "company" | null) =>
+      t.db.update(clients).set({ legalType }).where(eq(clients.id, regular.id));
+    const draft = (overrides: Partial<ParseResult> = {}) =>
+      buildDraft(
+        t.db,
+        parsed({
+          client: { code: regular.code, name_guess: null, confidence: 0.9 },
+          payment_hint: null,
+          unclear: ["Спосіб оплати не вказано"],
+          ...overrides,
+        }),
+        { locationId: kyivId, messageDay: "2034-06-01", dictionaries },
+      );
+    const order = async (paymentKind: "cash" | "fop" | "company", orderDate: string) => {
+      const [row] = await t.db
+        .insert(orders)
+        .values({
+          clientId: regular.id,
+          locationId: kyivId,
+          orderDate,
+          paymentKind,
+          status: "shipped",
+          pricePerKgSnapshot: "75.00",
+        })
+        .returning({ id: orders.id });
+      return row!.id;
+    };
+    const aboutPayment = (notes: string[]) => notes.filter((note) => /оплат/i.test(note));
+
+    // Клієнт без типу й без замовлень: лишається менеджеру.
+    const nothing = await draft();
+    expect(nothing.input.paymentKind).toBe("unknown");
+    expect(aboutPayment(nothing.unclear)).toHaveLength(1);
+
+    await order("cash", "2034-01-01");
+    const fromHistory = await draft();
+    expect(fromHistory.input.paymentKind).toBe("cash");
+    expect(aboutPayment(fromHistory.unclear)).toEqual([]);
+
+    // Останні різняться: не вгадуємо.
+    await order("fop", "2034-02-01");
+    expect((await draft()).input.paymentKind).toBe("unknown");
+    // Три останні однакові: старіший інший спосіб уже не важить.
+    await order("fop", "2034-03-01");
+    await order("fop", "2034-04-01");
+    expect((await draft()).input.paymentKind).toBe("fop");
+
+    // Тип картки сильніший за історію; названа оплата сильніша за все.
+    await setType("company");
+    expect((await draft()).input.paymentKind).toBe("company");
+    expect((await draft({ payment_hint: "cash" })).input.paymentKind).toBe("cash");
+    await setType("person");
+    expect((await draft()).input.paymentKind).toBe("fop");
+
+    const stranger = await draft({
+      client: { code: null, name_guess: "Невідомий бар", confidence: 0.9 },
+    });
+    expect(stranger.input.paymentKind).toBe("unknown");
   });
 
   it("змінене повідомлення оновлює ту саму чернетку; після підтвердження не чіпає", async () => {

@@ -74,6 +74,11 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     unclear: [],
     ...overrides,
   });
+  /** Щойно заведений клієнт: для поля `client` у результаті розбору. */
+  const newcomer = async () => {
+    const card = await makeClient(t.db, { name: "Новачок" });
+    return { code: card.code, name_guess: null, confidence: 0.9 };
+  };
   const claude = (result: ParseResult) => async () => ({
     result,
     usage: { inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
@@ -300,7 +305,8 @@ describe("чернетка в Telegram: відповідь бота й кноп�
 
   it("чернетка без способу оплати створюється, але кнопка «Підтвердити» пояснює, що зробити (№4, D258)", async () => {
     reset();
-    const noPayment = await draft(parsed({ payment_hint: null }));
+    // Клієнт без типу й без замовлень: звичного способу оплати в нього немає (D293).
+    const noPayment = await draft(parsed({ payment_hint: null, client: await newcomer() }));
     expect((await orderOf(noPayment.orderId)).paymentKind).toBe("unknown");
     const outcome = await handleCallback(
       t.db,
@@ -392,11 +398,12 @@ describe("чернетка в Telegram: відповідь бота й кноп�
   };
 
   it("змінене повідомлення без способу оплати не стирає той, що вказав менеджер", async () => {
-    const { row, orderId } = await draft(parsed({ payment_hint: null }));
+    const client = await newcomer();
+    const { row, orderId } = await draft(parsed({ payment_hint: null, client }));
     expect((await orderOf(orderId)).paymentKind).toBe("unknown");
     await updateOrder(t.db, t.users.manager, orderId, { paymentKind: "cash" });
     reset();
-    const outcome = await edit(row.id, parsed({ payment_hint: null, kg_sold: 55 }));
+    const outcome = await edit(row.id, parsed({ payment_hint: null, client, kg_sold: 55 }));
     expect(outcome).toMatchObject({ status: "drafted", updated: true, orderId });
     expect(await orderOf(orderId)).toMatchObject({ kgSold: "55.000", paymentKind: "cash" });
   });
@@ -414,6 +421,18 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     reset();
     await edit(row.id, parsed({ payment_hint: "cash" }));
     expect((await orderOf(orderId)).paymentKind).toBe("cash");
+  });
+
+  it("менеджер змінив клієнта й оплату: правка повідомлення її не переписує (D293)", async () => {
+    const unnamed = { code: null, name_guess: "Невідомий бар", confidence: 0.3 };
+    const { row, orderId } = await draft(parsed({ client: unnamed, payment_hint: null }));
+    // Клієнт, який зазвичай платить на ФОП, цього разу платить готівкою.
+    const card = await makeClient(t.db, { name: "Звичний ФОП" });
+    await t.db.update(clients).set({ legalType: "fop" }).where(eq(clients.id, card.id));
+    await updateOrder(t.db, t.users.manager, orderId, { clientId: card.id, paymentKind: "cash" });
+    reset();
+    await edit(row.id, parsed({ client: unnamed, payment_hint: null, kg_sold: 55 }));
+    expect(await orderOf(orderId)).toMatchObject({ kgSold: "55.000", paymentKind: "cash" });
   });
 
   const unknownClient = { code: null, name_guess: "Невідомий бар", confidence: 0.3 };
