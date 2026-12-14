@@ -1,10 +1,10 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { canChargeDelivery, paymentKindForLegalType } from "@/constants/orders";
 import { clients, orders, orderSources, products } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { normalizeClientCode } from "@/utils/clientCode";
-import { isIsoDate } from "@/utils/isoDate";
+import { formatIsoDate, isIsoDate } from "@/utils/isoDate";
 import { normalizePhone } from "@/utils/phone";
 import { MAX_ICE_LINES } from "../order-ice";
 import type { CreateOrderInput } from "../orders";
@@ -207,6 +207,37 @@ async function cardIceCode(
     .from(clients)
     .where(eq(clients.id, clientId));
   return types.find((type) => type.id === row?.iceTypeId)?.code ?? null;
+}
+
+/** Скільки замовлень за графіком називати в попередженні поіменно. */
+const SCHEDULED_NAMED = 5;
+
+/**
+ * Заявка на день, де вже є замовлення за графіком, зазвичай коригування: без попередження менеджер
+ * підтвердив би друге замовлення (D292). `null`, коли таких замовлень немає.
+ */
+async function scheduledNote(db: AnyPgDatabase, clientId: string, date: string) {
+  const rows = await db
+    .select({ number: orders.number, kgSold: orders.kgSold })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.clientId, clientId),
+        eq(orders.orderDate, date),
+        isNotNull(orders.scheduleId),
+        isNull(orders.deletedAt),
+        notInArray(orders.status, ["draft", "cancelled"]),
+      ),
+    )
+    .orderBy(asc(orders.number));
+  if (rows.length === 0) return null;
+  const named = rows.slice(0, SCHEDULED_NAMED).map((row) => {
+    const kg = Number(row.kgSold);
+    return `№ ${row.number ?? "—"}${kg > 0 ? ` (${kg.toLocaleString("uk-UA")} кг)` : ""}`;
+  });
+  const rest = rows.length - named.length;
+  const list = `${named.join(", ")}${rest > 0 ? ` та ще ${rest}` : ""}`;
+  return `За графіком на ${formatIsoDate(date)} вже є замовлення ${list}: якщо це коригування, змініть його, а цю чернетку відхиліть.`;
 }
 
 /** Скільки останніх замовлень мають збігатися способом оплати, щоб узяти його в чернетку. */
@@ -502,5 +533,8 @@ export async function buildDraft(
       );
     }
   }
+  const scheduled = resolved ? await scheduledNote(db, resolved, orderDate) : null;
+  // Першим пунктом: це важливіше за решту неясного.
+  if (scheduled) unclear.unshift(scheduled);
   return { input, clientId, isPlaceholder, recognizedClientId: recognized, unclear };
 }

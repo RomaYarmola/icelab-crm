@@ -30,6 +30,8 @@ export type OrderListItem = {
   kgSold: string;
   kgToProduce: string;
   deliveryMethod: OrderRow["deliveryMethod"];
+  /** Створене за графіком (D292). */
+  isScheduled?: true;
   total?: string;
 };
 
@@ -60,6 +62,8 @@ export function toOrderListItem(
     kgToProduce: row.kgToProduce,
     deliveryMethod: row.deliveryMethod,
   };
+  // Саме замовлення, з якого зроблено графік, дати графіка не має й позначки теж.
+  if (row.scheduleDate) item.isScheduled = true;
   if (can(role, "order_money", "read")) item.total = row.total;
   return item;
 }

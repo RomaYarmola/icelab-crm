@@ -34,6 +34,7 @@ export default function OrderListRow({ order, showDate, showClient = true }: Ord
     DELIVERY_METHOD_LABELS[order.deliveryMethod],
     order.locationName,
     showDate ? formatIsoDate(order.orderDate) : null,
+    order.isScheduled ? "за графіком" : null,
   ].filter(Boolean);
 
   return (

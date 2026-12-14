@@ -30,6 +30,7 @@ const ORDER_BASE_FIELDS = [
   "npDeliveryKind",
   "addressId",
   "deliveryText",
+  "scheduleId",
   "timeWindow",
   "recipientName",
   "recipientPhone",

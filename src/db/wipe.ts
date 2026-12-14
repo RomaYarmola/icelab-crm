@@ -33,6 +33,7 @@ export const STAGING_WIPE_TABLES = [
   "order_boxes",
   "order_items",
   "order_price_changes",
+  "order_schedules",
   "order_status_history",
   "orders",
   "payment_matches",
