@@ -66,6 +66,8 @@ interface OrderFormProps {
   defaults: OrderFormValues;
   /** Клієнт, вибраний наперед (`?client=` чи клієнт замовлення при зміні). */
   initialClient: PickedClient | null;
+  /** Для чернетки з «Новим клієнтом»: куди йти, щоб створити клієнта з даних заявки (D294). */
+  newClientHref?: string;
   /** Що дозволено змінювати цій ролі в цьому статусі (для `edit`). */
   policy?: EditPolicy;
   /** Для `edit`: поточна ціна за кг (рядок бази) для підказки; без неї підказки про ціну немає. */
@@ -105,6 +107,7 @@ export default function OrderForm({
   options,
   defaults,
   initialClient,
+  newClientHref,
   policy = CREATE_POLICY,
   currentPrice,
   currentIcePrices,
@@ -529,7 +532,16 @@ export default function OrderForm({
         <input type="hidden" name="clientId" value="" />
       ) : null}
       {canPickClient ? (
-        <ClientPicker value={client} onChange={pickClient} searchClients={actions.searchClients} />
+        <ClientPicker
+          value={client}
+          onChange={pickClient}
+          searchClients={actions.searchClients}
+          fromRequest={
+            newClientHref && initialClient
+              ? { href: newClientHref, placeholderId: initialClient.id }
+              : undefined
+          }
+        />
       ) : client ? (
         <div className="flex flex-col gap-1.5">
           <Text variant="label">Клієнт</Text>

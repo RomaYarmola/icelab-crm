@@ -71,6 +71,8 @@ interface ClientFormProps {
   previewCode?: NewClientActions["previewCode"];
   /** Лише для `create`: підказка «Схожі клієнти» (D48). */
   findSimilar?: NewClientActions["findSimilar"];
+  /** Лише для `create`: чернетка, для якої створюють клієнта, і адреса доставки з неї (D294). */
+  draft?: { id: string; address: string | null };
 }
 
 const LEGAL_TYPE_OPTIONS = [
@@ -93,6 +95,7 @@ export default function ClientForm({
   submitLabel,
   previewCode,
   findSimilar,
+  draft,
 }: ClientFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
   const values = { ...defaults, ...state.values };
@@ -113,6 +116,16 @@ export default function ClientForm({
       isCurrent = false;
     };
   }, [isCreate, previewCode, region]);
+
+  // Дані з заявки вже в полях, і менеджер може їх не торкатися: схожих шукаємо одразу (D48).
+  const { name: initialName, phone: initialPhone } = defaults;
+  useEffect(() => {
+    if (!isCreate || !findSimilar || (!initialName && !initialPhone)) return;
+    const request = ++similarRequest.current;
+    findSimilar({ name: initialName, phone: initialPhone }).then((found) => {
+      if (request === similarRequest.current) setSimilar(found);
+    });
+  }, [isCreate, findSimilar, initialName, initialPhone]);
 
   function checkSimilar(form: HTMLFormElement) {
     if (!findSimilar) return;
@@ -275,6 +288,20 @@ export default function ClientForm({
           />
         </div>
       </Disclosure>
+
+      {draft ? (
+        <>
+          <input type="hidden" name="draftId" value={draft.id} />
+          {draft.address ? (
+            <Checkbox
+              name="saveAddress"
+              label="Зберегти адресу доставки в картці клієнта"
+              defaultChecked={state.values ? state.values.saveAddress === "on" : true}
+              hint={draft.address}
+            />
+          ) : null}
+        </>
+      ) : null}
 
       <FormMessage state={state} />
       <MainButton type="submit" isLoading={isPending} loadingText="Зберігаємо…">

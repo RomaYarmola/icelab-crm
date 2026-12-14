@@ -1,6 +1,7 @@
 import type { EditPolicy } from "@/server/order-rules";
 import type { EditProduceContext } from "@/server/orders";
 import BackLink from "../shared/links/BackLink";
+import Notification from "../shared/notification/Notification";
 import SectionTitle from "../shared/titles/SectionTitle";
 import OrderForm from "./OrderForm";
 import type {
@@ -18,6 +19,10 @@ interface OrderFormContentProps {
   options: OrderFormOptions;
   defaults: OrderFormValues;
   initialClient: PickedClient | null;
+  /** Для чернетки з «Новим клієнтом»: форма нового клієнта, заповнена з заявки (D294). */
+  newClientHref?: string;
+  /** Повідомлення над формою (наприклад, після створення клієнта з чернетки). */
+  notice?: string;
   policy?: EditPolicy;
   currentPrice?: string | null;
   /** Для зміни: записані ціни інших видів льоду (D269). */
@@ -37,6 +42,7 @@ export default function OrderFormContent({
   mode,
   orderNumber,
   orderId,
+  notice,
   ...rest
 }: OrderFormContentProps) {
   const isCreate = mode === "create";
@@ -48,6 +54,7 @@ export default function OrderFormContent({
       <SectionTitle>
         {isCreate ? "Нове замовлення" : `Змінити замовлення № ${orderNumber ?? "—"}`}
       </SectionTitle>
+      {notice ? <Notification variant="success">{notice}</Notification> : null}
       <OrderForm
         mode={mode}
         orderId={orderId}

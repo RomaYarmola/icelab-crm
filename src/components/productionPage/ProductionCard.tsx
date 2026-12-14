@@ -16,6 +16,7 @@ import Text from "../shared/texts/Text";
 import ProductionCardActions from "./ProductionCardActions";
 import ProductionEditForm from "./ProductionEditForm";
 import type { ProductionActions } from "./productionTypes";
+import { withoutMethodName } from "@/utils/delivery";
 
 interface ProductionCardProps {
   card: ProductionCardData;
@@ -54,7 +55,8 @@ export default function ProductionCard({
   const hasIce = toProduce > 0 || sold > 0 || Boolean(card.iceTypeName);
   // Кілька видів льоду (D269): кожен окремим великим рядком, щоб нічого не загубили.
   const several = card.iceLines.length > 1;
-  const place = `${DELIVERY_METHOD_LABELS[card.deliveryMethod]}: ${card.deliveryPlace}`;
+  const method = DELIVERY_METHOD_LABELS[card.deliveryMethod];
+  const place = [method, withoutMethodName(method, card.deliveryPlace)].filter(Boolean).join(": ");
   const callHref = telHref(card.recipientPhone);
 
   const details = [

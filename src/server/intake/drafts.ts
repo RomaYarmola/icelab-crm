@@ -60,6 +60,19 @@ export type IntakeDraft = {
   authorName: string | null;
 };
 
+/** Заявка з сайту одним текстом: так її бачить менеджер у чернетці. */
+export function siteLeadText(payload: unknown): string {
+  const lead = payload as { lead?: Record<string, unknown>; message?: string } | null;
+  return [
+    lead?.lead?.name ? `Ім'я: ${String(lead.lead.name)}` : null,
+    lead?.lead?.phone ? `Телефон: ${String(lead.lead.phone)}` : null,
+    lead?.lead?.delivery ? `Отримання: ${String(lead.lead.delivery)}` : null,
+    lead?.message ?? null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 const iceText = (lines: IceLine[]): string | null => {
   const parts = lines.map((line) => ({ name: line.iceTypeName, kg: Number(line.kgSold) }));
   return lines.length > 1 ? describeIce(parts) : iceNames(parts);
@@ -149,17 +162,7 @@ export async function listIntakeDrafts(
   return rows.map((row) => {
     const payload = row.order.draftPayload as { unclear?: string[]; source?: string } | null;
     const isSite = payload?.source === "site" || row.leadPayload !== null;
-    const lead = row.leadPayload as { lead?: Record<string, unknown>; message?: string } | null;
-    const sourceText = isSite
-      ? [
-          lead?.lead?.name ? `Ім'я: ${String(lead.lead.name)}` : null,
-          lead?.lead?.phone ? `Телефон: ${String(lead.lead.phone)}` : null,
-          lead?.lead?.delivery ? `Отримання: ${String(lead.lead.delivery)}` : null,
-          lead?.message ?? null,
-        ]
-          .filter(Boolean)
-          .join("\n")
-      : (row.messageText ?? "");
+    const sourceText = isSite ? siteLeadText(row.leadPayload) : (row.messageText ?? "");
     return {
       orderId: row.order.id,
       number: row.order.number,

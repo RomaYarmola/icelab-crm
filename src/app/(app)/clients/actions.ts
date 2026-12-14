@@ -44,6 +44,7 @@ import {
   updateClient,
 } from "@/server/clients";
 import { reportError } from "@/server/error-log";
+import { createClientForDraft } from "@/server/intake/new-client";
 import { ValidationError } from "@/server/errors";
 import {
   readFlag,
@@ -189,12 +190,20 @@ export async function createClientAction(
   formData: FormData,
 ): Promise<FormState> {
   const actor = await requireUser();
-  const values = echo(formData, [...CLIENT_FIELD_NAMES, "regionPrefix", "phone", "contactName"]);
+  const values = echo(formData, [
+    ...CLIENT_FIELD_NAMES,
+    "regionPrefix",
+    "phone",
+    "contactName",
+    "saveAddress",
+  ]);
+  // Форма, відкрита з чернетки заявки (D294): клієнт одразу стає клієнтом чернетки.
+  const draftId = readOptionalText(formData, "draftId");
   let created: { id: string; code: string } | undefined;
 
   const state = await runFormAction(
     async () => {
-      created = await createClient(getDb(), actor, {
+      const input = {
         ...readClientFields(formData),
         // Без поля статусу сервер ставить «Активний»: не передаємо порожнє значення.
         statusId: readOptionalText(formData, "statusId") ?? undefined,
@@ -202,13 +211,22 @@ export async function createClientAction(
         regionPrefix: readOptionalText(formData, "regionPrefix"),
         phone: readOptionalText(formData, "phone"),
         contactName: readOptionalText(formData, "contactName"),
-      });
+      };
+      created = draftId
+        ? await createClientForDraft(getDb(), actor, draftId, input, {
+            saveAddress: readFlag(formData, "saveAddress"),
+          })
+        : await createClient(getDb(), actor, input);
     },
     { success: "Клієнта створено.", values },
   );
 
   if (created) {
     refresh();
+    if (draftId) {
+      revalidatePath("/orders", "layout");
+      redirect(`/orders/${draftId}/edit?client=created`);
+    }
     redirect(`/clients/${created.id}?created=1`);
   }
   return state;

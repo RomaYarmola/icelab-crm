@@ -294,6 +294,19 @@ const MISSING_SUBJECTS = {
   payment: "(?:(?:спос[іо]бу?|тип|вид)\\s+(?:оплати|розрахунку)|оплат[ауи])",
 };
 
+/** Текст доставки в чернетці: місто, відділення, адреса. */
+export function composeDeliveryText(delivery: ParseResult["delivery"]): string | null {
+  return (
+    [
+      delivery.city,
+      delivery.np_warehouse_number ? `відділення № ${delivery.np_warehouse_number}` : null,
+      delivery.address,
+    ]
+      .filter(Boolean)
+      .join(", ") || null
+  );
+}
+
 /** Будує вхід для `createOrder` з результату розбору. Нічого не записує. */
 export async function buildDraft(
   db: AnyPgDatabase,
@@ -416,16 +429,7 @@ export async function buildDraft(
   }
   if (!parsed.delivery.method) missing("delivery", "Спосіб доставки не вказано.");
 
-  const deliveryText =
-    [
-      parsed.delivery.city,
-      parsed.delivery.np_warehouse_number
-        ? `відділення № ${parsed.delivery.np_warehouse_number}`
-        : null,
-      parsed.delivery.address,
-    ]
-      .filter(Boolean)
-      .join(", ") || null;
+  const deliveryText = composeDeliveryText(parsed.delivery);
 
   const [source] = await db
     .select({ id: orderSources.id })
