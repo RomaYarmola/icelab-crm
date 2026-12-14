@@ -31,7 +31,6 @@ type Sent = {
   chatId: number;
   text: string;
   threadId?: number;
-  replyToMessageId?: number;
   buttons?: { text: string; callbackData: string }[][];
 };
 
@@ -144,15 +143,14 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     expect(draftButtons(id, true)[0]!.map((b) => b.text)).toEqual(["Виправити", "Відхилити"]);
   });
 
-  it("відповідь у тред заявки: номер, клієнт, кг, лід, дата й три кнопки", async () => {
+  it("повідомлення в топік заявки без цитати: номер, клієнт, кг, лід, дата й три кнопки", async () => {
     reset();
-    const { row, orderId } = await draft();
+    const { orderId } = await draft();
     expect(sent).toHaveLength(1);
     const reply = sent[0]!;
     expect(reply).toMatchObject({
       chatId: -900,
       threadId: 7,
-      replyToMessageId: row.telegramMessageId,
     });
     expect(reply.text).toMatch(
       /^Чернетка № \d+: Кафе Тест, 40 кг, 16 мм, Самовивіз|доставка: самовивіз/,
@@ -352,7 +350,7 @@ describe("чернетка в Telegram: відповідь бота й кноп�
       orderId,
     });
     expect(sent[0]!.text).toContain(`/orders/${orderId}/edit`);
-    expect(sent[0]).toMatchObject({ chatId: -900, threadId: 7, replyToMessageId: 321 });
+    expect(sent[0]).toMatchObject({ chatId: -900, threadId: 7 });
     expect((await orderOf(orderId)).status).toBe("draft");
   });
 
