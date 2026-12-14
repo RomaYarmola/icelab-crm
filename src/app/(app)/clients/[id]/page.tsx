@@ -38,6 +38,8 @@ import {
   listClientOrders,
 } from "@/server/client-orders";
 import { loadMoreOrdersAction } from "@/app/(app)/orders/actions";
+import { createSchedulesFromWeekAction } from "@/app/(app)/orders/schedule-actions";
+import { planFromLastWeek } from "@/server/order-schedules";
 import { can } from "@/server/permissions";
 import { listDefaultPrices } from "@/server/prices";
 import { todayIso } from "@/utils/isoDate";
@@ -154,11 +156,18 @@ async function loadOrdersTab(
   clientId: string,
   today: string,
 ) {
-  const [page, months] = await Promise.all([
+  const [page, months, plan] = await Promise.all([
     listClientOrders(db, user, clientId),
     listClientMonthlyKg(db, user, clientId, today),
+    user.role === "owner" || user.role === "manager" ? planFromLastWeek(db, user, clientId) : null,
   ]);
-  return { page, months, pageSize: CLIENT_ORDERS_PAGE_SIZE, loadMore: loadMoreOrdersAction };
+  return {
+    page,
+    months,
+    pageSize: CLIENT_ORDERS_PAGE_SIZE,
+    loadMore: loadMoreOrdersAction,
+    ...(plan ? { week: { plan, action: createSchedulesFromWeekAction } } : {}),
+  };
 }
 
 const canManageLegacy = (role: string) => role === "owner" || role === "location_lead";

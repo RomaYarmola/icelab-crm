@@ -36,12 +36,26 @@ export function normalizeName(value: string | null | undefined): string {
     .trim();
 }
 
-/** Платник збігається з клієнтом: рівні після нормалізації або одна назва повністю входить в іншу. */
+/**
+ * Ті самі слова в іншому порядку (D296): банк пише «прізвище ім'я по батькові», а в картці «ім'я
+ * прізвище». Усі слова коротшої назви мають бути в довшій, і щонайменше два з них не ініціали.
+ */
+function sameWords(a: string, b: string): boolean {
+  const [short, long] = [a.split(" "), b.split(" ")].sort((x, y) => x.length - y.length);
+  if (short!.filter((word) => word.length >= 3).length < 2) return false;
+  const known = new Set(long);
+  return short!.every((word) => known.has(word));
+}
+
+/**
+ * Платник збігається з клієнтом: рівні після нормалізації, одна назва повністю входить в іншу або це
+ * ті самі слова в іншому порядку.
+ */
 export function namesMatch(payer: string | null | undefined, client: string): boolean {
   const a = normalizeName(payer);
   const b = normalizeName(client);
   if (a.length < 4 || b.length < 4) return false;
-  return a === b || a.includes(b) || b.includes(a);
+  return a === b || a.includes(b) || b.includes(a) || sameWords(a, b);
 }
 
 export type MatchPayment = {

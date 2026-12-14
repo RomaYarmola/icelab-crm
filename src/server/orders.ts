@@ -1,4 +1,4 @@
-import { LOCATION_PENDING_NOTE } from "@/constants/intake";
+import { isNoClientNote, LOCATION_PENDING_NOTE } from "@/constants/intake";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
@@ -280,20 +280,24 @@ export async function loadOrderRow(db: AnyPgDatabase, orderId: string): Promise<
   return row;
 }
 
-type ClientContext = { markupOverride: number | null };
+type ClientContext = { markupOverride: number | null; isPlaceholder: boolean };
 
 async function loadClientContext(db: AnyPgDatabase, clientId: string): Promise<ClientContext> {
   const [row] = await db
     .select({
       deletedAt: clients.deletedAt,
       markup: clients.markupPercentOverride,
+      isPlaceholder: clients.isPlaceholder,
     })
     .from(clients)
     .where(eq(clients.id, clientId))
     .limit(1);
   if (!row) throw new ValidationError("Клієнта не знайдено.");
   if (row.deletedAt) throw new ValidationError("Клієнта видалено: нове замовлення не створити.");
-  return { markupOverride: row.markup === null ? null : parseDecimal(row.markup) };
+  return {
+    markupOverride: row.markup === null ? null : parseDecimal(row.markup),
+    isPlaceholder: row.isPlaceholder,
+  };
 }
 
 async function assertActiveLocation(db: AnyPgDatabase, locationId: string) {
@@ -760,7 +764,7 @@ export async function updateOrder(
   const clientId = changed.clientId ?? order.clientId;
   const locationId = changed.locationId ?? order.locationId;
   if (touches("locationId")) await assertActiveLocation(db, locationId);
-  if (touches("clientId")) await loadClientContext(db, clientId);
+  const newClient = touches("clientId") ? await loadClientContext(db, clientId) : null;
   const iceTypeId = "iceTypeId" in changed ? (changed.iceTypeId ?? null) : order.iceTypeId;
   const iceTypeName = touches("iceTypeId")
     ? iceTypeId
@@ -950,13 +954,22 @@ export async function updateOrder(
   // Чернетка з сайту: щойно менеджер зберіг форму з обраним складом, позначку знято (D152).
   const draftPayload = order.draftPayload as {
     locationPending?: boolean;
+    isPlaceholder?: boolean;
     unclear?: string[];
   } | null;
-  if (touches("locationId") && draftPayload?.locationPending) {
+  const locationChosen = touches("locationId") && draftPayload?.locationPending === true;
+  // Менеджер вибрав справжнього клієнта: пункт «Клієнта не визначено» більше не потрібен.
+  const clientChosen = newClient !== null && !newClient.isPlaceholder;
+  if (draftPayload && (locationChosen || clientChosen)) {
     set.draftPayload = {
       ...draftPayload,
-      locationPending: false,
-      unclear: (draftPayload.unclear ?? []).filter((line) => line !== LOCATION_PENDING_NOTE),
+      ...(locationChosen ? { locationPending: false } : {}),
+      ...(clientChosen ? { isPlaceholder: false } : {}),
+      unclear: (draftPayload.unclear ?? []).filter(
+        (line) =>
+          !(locationChosen && line === LOCATION_PENDING_NOTE) &&
+          !(clientChosen && isNoClientNote(line)),
+      ),
     };
   }
 

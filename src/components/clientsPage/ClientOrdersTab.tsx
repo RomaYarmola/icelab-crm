@@ -6,6 +6,7 @@ import type { LoadMoreOrdersResult } from "@/app/(app)/orders/actions";
 import type { ClientMonthKg } from "@/server/client-orders";
 import type { OrderListItem } from "@/server/order-views";
 import type { OrderListPage } from "@/server/orders";
+import type { WeekPlan } from "@/server/order-schedules";
 import { formatKg } from "@/utils/formatNumber";
 import MonthBars from "../analyticsPage/MonthBars";
 import OrderListRow from "../ordersPage/OrderListRow";
@@ -13,6 +14,8 @@ import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
+import type { FormAction } from "./clientActions";
+import WeekScheduleForm from "./WeekScheduleForm";
 
 export interface ClientOrdersData {
   page: OrderListPage;
@@ -24,6 +27,8 @@ export interface ClientOrdersData {
     limit: number;
     offset: number;
   }) => Promise<LoadMoreOrdersResult>;
+  /** «Графік з минулого тижня» (D297): лише тим, хто створює замовлення. */
+  week?: { plan: WeekPlan; action: FormAction };
 }
 
 interface ClientOrdersTabProps {
@@ -41,6 +46,13 @@ interface ClientOrdersTabProps {
 export default function ClientOrdersTab({ clientId, data, canCreate }: ClientOrdersTabProps) {
   const [items, setItems] = useState<OrderListItem[]>(data.page.items);
   const [hasMore, setHasMore] = useState(data.page.hasMore);
+  // Сервер віддав список заново (після увімкнення повтору): показуємо його, форма лишається на місці.
+  const [page, setPage] = useState(data.page);
+  if (page !== data.page) {
+    setPage(data.page);
+    setItems(data.page.items);
+    setHasMore(data.page.hasMore);
+  }
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const totalKg = data.months.reduce((sum, month) => sum + month.kg, 0);
@@ -80,6 +92,9 @@ export default function ClientOrdersTab({ clientId, data, canCreate }: ClientOrd
             </Link>
           ) : null}
         </div>
+        {canCreate && data.week ? (
+          <WeekScheduleForm clientId={clientId} plan={data.week.plan} action={data.week.action} />
+        ) : null}
         {items.length === 0 ? (
           <Text variant="muted">Замовлень ще немає.</Text>
         ) : (

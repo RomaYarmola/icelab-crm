@@ -1,4 +1,17 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  notExists,
+  notInArray,
+} from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
 import {
@@ -16,7 +29,7 @@ import {
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate, todayIso } from "@/utils/isoDate";
-import { isoWeekday, scheduleDates } from "@/utils/schedule";
+import { isoWeekday, previousWeek, scheduleDates } from "@/utils/schedule";
 import { reportError } from "./error-log";
 import { parseInput, ValidationError } from "./errors";
 import { type AppUser, requirePermission, requireRole } from "./guards";
@@ -568,4 +581,155 @@ export async function runSchedules(
     }
   }
   return { schedules: active.length, created, failed };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Графік із минулого тижня (D297)
+// ---------------------------------------------------------------------------------------------
+
+/** Однакові замовлення минулого тижня: з чого буде один графік. */
+export type WeekPlanGroup = {
+  /** Останнє замовлення групи: з нього графік бере дані. */
+  orderId: string;
+  /** Дні тижня, яких ще немає в жодному такому графіку клієнта. */
+  weekdays: number[];
+  kg: number;
+  iceTypeName: string | null;
+  deliveryMethod: NonNullable<CreateOrderInput["deliveryMethod"]>;
+  timeWindow: string | null;
+  place: string;
+};
+
+export type WeekPlan = {
+  from: string;
+  to: string;
+  /** Чи були минулого тиждня замовлення, які можна повторювати. */
+  hadOrders: boolean;
+  groups: WeekPlanGroup[];
+};
+
+/** JSON із ключами за абеткою: база повертає зліпок графіка з іншим порядком ключів. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : 1));
+    return `{${entries.map(([key, item]) => `${key}:${stable(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** Однакові замовлення: усе, крім коментаря й джерела (у заявках із Telegram вони щоразу свої). */
+function sameOrderKey(template: ScheduleTemplate): string {
+  // Невизначені поля `stable` пропускає.
+  return stable({ ...template, comment: undefined, sourceId: undefined });
+}
+
+/** Що з минулого тижня клієнта можна зробити графіком. Нічого не записує. */
+export async function planFromLastWeek(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  clientId: string,
+  now: Date = new Date(),
+): Promise<WeekPlan> {
+  requireScheduleAuthor(actor);
+  const client = parseInput(uuid, clientId);
+  const { from, to } = previousWeek(todayIso(now));
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.clientId, client),
+        gte(orders.orderDate, from),
+        lte(orders.orderDate, to),
+        isNull(orders.deletedAt),
+        notInArray(orders.status, ["draft", "cancelled"]),
+        ne(orders.paymentKind, "unknown"),
+      ),
+    )
+    .orderBy(asc(orders.orderDate), asc(orders.number));
+  if (rows.length === 0) return { from, to, hadOrders: false, groups: [] };
+
+  const schedules = await db
+    .select()
+    .from(orderSchedules)
+    .where(and(eq(orderSchedules.clientId, client), isNull(orderSchedules.deletedAt)));
+  const active = new Set(schedules.map((schedule) => schedule.id));
+  const covered = new Map<string, Set<number>>();
+  const today = todayIso(now);
+  for (const schedule of schedules) {
+    if (schedule.untilDate && schedule.untilDate < today) continue;
+    const key = sameOrderKey(schedule.template as ScheduleTemplate);
+    const days = covered.get(key) ?? new Set<number>();
+    for (const day of schedule.weekdays) days.add(day);
+    covered.set(key, days);
+  }
+
+  const found = new Map<string, { row: OrderRow; template: ScheduleTemplate; days: Set<number> }>();
+  for (const row of rows) {
+    // Замовлення чинного графіка вже повторюється.
+    if (row.scheduleId && active.has(row.scheduleId)) continue;
+    const template = await templateFromOrder(db, row);
+    const key = sameOrderKey(template);
+    const days = found.get(key)?.days ?? new Set<number>();
+    days.add(isoWeekday(row.orderDate));
+    found.set(key, { row, template, days });
+  }
+
+  const types = await db.select({ id: iceTypes.id, name: iceTypes.name }).from(iceTypes);
+  const groups = [...found].flatMap(([key, { row, template, days }]) => {
+    const weekdays = [...days].filter((day) => !covered.get(key)?.has(day)).sort();
+    if (weekdays.length === 0) return [];
+    const kg =
+      Number(template.kgSold ?? 0) +
+      (template.extraIce ?? []).reduce((sum, line) => sum + Number(line.kgSold), 0);
+    return [
+      {
+        orderId: row.id,
+        weekdays,
+        kg,
+        iceTypeName: types.find((type) => type.id === template.iceTypeId)?.name ?? null,
+        deliveryMethod: template.deliveryMethod ?? "other",
+        timeWindow: template.timeWindow ?? null,
+        place: [template.recipientName, template.deliveryText].filter(Boolean).join(", "),
+      },
+    ];
+  });
+  groups.sort((a, b) => a.weekdays[0]! - b.weekdays[0]!);
+  return { from, to, hadOrders: true, groups };
+}
+
+/** Графіки з вибраних груп минулого тижня: по одному на групу, з її днями. */
+export async function createSchedulesFromWeek(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  clientId: string,
+  orderIds: readonly string[],
+  now: Date = new Date(),
+): Promise<{ schedules: number; created: number }> {
+  requireScheduleAuthor(actor);
+  const client = parseInput(uuid, clientId);
+  return withActor(db, actor.id, async (tx) => {
+    // Замок на клієнта: подвійне натискання не зробить два однакові графіки.
+    await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, client)).for("update");
+    const plan = await planFromLastWeek(tx, actor, client, now);
+    const chosen = plan.groups.filter((group) => orderIds.includes(group.orderId));
+    if (chosen.length === 0) {
+      throw new ValidationError("Оберіть хоча б одне замовлення: можливо, повтор уже увімкнено.");
+    }
+    let created = 0;
+    for (const group of chosen) {
+      const result = await createSchedule(
+        tx,
+        actor,
+        group.orderId,
+        { weekdays: group.weekdays },
+        now,
+      );
+      created += result.created;
+    }
+    return { schedules: chosen.length, created };
+  });
 }

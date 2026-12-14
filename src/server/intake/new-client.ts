@@ -1,8 +1,6 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { isNoClientNote } from "@/constants/intake";
 import { DELIVERY_METHOD_LABELS, paymentKindForLegalType } from "@/constants/orders";
-import { withActor } from "@/db/actor";
 import { clients, intakeMessages, orders, siteLeads } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatPhone } from "@/utils/phone";
@@ -177,21 +175,6 @@ async function attachClient(
     patch.boxCount = order.boxCount;
   }
   await updateOrder(db, actor, order.id, patch);
-
-  const payload = order.draftPayload as Payload | null;
-  if (!payload) return;
-  await withActor(db, actor.id, (tx) =>
-    tx
-      .update(orders)
-      .set({
-        draftPayload: {
-          ...payload,
-          isPlaceholder: false,
-          unclear: (payload.unclear ?? []).filter((line) => !isNoClientNote(line)),
-        },
-      })
-      .where(eq(orders.id, order.id)),
-  );
 }
 
 /**

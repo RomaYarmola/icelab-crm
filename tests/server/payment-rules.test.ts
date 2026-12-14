@@ -55,6 +55,16 @@ describe("правила зіставлення платежів (B13, D188)", (
       expect(namesMatch("ТОВ", "ТОВ")).toBe(false);
       expect(namesMatch(null, "Кафе Тест")).toBe(false);
     });
+
+    it("прізвище й ім'я в іншому порядку та з по батькові збігаються (D296)", () => {
+      const client = "Олена Тестовенко";
+      expect(namesMatch("Тестовенко Олена Петрівна", client)).toBe(true);
+      expect(namesMatch("Від: Тестовенко Олена", client)).toBe(true);
+      // Інше ім'я, самі ініціали чи один спільний прізвищем збіг не дають.
+      expect(namesMatch("Тестовенко Ольга Петрівна", client)).toBe(false);
+      expect(namesMatch("Тестовенко О П", client)).toBe(false);
+      expect(namesMatch("Олена Інша", client)).toBe(false);
+    });
   });
 
   describe("сума й допуск", () => {

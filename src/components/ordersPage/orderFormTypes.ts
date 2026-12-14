@@ -21,6 +21,8 @@ export interface BoxLineDraft {
   boxTypeId: string;
   clientOwnBoxId: string;
   count: string;
+  /** Кількість із заявки, де вид бокса не названо: показуємо її, щоб збереження не стерло. */
+  untyped?: true;
 }
 
 /** Ще один вид льоду в замовленні, крім першого (D269). */

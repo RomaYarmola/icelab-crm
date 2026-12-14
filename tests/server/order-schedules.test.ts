@@ -9,6 +9,8 @@ import {
   applyToFollowing,
   changeScheduleDays,
   createSchedule,
+  createSchedulesFromWeek,
+  planFromLastWeek,
   deleteSchedule,
   listSchedules,
   runSchedules,
@@ -17,7 +19,7 @@ import {
 import { transitionOrder } from "@/server/order-status";
 import { updateOrder } from "@/server/orders";
 import { changeDefaultPrice } from "@/server/prices";
-import { isoWeekday, scheduleDates } from "@/utils/schedule";
+import { isoWeekday, previousWeek, scheduleDates } from "@/utils/schedule";
 import { makeClient } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
@@ -48,6 +50,12 @@ describe("дати графіка", () => {
     expect(scheduleDates([1, 3, 5], MONDAY)).toEqual(DATES);
     expect(scheduleDates([1, 3, 5], MONDAY, "2026-12-21")).toEqual(DATES.slice(0, 3));
     expect(scheduleDates([], MONDAY)).toEqual([]);
+  });
+
+  it("минулий тиждень: з понеділка по неділю, хоч би який сьогодні день", () => {
+    const week = { from: "2026-12-07", to: "2026-12-13" };
+    expect(previousWeek(MONDAY)).toEqual(week);
+    expect(previousWeek("2026-12-20")).toEqual(week);
   });
 });
 
@@ -260,6 +268,41 @@ describe("графіки замовлень (D292)", () => {
     expect((await draftFor("2026-12-17")).join(" ")).not.toContain("За графіком");
     await transitionOrder(t.db, t.users.owner, first!.id, "cancelled", { note: "не треба" });
     expect((await draftFor(DATES[0]!)).join(" ")).not.toContain("За графіком");
+  });
+
+  it("графік із минулого тижня: однакові замовлення разом зі своїми днями (D297)", async () => {
+    // Пн і Ср однакові (коментар не рахується), Пт інша вага; чернетка не враховується.
+    await origin({ orderDate: "2026-12-07", comment: "перший" });
+    await origin({ orderDate: "2026-12-09", comment: "другий" });
+    await origin({ orderDate: "2026-12-11", kgSold: 60 });
+    await draft({ orderDate: "2026-12-10", kgSold: 10 });
+
+    const plan = await planFromLastWeek(t.db, t.users.manager, clientId, NOW);
+    expect(plan).toMatchObject({ from: "2026-12-07", to: "2026-12-13", hadOrders: true });
+    expect(plan.groups.map((group) => [group.weekdays, group.kg])).toEqual([
+      [[1, 3], 40],
+      [[5], 60],
+    ]);
+
+    const ids = plan.groups.map((group) => group.orderId);
+    const result = await createSchedulesFromWeek(t.db, t.users.manager, clientId, ids, NOW);
+    expect(result.schedules).toBe(2);
+    const upcoming = (await ofClient()).filter((row) => row.scheduleDate !== null);
+    expect(upcoming).toHaveLength(result.created);
+    expect(upcoming.every((row) => row.status === "confirmed")).toBe(true);
+    expect(upcoming.map((row) => row.scheduleDate)).toEqual(
+      expect.arrayContaining(["2026-12-16", "2026-12-18", "2026-12-21"]),
+    );
+
+    // Вдруге пропонувати нічого: і план порожній, і повторне натискання нічого не створює.
+    const again = await planFromLastWeek(t.db, t.users.manager, clientId, NOW);
+    expect(again).toMatchObject({ hadOrders: true, groups: [] });
+    await expect(
+      createSchedulesFromWeek(t.db, t.users.manager, clientId, ids, NOW),
+    ).rejects.toThrow("Оберіть хоча б одне замовлення");
+    await expect(planFromLastWeek(t.db, t.users.location_lead, clientId, NOW)).rejects.toThrow(
+      ForbiddenError,
+    );
   });
 
   it("чернетку, без способу оплати, двічі чи чужою роллю графік не створити", async () => {

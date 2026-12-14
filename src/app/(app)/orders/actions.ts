@@ -225,6 +225,12 @@ function readUpdateFields(formData: FormData): UpdateOrderInput {
     if (formData.has(name) && value !== undefined) patch[name] = value;
   }
   if (formData.has("boxesJson")) patch.boxes = readBoxes(formData);
+  // Бокси з заявки без виду рядками не передати: без цього збереження форми обнулило б кількість.
+  const untypedBoxes = Number(readOptionalText(formData, "untypedBoxCount"));
+  if (Array.isArray(patch.boxes) && patch.boxes.length === 0 && untypedBoxes > 0) {
+    delete patch.boxes;
+    patch.boxCount = untypedBoxes;
+  }
   if (formData.has("boxSalesJson")) patch.boxSales = readBoxSales(formData);
   if (formData.has("productsJson")) patch.products = readProducts(formData);
   if (formData.has("extraIceJson")) patch.extraIce = readExtraIce(formData);

@@ -157,6 +157,17 @@ describe("серверні дії розділу «Замовлення»", () =
       expect((await save({ id, paymentKind: "" })).message).toBe("Оберіть спосіб оплати.");
     });
 
+    it("бокси із заявки без виду не обнуляються, поки менеджер їх не прибрав", async () => {
+      const { id } = await t.create({ boxCount: 3 });
+      expect((await save({ id, boxesJson: "[]", untypedBoxCount: "3", comment: "a" })).status).toBe(
+        "success",
+      );
+      expect((await row(id)).boxCount).toBe(3);
+      // Рядок прибрано: прихованого поля з кількістю немає.
+      expect((await save({ id, boxesJson: "[]", comment: "b" })).status).toBe("success");
+      expect((await row(id)).boxCount).toBe(0);
+    });
+
     it("зміна на Нову Пошту чи її даних: адреса чи позначка й телефон +380 (D260)", async () => {
       const edit = (id: string, fields: Record<string, string>) =>
         save({ id, deliveryMethod: "np", ...fields });
