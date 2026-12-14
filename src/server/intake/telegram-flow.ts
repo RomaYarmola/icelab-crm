@@ -2,10 +2,12 @@ import { describeIce } from "@/utils/iceLines";
 import { loadOrderIceLines } from "../order-ice";
 import { canConfirmDrafts, NOT_CONFIRMER_MESSAGE } from "./confirmers";
 import { and, eq, isNull } from "drizzle-orm";
+import { after } from "next/server";
 import {
   boxTypes,
   clients,
   iceTypes,
+  intakeDraftCards,
   intakeMessages,
   locations,
   orders,
@@ -20,7 +22,12 @@ import { getPublicUrl } from "../box-labels";
 import { deleteDraftOrder } from "../orders";
 import { transitionOrder } from "../order-status";
 import { notifyOrderChange } from "../production-signal";
-import { answerCallbackQuery, editMessageText, sendMessage } from "../telegram/client";
+import {
+  answerCallbackQuery,
+  editMessageText,
+  getTelegramToken,
+  sendMessage,
+} from "../telegram/client";
 import { sendConfirmedNotice, sendNoClientNotice } from "../telegram/notify";
 import { processIntakeMessage, type ProcessDeps, type ProcessOutcome } from "./process";
 import type { DraftBuild } from "./draft";
@@ -29,6 +36,9 @@ import type { DraftBuild } from "./draft";
  * Чернетка в Telegram (B11, ТЗ 6.13, 8.2, D142–D144): відповідь бота в тред заявки з кнопками й
  * обробка кнопок. Кнопки працюють лише для менеджерів і власника, чия роль визначається за прив'язаним
  * Telegram; повторне натискання по вже обробленому замовленню нічого не створює й не міняє.
+ *
+ * Картка чернетки показує поточний стан замовлення (D290): id надісланих карток зберігаються, і після
+ * підтвердження, скасування чи видалення в CRM кнопки з них зникають.
  */
 
 /** Як бот пише в Telegram. Підміняється в тестах. */
@@ -97,6 +107,12 @@ export function parseCallbackData(
 // Текст чернетки
 // ---------------------------------------------------------------------------------------------
 
+/** Пункти «Неясно» одним реченням: крапку чи крапку з комою в кінці пункту не подвоюємо. */
+function joinNotes(notes: string[]): string {
+  const text = notes.map((note) => note.replace(/[\s.;,]+$/, "")).join("; ");
+  return /[!?…]$/.test(text) ? text : `${text}.`;
+}
+
 /** Короткий опис чернетки для повідомлення в групі: клієнт, кг, лід, доставка, дата й що неясно. */
 export async function describeDraft(
   db: AnyPgDatabase,
@@ -137,7 +153,7 @@ export async function describeDraft(
   const lines = [`Чернетка № ${order.number ?? "—"}: ${parts.join(", ")}.`];
   if (row.boxName && order.boxCount > 0) lines.push(`Тара: ${order.boxCount} × ${row.boxName}.`);
   const unclear = (order.draftPayload as { unclear?: string[] } | null)?.unclear ?? [];
-  if (unclear.length > 0) lines.push(`Неясно: ${unclear.join("; ")}`);
+  if (unclear.length > 0) lines.push(`Неясно: ${joinNotes(unclear)}`);
   return { text: lines.join("\n"), isPlaceholder: row.isPlaceholder, number: order.number };
 }
 
@@ -151,6 +167,87 @@ export function draftButtons(orderId: string, isPlaceholder: boolean) {
     { text: "Відхилити", callbackData: callbackData(orderId, "reject") },
   ];
   return [row];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Картки в групі: запам'ятати й показати поточний стан (D290)
+// ---------------------------------------------------------------------------------------------
+
+type Order = typeof orders.$inferSelect;
+type CardPlace = { chatId: number; messageId: number };
+
+/** Чернетку вже обробили: підтвердили, скасували чи видалили. */
+const isProcessed = (order: Order) => order.deletedAt !== null || order.status !== "draft";
+
+/** Що написати на картці замовлення, яке вже не чернетка. */
+async function processedText(db: AnyPgDatabase, order: Order): Promise<string> {
+  const number = order.number ?? "";
+  if (order.deletedAt) return `Відхилено: чернетка № ${number}.`.replace(" .", ".");
+  if (order.status === "cancelled") return `Скасовано № ${number}`.trim();
+  const [location] = await db.select().from(locations).where(eq(locations.id, order.locationId));
+  return `Підтверджено № ${number}${location ? `, у виробництві ${location.name}` : ""}`.trim();
+}
+
+/** Коротка відповідь тому, хто натиснув стару кнопку. */
+function processedAlert(order: Order): string {
+  if (order.deletedAt) return "Заявку вже відхилено.";
+  if (order.status === "cancelled") return `Замовлення № ${order.number ?? ""} скасовано.`;
+  return `Уже підтверджено № ${order.number ?? ""}`.trim();
+}
+
+/**
+ * Переписує картки замовлення під його поточний стан: оброблене без кнопок, а повернуту в чернетки
+ * знову з ними. `pressed` це картка, на якій натиснули кнопку: картки, надіслані до D290, не
+ * запам'ятовані, і дізнатись про них можна лише з натискання.
+ */
+export async function refreshDraftCards(
+  db: AnyPgDatabase,
+  orderId: string,
+  deps: FlowDeps & { pressed?: CardPlace } = {},
+): Promise<void> {
+  const stored = await db
+    .select({
+      chatId: intakeDraftCards.telegramChatId,
+      messageId: intakeDraftCards.telegramMessageId,
+    })
+    .from(intakeDraftCards)
+    .where(eq(intakeDraftCards.orderId, orderId));
+  const cards = new Map(
+    [...stored, ...(deps.pressed ? [deps.pressed] : [])].map((card) => [
+      `${card.chatId}:${card.messageId}`,
+      card,
+    ]),
+  );
+  if (cards.size === 0) return;
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
+  if (!order) return;
+
+  let content: { text: string; buttons?: ReturnType<typeof draftButtons> };
+  if (isProcessed(order)) {
+    content = { text: await processedText(db, order) };
+  } else {
+    const draft = await describeDraft(db, orderId);
+    if (!draft) return;
+    content = { text: draft.text, buttons: draftButtons(orderId, draft.isPlaceholder) };
+  }
+  const telegram = withSender(db, deps);
+  for (const card of cards.values()) {
+    await safely(() => telegram.edit({ ...card, ...content }));
+  }
+}
+
+/**
+ * Оновлення карток після дії в CRM: після відповіді користувачу, а поза запитом (скрипти, тести)
+ * одразу. Без токена бота писати нікуди.
+ */
+export function notifyDraftCards(db: AnyPgDatabase, orderId: string): void {
+  if (!getTelegramToken()) return;
+  const task = () => refreshDraftCards(db, orderId).catch(() => undefined);
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -202,25 +299,31 @@ export async function processAndReply(
       : updated
         ? "Чернетку оновлено за зміненим повідомленням.\n"
         : "";
-  await safely(() =>
-    telegram.send({
-      ...target,
-      text: `${header}${described.text}`,
-      buttons: draftButtons(outcome.orderId, described.isPlaceholder),
-    }),
-  );
+  /** Надсилає картку з кнопками й запам'ятовує її id, щоб потім прибрати кнопки. */
+  const sendCard = (orderId: string, text: string, isPlaceholder: boolean) =>
+    safely(async () => {
+      const sentMessage = (await telegram.send({
+        ...target,
+        text,
+        buttons: draftButtons(orderId, isPlaceholder),
+      })) as { message_id?: number } | undefined;
+      if (!sentMessage?.message_id) return;
+      await db
+        .insert(intakeDraftCards)
+        .values({
+          orderId,
+          telegramChatId: target.chatId,
+          telegramMessageId: sentMessage.message_id,
+        })
+        .onConflictDoNothing();
+    });
+  await sendCard(outcome.orderId, `${header}${described.text}`, described.isPlaceholder);
   // Інші дні з того ж повідомлення: кожен окремою відповіддю зі своїми кнопками (D159).
   if (outcome.status === "drafted") {
     for (const extraId of outcome.extraOrderIds) {
       const extra = await describeDraft(db, extraId);
       if (!extra) continue;
-      await safely(() =>
-        telegram.send({
-          ...target,
-          text: extra.text,
-          buttons: draftButtons(extraId, extra.isPlaceholder),
-        }),
-      );
+      await sendCard(extraId, extra.text, extra.isPlaceholder);
     }
   }
   // Чернетка без клієнта: автору заявки окремо, щоб не загубилась у групі.
@@ -291,25 +394,33 @@ export async function handleCallback(
     return { kind: "denied" };
   }
   const [order] = await db.select().from(orders).where(eq(orders.id, parsed.orderId));
-  if (!order || order.deletedAt) {
+  const pressed = callback.message
+    ? { chatId: callback.message.chat.id, messageId: callback.message.message_id }
+    : undefined;
+  if (!order) {
     await alert("Заявку вже відхилено.");
+    if (pressed) await safely(() => telegram.edit({ ...pressed, text: "Заявку вже відхилено." }));
     return { kind: "already", status: "deleted" };
   }
-  const editMessage = (text: string) =>
-    callback.message
-      ? safely(() =>
-          telegram.edit({
-            chatId: callback.message!.chat.id,
-            messageId: callback.message!.message_id,
-            text,
-          }),
-        )
-      : Promise.resolve();
+  const refresh = () => refreshDraftCards(db, order.id, { ...deps, pressed });
+  /** Замовлення вже оброблене: кажемо, що з ним, і прибираємо застарілі кнопки. */
+  const stale = async (current: Order): Promise<CallbackOutcome> => {
+    await alert(processedAlert(current));
+    await refresh();
+    return { kind: "already", status: current.deletedAt ? "deleted" : current.status };
+  };
+  /** Дія не вдалась, бо замовлення тим часом обробили (у CRM чи іншою кнопкою). */
+  const processedMeanwhile = async (): Promise<Order | null> => {
+    const [current] = await db.select().from(orders).where(eq(orders.id, order.id));
+    return current && isProcessed(current) ? current : null;
+  };
   const settle = (status: "confirmed" | "rejected") =>
     db
       .update(intakeMessages)
       .set({ parseStatus: status })
       .where(eq(intakeMessages.orderId, order.id));
+
+  if (isProcessed(order)) return stale(order);
 
   if (parsed.action === "edit") {
     const base = await getPublicUrl(db);
@@ -327,24 +438,19 @@ export async function handleCallback(
     return { kind: "edit_link", orderId: order.id };
   }
 
-  if (order.status !== "draft") {
-    // Повторне натискання: нічого не міняємо, лише прибираємо застарілі кнопки.
-    await alert(`Уже підтверджено № ${order.number ?? ""}`.trim());
-    await editMessage(`Підтверджено № ${order.number ?? ""}`.trim());
-    return { kind: "already", status: order.status };
-  }
-
   if (parsed.action === "reject") {
     try {
       await deleteDraftOrder(db, actor, order.id);
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error;
-      await alert("Уже підтверджено або змінено.");
-      return { kind: "already", status: "changed" };
+      const current = await processedMeanwhile();
+      if (current) return stale(current);
+      await alert(error.message);
+      return { kind: "error", message: error.message };
     }
     await settle("rejected");
     await alert("Відхилено.");
-    await editMessage(`Відхилено: чернетка № ${order.number ?? ""}.`.replace(" .", "."));
+    await refresh();
     return { kind: "rejected", orderId: order.id };
   }
 
@@ -356,23 +462,17 @@ export async function handleCallback(
     await transitionOrder(db, actor, order.id, "confirmed");
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
-    // «Статус уже змінився» означає, що хтось встиг раніше: це не помилка введення.
-    const message = error.message.includes("вже змінився")
-      ? `Уже підтверджено № ${order.number ?? ""}`.trim()
-      : error.message;
-    await alert(message);
-    return error.message.includes("вже змінився")
-      ? { kind: "already", status: "changed" }
-      : { kind: "error", message: error.message };
+    // Хтось міг встигнути раніше: тоді це не помилка введення.
+    const current = await processedMeanwhile();
+    if (current) return stale(current);
+    await alert(error.message);
+    return { kind: "error", message: error.message };
   }
   await settle("confirmed");
   notifyOrderChange(db, order.id);
   await safely(() => sendConfirmedNotice(db, order.id, actor.id, { send: directSend(deps) }));
-  const [location] = await db.select().from(locations).where(eq(locations.id, order.locationId));
   await alert("Підтверджено.");
-  await editMessage(
-    `Підтверджено № ${order.number ?? ""}${location ? `, у виробництві ${location.name}` : ""}`.trim(),
-  );
+  await refresh();
   return { kind: "confirmed", orderId: order.id };
 }
 

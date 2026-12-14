@@ -58,6 +58,28 @@ export const intakeMessages = pgTable(
   ],
 ).enableRLS();
 
+/**
+ * Картки чернеток, які бот надіслав у групу (D290): за ними CRM прибирає кнопки, коли замовлення
+ * підтвердили, скасували чи видалили. У замовлення їх може бути кілька: змінене повідомлення
+ * надсилає нову картку, а стара лишається в групі.
+ */
+export const intakeDraftCards = pgTable(
+  "intake_draft_cards",
+  {
+    id: pk(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, restrict),
+    telegramChatId: bigint("telegram_chat_id", { mode: "number" }).notNull(),
+    telegramMessageId: bigint("telegram_message_id", { mode: "number" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("intake_draft_cards_chat_message_key").on(t.telegramChatId, t.telegramMessageId),
+    index("intake_draft_cards_order_id_idx").on(t.orderId),
+  ],
+).enableRLS();
+
 /** Заявки з сайту (ТЗ 8.1). `dedupe_key` = хеш телефону й 10-хвилинного вікна. */
 export const siteLeads = pgTable(
   "site_leads",

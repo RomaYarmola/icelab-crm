@@ -30,6 +30,7 @@ const EXPECTED_TABLE_NAMES = [
   "fx_rates",
   "ice_types",
   "ice_writeoffs",
+  "intake_draft_cards",
   "intake_messages",
   "integration_logs",
   "ledger_categories",

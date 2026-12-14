@@ -15,6 +15,7 @@ import {
   UNEXPECTED_ERROR_MESSAGE,
 } from "@/server/form-state";
 import { ForbiddenError } from "@/server/guards";
+import { notifyDraftCards } from "@/server/intake/telegram-flow";
 import {
   findDuplicateOrders,
   type DuplicateOrder,
@@ -310,6 +311,8 @@ export async function transitionOrderAction(
       });
       refresh(id);
       if (to.data === "confirmed") notifyOrderConfirmed(getDb(), id, actor.id);
+      // Картка чернетки в групі показує поточний стан (D290); «draft» це повернення з «Підтверджено».
+      if (["draft", "confirmed", "cancelled"].includes(to.data)) notifyDraftCards(getDb(), id);
     },
     { success: "Статус змінено.", values: echo(formData, ["to", "note"]) },
   );
@@ -356,8 +359,10 @@ export async function deleteDraftOrderAction(
   const actor = await requireUser();
   const state = await runFormAction(
     async () => {
-      await deleteDraftOrder(getDb(), actor, readId(formData));
+      const id = readId(formData);
+      await deleteDraftOrder(getDb(), actor, id);
       refresh();
+      notifyDraftCards(getDb(), id);
     },
     { success: "Чернетку видалено." },
   );
@@ -375,6 +380,7 @@ export async function cancelAsDuplicateAction(
       const id = readId(formData);
       await cancelAsDuplicate(getDb(), actor, id, readId(formData, "originalId"));
       refresh(id);
+      notifyDraftCards(getDb(), id);
     },
     { success: "Замовлення скасовано як дубль." },
   );

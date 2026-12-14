@@ -27,6 +27,7 @@ export const STAGING_WIPE_TABLES = [
   "exports",
   "finance_months",
   "ice_writeoffs",
+  "intake_draft_cards",
   "intake_messages",
   "ledger_entries",
   "order_boxes",
