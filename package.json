@@ -20,6 +20,8 @@
     "db:smoke": "tsx scripts/db-smoke.ts",
     "staging:wipe": "tsx scripts/staging-wipe.ts",
     "migrate:sheets": "tsx scripts/migrate-sheets.ts",
+    "migrate:lists": "tsx scripts/migration-lists.ts",
+    "migrate:answers": "tsx scripts/migration-answers.ts",
     "user:create": "tsx scripts/user-create.ts",
     "user:seed-dev": "tsx scripts/user-seed-dev.ts",
     "clients:seed-dev": "tsx scripts/clients-seed-dev.ts",
