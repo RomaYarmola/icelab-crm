@@ -19,6 +19,7 @@ import {
   planClients,
   resolveOrderClient,
   type ClientPlan,
+  type ClientReview,
   type LegacyClientRow,
   type PlannedClient,
   type SourceLocation,
@@ -158,6 +159,8 @@ export type MigrationPlan = {
   debts: PlannedDebt[];
   stock: string[][];
   problems: Problem[];
+  /** Зведення клієнтів: що злито, перенумеровано чи схоже на дубль (для списків на звірку). */
+  reviews: ClientReview[];
   /** Скільки замовлень не взято, бо вони раніші за `since`. */
   beforeSince: number;
 };
@@ -253,7 +256,15 @@ export function buildPlan(data: SourceData, options: PlanOptions = {}): Migratio
   assignMissingNumbers(orders, numbers.highest);
   const debts = planDebts(data, numbers.byRow, resolveClient, problems);
 
-  return { cards, orders, debts, stock: data.stock, problems, beforeSince };
+  return {
+    cards,
+    orders,
+    debts,
+    stock: data.stock,
+    problems,
+    reviews: clientPlan.reviews,
+    beforeSince,
+  };
 }
 
 // ---------- Клієнти ----------

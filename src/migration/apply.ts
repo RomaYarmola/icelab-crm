@@ -120,11 +120,12 @@ async function loadReferences(db: AnyPgDatabase) {
   return refs;
 }
 
-function findManager(
+/** Профіль за ім'ям чи повним ім'ям менеджера; `null`, якщо таких немає чи кілька. */
+export function findManager(
   people: { id: string; fullName: string }[],
-  manager: KnownManager,
+  manager: string,
 ): string | null {
-  const wanted = [manager, MANAGER_FULL_NAMES[manager]]
+  const wanted = [manager, MANAGER_FULL_NAMES[manager as KnownManager]]
     .filter((name): name is string => Boolean(name))
     .map((name) => name.toLowerCase());
   const found = people.filter((person) => {

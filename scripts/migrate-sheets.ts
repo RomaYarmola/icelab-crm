@@ -1,6 +1,5 @@
 import "./_load-env";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -10,6 +9,7 @@ import { projectRefFromDatabaseUrl } from "@/db/project-ref";
 import { profiles } from "@/db/schema";
 import { getEnv } from "@/env";
 import { applyMigration, assertEmptyDatabase } from "@/migration/apply";
+import { readBooks, readRehearsalRecord, REHEARSAL_FILE } from "@/migration/files";
 import { buildPlan } from "@/migration/plan";
 import { problemsCsv, summaryLines } from "@/migration/report";
 import {
@@ -17,11 +17,9 @@ import {
   assertRehearsed,
   nextNumberFor,
   resolveRun,
-  type Checksums,
   type RehearsalRecord,
 } from "@/migration/run";
-import { readSources, type Books } from "@/migration/sources";
-import { readWorkbook, type SheetData } from "@/migration/workbook";
+import { readSources } from "@/migration/sources";
 import { todayIso } from "@/utils/isoDate";
 
 // Переносить дані з таблиць у CRM (B7). Файли лежать лише локально в data/migration/ (у git не
@@ -30,9 +28,6 @@ import { todayIso } from "@/utils/isoDate";
 //   ENV_FILE=.env.staging.local npm run migrate:sheets -- --rehearsal [--since=2026-12-01]
 //   ENV_FILE=.env.prod.local npm run migrate:sheets -- --production
 // У термінал ідуть лише кількості; проблемні рядки в data/migration/report-<режим>.csv.
-
-const FILES = { kyiv: "kyiv.xlsx", lviv: "lviv.xlsx", prices: "rozrahunky.xlsx" } as const;
-const REHEARSAL_FILE = "last-rehearsal.json";
 
 async function main() {
   const { values } = parseArgs({
@@ -76,7 +71,7 @@ async function main() {
   const env = getEnv();
   const ref = projectRefFromDatabaseUrl(env.DATABASE_URL);
   const recordPath = join(values.dir, REHEARSAL_FILE);
-  if (mode === "production") assertRehearsed(readRecord(recordPath), checksums);
+  if (mode === "production") assertRehearsed(readRehearsalRecord(values.dir), checksums);
 
   const db = getDb();
   await assertEmptyDatabase(db);
@@ -109,33 +104,6 @@ async function main() {
     };
     writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`, "utf8");
   }
-}
-
-async function readBooks(dir: string, needPrices: boolean) {
-  const checksums: Checksums = {};
-  const read = async (name: string, required: boolean): Promise<SheetData[] | null> => {
-    const path = join(dir, name);
-    if (!existsSync(path)) {
-      if (!required) {
-        console.log(`Файлу ${path} немає: ціни з «розрахунків» не враховано.\n`);
-        return null;
-      }
-      throw new Error(`Немає файлу ${path}. Вивантажте таблицю як Microsoft Excel під цим іменем.`);
-    }
-    const buffer = readFileSync(path);
-    checksums[name] = createHash("sha256").update(buffer).digest("hex");
-    return readWorkbook(buffer);
-  };
-  const books: Books = {
-    kyiv: (await read(FILES.kyiv, true))!,
-    lviv: (await read(FILES.lviv, true))!,
-    prices: await read(FILES.prices, needPrices),
-  };
-  return { books, checksums };
-}
-
-function readRecord(path: string): RehearsalRecord | null {
-  return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as RehearsalRecord) : null;
 }
 
 /** Бойова база: людина має сама ввести ідентифікатор проєкту. */
