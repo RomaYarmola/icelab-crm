@@ -196,6 +196,27 @@ function collectIce(
   };
 }
 
+/**
+ * Пункт, який лише каже, що чогось не названо («Тип льоду не вказано»). Інструкція забороняє моделі
+ * таке писати, але інколи вона пише, і поруч із нашим пунктом про те саме виходить дубль (D290).
+ * Пункти з подробицями сюди не підпадають.
+ */
+function saysOnlyMissing(note: string, subject: string): boolean {
+  const where = "(?:\\s+[ву]\\s+(?:тексті|повідомленні))?";
+  const verb = "не\\s+(?:вказан|назван|зазначен)\\p{L}*";
+  return new RegExp(
+    `^\\s*(?:${subject}${where}\\s+${verb}|${verb}\\s+${subject})${where}[\\s.;!]*$`,
+    "iu",
+  ).test(note);
+}
+
+const MISSING_SUBJECTS = {
+  kg: "(?:кілограми|кілограмів|вага|вагу|кількість\\s+(?:льоду|кілограмів|кг))(?:\\s+льоду)?",
+  ice: "(?:тип|вид)\\s+льоду",
+  date: "дат[ауи](?:\\s+(?:замовлення|доставки))?",
+  delivery: "спос[іо]бу?\\s+доставки",
+};
+
 /** Будує вхід для `createOrder` з результату розбору. Нічого не записує. */
 export async function buildDraft(
   db: AnyPgDatabase,
@@ -214,6 +235,11 @@ export async function buildDraft(
   },
 ): Promise<DraftBuild> {
   const unclear = [...parsed.unclear];
+  /** Наш пункт «чогось не вказано» замість такого самого пункту моделі. */
+  const missing = (subject: keyof typeof MISSING_SUBJECTS, note: string) => {
+    const others = unclear.filter((line) => !saysOnlyMissing(line, MISSING_SUBJECTS[subject]));
+    unclear.splice(0, unclear.length, ...others, note);
+  };
   // Лід продаємо лише цілими кілограмами (Роман, 20.11.2026): дробове число округлюємо вниз.
   const whole = (value: number | null | undefined, what: string): number | null => {
     if (value == null || Number.isInteger(value)) return value ?? null;
@@ -261,18 +287,18 @@ export async function buildDraft(
   let orderDate = parsed.order_date;
   if (!orderDate || !isIsoDate(orderDate)) {
     orderDate = context.messageDay;
-    unclear.push("Дату не вказано: поставлено дату повідомлення.");
+    missing("date", "Дату не вказано: поставлено дату повідомлення.");
   }
   const hasExtras = Boolean(parsed.box_sales?.length || parsed.extra_products?.length);
   // Лише бокси на продаж чи інший товар (азот) без льоду: кілограмів і типу льоду не вимагаємо.
   const iceExpected = !(hasExtras && parsed.kg_sold === null && !parsed.ice_type);
-  if (parsed.kg_sold === null && iceExpected) unclear.push("Не вказано кілограмів.");
+  if (parsed.kg_sold === null && iceExpected) missing("kg", "Не вказано кілограмів.");
 
   const ice = parsed.ice_type
     ? context.dictionaries.iceTypes.find((type) => type.code === parsed.ice_type)
     : undefined;
   if (parsed.ice_type && !ice) unclear.push(`Невідомий тип льоду: «${parsed.ice_type}».`);
-  else if (!ice && iceExpected) unclear.push("Не вказано тип льоду.");
+  else if (!ice && iceExpected) missing("ice", "Не вказано тип льоду.");
 
   let boxTypeId: string | null = null;
   if (parsed.box.type_code) {
@@ -286,7 +312,7 @@ export async function buildDraft(
     recipientPhone = normalizePhone(parsed.delivery.recipient_phone);
     if (!recipientPhone) unclear.push("Телефон отримувача не розпізнано.");
   }
-  if (!parsed.delivery.method) unclear.push("Спосіб доставки не вказано.");
+  if (!parsed.delivery.method) missing("delivery", "Спосіб доставки не вказано.");
 
   const deliveryText =
     [

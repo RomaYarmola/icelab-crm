@@ -21,6 +21,7 @@ import { transitionOrder } from "../order-status";
 import { notifyOrderChange } from "../production-signal";
 import { notifyOrderConfirmed } from "../telegram/notify";
 import { canConfirmDrafts, NOT_CONFIRMER_MESSAGE } from "./confirmers";
+import { notifyDraftCards } from "./telegram-flow";
 
 /**
  * Вкладка «Чернетки» (B11, ТЗ 6.9): чернетки замовлень, створені з Telegram і з сайту, з вихідним
@@ -222,6 +223,7 @@ export async function confirmIntakeDraft(
   await settleIntakeMessage(db, orderId, "confirmed");
   notifyOrderChange(db, orderId);
   notifyOrderConfirmed(db, orderId, actor.id);
+  notifyDraftCards(db, orderId);
 }
 
 /** «Відхилити» з CRM: чернетка видаляється, заявка лишається в історії зі статусом «відхилено». */
@@ -235,4 +237,5 @@ export async function rejectIntakeDraft(
   if (!order || order.deletedAt) throw new ValidationError("Чернетку вже відхилено.");
   await deleteDraftOrder(db, actor, orderId);
   await settleIntakeMessage(db, orderId, "rejected");
+  notifyDraftCards(db, orderId);
 }

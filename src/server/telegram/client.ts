@@ -192,6 +192,15 @@ export const setWebhook = (
     options,
   );
 
+/** Кнопки під повідомленням у форматі Telegram. */
+const keyboard = (buttons: NonNullable<SendMessageParams["buttons"]>) => ({
+  reply_markup: {
+    inline_keyboard: buttons.map((row) =>
+      row.map((button) => ({ text: button.text, callback_data: button.callbackData })),
+    ),
+  },
+});
+
 export type SendMessageParams = {
   chatId: number;
   text: string;
@@ -220,28 +229,32 @@ export const sendMessage = (
       text: params.text,
       ...NO_PREVIEW,
       ...(params.threadId ? { message_thread_id: params.threadId } : {}),
-      ...(params.buttons
-        ? {
-            reply_markup: {
-              inline_keyboard: params.buttons.map((row) =>
-                row.map((button) => ({ text: button.text, callback_data: button.callbackData })),
-              ),
-            },
-          }
-        : {}),
+      ...(params.buttons ? keyboard(params.buttons) : {}),
     },
     options,
   );
 
+/** Переписує повідомлення бота. Без `buttons` кнопки під ним зникають. */
 export const editMessageText = (
   db: AnyPgDatabase | null,
-  params: { chatId: number; messageId: number; text: string },
+  params: {
+    chatId: number;
+    messageId: number;
+    text: string;
+    buttons?: SendMessageParams["buttons"];
+  },
   options?: Options,
 ) =>
   callTelegram(
     db,
     "editMessageText",
-    { chat_id: params.chatId, message_id: params.messageId, text: params.text, ...NO_PREVIEW },
+    {
+      chat_id: params.chatId,
+      message_id: params.messageId,
+      text: params.text,
+      ...NO_PREVIEW,
+      ...(params.buttons ? keyboard(params.buttons) : {}),
+    },
     options,
   );
 
