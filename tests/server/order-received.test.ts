@@ -1,0 +1,179 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { bankAccounts, cashEntries, orders, paymentMatches, payments, settings } from "@/db/schema";
+import { recordCashEntry, reverseCashEntry } from "@/server/cash";
+import { CASH_TOLERANCE_KEY } from "@/server/cash-settlement";
+import { listClientOrders } from "@/server/client-orders";
+import { findForbiddenFields } from "@/server/dto";
+import type { AppUser } from "@/server/guards";
+import { transitionOrder } from "@/server/order-status";
+import { getOrder, listOrders } from "@/server/orders";
+import { matchPaymentManually } from "@/server/payments";
+import { type OrderTestContext, setupOrderTests } from "./order-helpers";
+
+describe("гроші вже є, а замовлення ще не «Оплачено» (D295)", () => {
+  let t: OrderTestContext;
+  let accountId: string;
+  let seq = 0;
+
+  beforeAll(async () => {
+    t = await setupOrderTests();
+    const [account] = await t.db
+      .insert(bankAccounts)
+      .values({ accountId: "fop-received", label: "ФОП" })
+      .returning({ id: bankAccounts.id });
+    accountId = account!.id;
+  });
+  afterAll(async () => {
+    await t.ctx.client.close();
+  });
+  beforeEach(async () => {
+    // Замовлення з минулих тестів не повинні потрапляти в список.
+    await t.db.update(orders).set({ deletedAt: new Date() });
+    await t.db.delete(settings).where(eq(settings.key, CASH_TOLERANCE_KEY));
+  });
+
+  /** Замовлення на 30 кг по 75 ₴ (2 250 ₴), підтверджене. */
+  const confirmed = async (paymentKind: "fop" | "company" | "cash" = "fop") => {
+    const { id } = await t.create({ paymentKind });
+    await transitionOrder(t.db, t.users.owner, id, "confirmed");
+    return id;
+  };
+
+  const bankPay = async (orderId: string, amount: string) => {
+    seq += 1;
+    const [payment] = await t.db
+      .insert(payments)
+      .values({
+        bankAccountId: accountId,
+        externalId: `received-${seq}`,
+        occurredAt: new Date(),
+        amount,
+        counterName: "Тестовий платник",
+        comment: "Тестове призначення",
+      })
+      .returning({ id: payments.id });
+    await matchPaymentManually(t.db, t.users.owner, payment!.id, [{ orderId, amount }]);
+  };
+
+  const cashPay = async (orderId: string, amount: string) =>
+    recordCashEntry(t.db, t.users.owner, { orderId, amount });
+
+  const listed = async (id: string, actor: AppUser = t.users.owner) =>
+    (await listOrders(t.db, actor)).items.find((item) => item.id === id)!;
+  const card = async (id: string, actor: AppUser = t.users.owner) =>
+    (await getOrder(t.db, actor, id))!;
+  const row = async (id: string) => (await t.db.select().from(orders).where(eq(orders.id, id)))[0]!;
+
+  it("передоплата з банку на всю суму: видно в списку й на картці, статус і paid_at не міняються", async () => {
+    const id = await confirmed();
+    await bankPay(id, "2250");
+
+    const expected = { amount: "2250.00", full: true };
+    expect((await listed(id)).moneyReceived).toEqual(expected);
+    expect((await card(id)).moneyReceived).toEqual(expected);
+    const clientPage = await listClientOrders(t.db, t.users.manager, t.client.id);
+    expect(clientPage.items.find((item) => item.id === id)!.moneyReceived).toEqual(expected);
+    expect(await row(id)).toMatchObject({ status: "confirmed", paidAt: null });
+  });
+
+  it("часткові банківські платежі складаються, без платника й призначення", async () => {
+    const id = await confirmed("company");
+    await bankPay(id, "500");
+    await bankPay(id, "250.50");
+
+    const item = await listed(id);
+    expect(item.moneyReceived).toEqual({ amount: "750.50", full: false });
+    expect(JSON.stringify([item, await card(id)])).not.toMatch(/Тестовий платник|Тестове приз/);
+  });
+
+  it("готівка: сторнований запис не рахується", async () => {
+    const id = await confirmed("cash");
+    await cashPay(id, "1000");
+    await cashPay(id, "300");
+    const [wrong] = await t.db.select().from(cashEntries).where(eq(cashEntries.amount, "300.00"));
+    await reverseCashEntry(t.db, t.users.owner, wrong!.id, "Помилка");
+
+    expect((await listed(id)).moneyReceived).toEqual({ amount: "1000.00", full: false });
+    await cashPay(id, "1250");
+    expect((await listed(id)).moneyReceived).toEqual({ amount: "2250.00", full: true });
+    expect((await row(id)).status).toBe("confirmed");
+  });
+
+  it("банк і готівка разом, коли спосіб оплати змінили", async () => {
+    const id = await confirmed("fop");
+    await bankPay(id, "2000");
+    await t.db.update(orders).set({ paymentKind: "cash" }).where(eq(orders.id, id));
+    await t.db.insert(cashEntries).values({
+      orderId: id,
+      locationId: t.location,
+      amount: "250.00",
+      receivedOn: "2026-11-13",
+      enteredBy: t.users.owner.id,
+      enteredVia: "web",
+    });
+
+    expect((await listed(id)).moneyReceived).toEqual({ amount: "2250.00", full: true });
+  });
+
+  it("недостача в межах допуску це вся сума, як і для «Оплачено»", async () => {
+    await t.db.insert(settings).values({ key: CASH_TOLERANCE_KEY, value: 5 });
+    const id = await confirmed();
+    await bankPay(id, "2247");
+
+    expect((await listed(id)).moneyReceived).toEqual({ amount: "2247.00", full: true });
+  });
+
+  it("без грошей і після «Оплачено» чи «Закрито» позначки немає", async () => {
+    const empty = await confirmed();
+    expect(await listed(empty)).not.toHaveProperty("moneyReceived");
+    expect(await card(empty)).not.toHaveProperty("moneyReceived");
+
+    const id = await confirmed();
+    await bankPay(id, "2250");
+    for (const step of ["in_production", "packed"] as const) {
+      await transitionOrder(t.db, t.users.location_lead, id, step);
+    }
+    await transitionOrder(t.db, t.users.owner, id, "shipped");
+    // Після відправлення оплачене й без боргу по боксах закривається само.
+    expect((await row(id)).status).toBe("closed");
+    expect(await listed(id)).not.toHaveProperty("moneyReceived");
+    expect(await card(id)).not.toHaveProperty("moneyReceived");
+
+    await t.db.update(orders).set({ status: "paid", closedAt: null }).where(eq(orders.id, id));
+    expect(await listed(id)).not.toHaveProperty("moneyReceived");
+  });
+
+  it("бачать лише ті, хто бачить суми: власник, менеджер, бухгалтер", async () => {
+    const id = await confirmed();
+    await bankPay(id, "500");
+
+    for (const role of ["owner", "manager", "accountant"] as const) {
+      expect((await listed(id, t.users[role])).moneyReceived, role).toBeDefined();
+      expect((await card(id, t.users[role])).moneyReceived, role).toBeDefined();
+    }
+    const lead = t.users.location_lead;
+    const item = await listed(id, lead);
+    const view = await card(id, lead);
+    expect(item).not.toHaveProperty("moneyReceived");
+    expect(view).not.toHaveProperty("moneyReceived");
+    expect(findForbiddenFields([item, view], "location_lead")).toEqual([]);
+  });
+
+  it("кількість запитів списку не росте з кількістю замовлень із грошима", async () => {
+    for (let index = 0; index < 4; index += 1) await bankPay(await confirmed(), "100");
+
+    const select = vi.spyOn(t.db, "select");
+    const one = await listOrders(t.db, t.users.owner, { limit: 1 });
+    const forOne = select.mock.calls.length;
+    select.mockClear();
+    const all = await listOrders(t.db, t.users.owner);
+    const forAll = select.mock.calls.length;
+    select.mockRestore();
+
+    expect(one.items).toHaveLength(1);
+    expect(all.items.filter((item) => item.moneyReceived)).toHaveLength(4);
+    expect(forAll).toBe(forOne);
+    expect(await t.db.select().from(paymentMatches)).not.toHaveLength(0);
+  });
+});

@@ -53,6 +53,7 @@ import {
   prepareProductLines,
   saveProductLines,
 } from "./order-products";
+import { loadMoneyReceived } from "./order-received";
 import { productIdByCode } from "./product-prices";
 import {
   type BoxLine,
@@ -1253,6 +1254,12 @@ export async function listOrders(
     db,
     page.map((row) => row.order),
   );
+  const received = can(actor.role, "order_money", "read")
+    ? await loadMoneyReceived(
+        db,
+        page.map((row) => row.order),
+      )
+    : undefined;
   return {
     items: page.map(({ order, ...names }) =>
       toOrderListItem(
@@ -1264,6 +1271,7 @@ export async function listOrders(
           ),
         },
         actor.role,
+        received?.get(order.id),
       ),
     ),
     hasMore: rows.length > limit,
@@ -1314,6 +1322,7 @@ export async function getOrder(
 
   const boxLines = (await loadBoxLineViews(db, [id])).get(id) ?? [];
   const sawMoney = can(actor.role, "order_money", "read");
+  const received = sawMoney ? await loadMoneyReceived(db, [row.order]) : undefined;
   const [items, history, changes] = await Promise.all([
     db
       .select()
@@ -1376,5 +1385,6 @@ export async function getOrder(
     history.map((entry) => toOrderHistoryItem(entry.row, entry.changedByName)),
     changes ? changes.map((entry) => toPriceChangeView(entry.row, entry.changedByName)) : null,
     actor.role,
+    received?.get(id),
   );
 }

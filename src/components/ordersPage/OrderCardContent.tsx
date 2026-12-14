@@ -16,6 +16,7 @@ import MainLink from "../shared/links/MainLink";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
+import MoneyReceivedNote from "./MoneyReceivedNote";
 import type { OrderCardActions } from "./orderActions";
 import OrderHistory from "./OrderHistory";
 import OrderPayments, { type OrderPaymentView } from "./OrderPayments";
@@ -119,6 +120,9 @@ export default function OrderCardContent({
           {" · "}
           {formatIsoDate(order.orderDate)}
         </Text>
+        {order.moneyReceived && order.total !== undefined ? (
+          <MoneyReceivedNote received={order.moneyReceived} total={order.total} />
+        ) : null}
       </section>
 
       <OrderTransitions orderId={order.id} options={transitions} action={actions.transition} />

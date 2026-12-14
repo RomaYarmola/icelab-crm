@@ -136,6 +136,7 @@ const MONEY_KEYS = normalize([
   "amount",
   "total",
   "totalAmount",
+  "moneyReceived",
 ]);
 /** Ціни клієнтів і історія цін: потрібне право читати `client_prices`. */
 const CLIENT_PRICE_KEYS = normalize(["prices", "clientPrices", "priceHistory", "currentPrices"]);
