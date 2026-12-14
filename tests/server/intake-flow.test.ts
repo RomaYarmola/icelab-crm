@@ -423,6 +423,17 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     expect((await orderOf(orderId)).paymentKind).toBe("cash");
   });
 
+  it("менеджер вибрав клієнта: пункт «Клієнта не визначено» зникає, решта лишається", async () => {
+    const unnamed = { code: null, name_guess: "Невідомий бар", confidence: 0.3 };
+    const { orderId } = await draft(parsed({ client: unnamed, unclear: ["перевірте дату"] }));
+    const notes = async () =>
+      ((await orderOf(orderId)).draftPayload as { unclear: string[] }).unclear.join(" | ");
+    expect(await notes()).toContain("Клієнта не визначено");
+    await updateOrder(t.db, t.users.manager, orderId, { clientId: t.client.id });
+    expect(await notes()).not.toContain("Клієнта не визначено");
+    expect(await notes()).toContain("перевірте дату");
+  });
+
   it("менеджер змінив клієнта й оплату: правка повідомлення її не переписує (D293)", async () => {
     const unnamed = { code: null, name_guess: "Невідомий бар", confidence: 0.3 };
     const { row, orderId } = await draft(parsed({ client: unnamed, payment_hint: null }));

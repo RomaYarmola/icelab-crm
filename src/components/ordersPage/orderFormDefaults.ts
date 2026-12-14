@@ -110,13 +110,25 @@ export function buildEditDefaults(
         qty: String(parseDecimal(item.qty)),
         price: item.price ? String(parseDecimal(item.price)) : "",
       })),
-    boxLines: order.boxLines.map((line, index) => ({
-      key: index + 1,
-      owner: line.isClient ? ("client" as const) : ("ours" as const),
-      boxTypeId: line.boxTypeId ?? "",
-      clientOwnBoxId: line.clientOwnBoxId ?? "",
-      count: String(line.count),
-    })),
+    boxLines:
+      order.boxLines.length === 0 && order.boxCount > 0
+        ? [
+            {
+              key: 1,
+              owner: order.boxOwnership === "client" ? ("client" as const) : ("ours" as const),
+              boxTypeId: "",
+              clientOwnBoxId: "",
+              count: String(order.boxCount),
+              untyped: true as const,
+            },
+          ]
+        : order.boxLines.map((line, index) => ({
+            key: index + 1,
+            owner: line.isClient ? ("client" as const) : ("ours" as const),
+            boxTypeId: line.boxTypeId ?? "",
+            clientOwnBoxId: line.clientOwnBoxId ?? "",
+            count: String(line.count),
+          })),
     boxOwnership: order.boxOwnership,
     // «Не вказано» у формі не вибирають (D258): поле порожнє, доки спосіб не оберуть.
     paymentKind: !order.paymentKind || order.paymentKind === "unknown" ? "" : order.paymentKind,

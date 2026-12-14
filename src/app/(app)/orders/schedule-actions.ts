@@ -9,6 +9,7 @@ import {
   applyToFollowing,
   changeScheduleDays,
   createSchedule,
+  createSchedulesFromWeek,
   deleteSchedule,
   setSchedulePaused,
 } from "@/server/order-schedules";
@@ -20,6 +21,7 @@ import type { FormState } from "@/utils/formState";
 function refresh() {
   revalidatePath("/orders", "layout");
   revalidatePath("/production", "layout");
+  revalidatePath("/clients", "layout");
 }
 
 function readDays(formData: FormData) {
@@ -92,5 +94,15 @@ export async function applyToFollowingAction(
 ): Promise<FormState> {
   return run(formData, "Наступні замовлення оновлено.", (actor, id) =>
     applyToFollowing(getDb(), actor, id),
+  );
+}
+
+export async function createSchedulesFromWeekAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const orderIds = formData.getAll("orders").map(String);
+  return run(formData, "Повтор увімкнено: замовлення на місяць наперед створено.", (actor, id) =>
+    createSchedulesFromWeek(getDb(), actor, id, orderIds),
   );
 }

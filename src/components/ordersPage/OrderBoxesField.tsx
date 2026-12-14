@@ -55,10 +55,18 @@ export default function OrderBoxesField({
     }))
     .filter((line) => (line.boxTypeId || line.clientOwnBoxId) && line.count > 0);
   const total = payload.reduce((sum, line) => sum + line.count, 0);
+  const isUntyped = (line: BoxLineDraft) =>
+    line.untyped === true && !line.boxTypeId && !line.clientOwnBoxId;
+  const untypedCount = lines
+    .filter(isUntyped)
+    .reduce((sum, line) => sum + (parseInt(line.count, 10) || 0), 0);
 
   return (
     <div className="flex flex-col gap-4">
       <input type="hidden" name="boxesJson" value={JSON.stringify(payload)} />
+      {untypedCount > 0 ? (
+        <input type="hidden" name="untypedBoxCount" value={untypedCount} />
+      ) : null}
       {lines.map((line, index) => {
         const isClient = line.owner === "client";
         const variants = isClient
@@ -123,6 +131,9 @@ export default function OrderBoxesField({
                 }}
               />
             )}
+            {isUntyped(line) ? (
+              <Text variant="muted">У заявці вид бокса не названо: оберіть його.</Text>
+            ) : null}
             <CustomizedInput
               name=""
               label="Кількість"

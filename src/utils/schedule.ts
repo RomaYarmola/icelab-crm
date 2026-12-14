@@ -25,6 +25,12 @@ export function formatWeekdays(days: readonly number[]): string {
     .join(", ");
 }
 
+/** Минулий тиждень від понеділка до неділі: з нього роблять графік (D297). */
+export function previousWeek(today: string): { from: string; to: string } {
+  const from = addDays(today, -(isoWeekday(today) - 1) - 7);
+  return { from, to: addDays(from, 6) };
+}
+
 /** Дати графіка: з завтра на місяць уперед у вибрані дні тижня, не пізніше `until`. */
 export function scheduleDates(
   weekdays: readonly number[],
