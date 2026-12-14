@@ -51,8 +51,8 @@ interface OrderCardContentProps {
   shipment?: { card: ShipmentCard; actions: ShipmentActions } | null;
   /** Платежі з банку (B13): лише власник і бухгалтер, для безготівкових замовлень. */
   bankPayments?: OrderPaymentView[] | null;
-  /** Замовлення щойно створено: показуємо підтвердження. */
-  notice?: "created";
+  /** Замовлення щойно створено чи змінено: показуємо підтвердження. */
+  notice?: "created" | "saved";
 }
 
 /**
@@ -85,6 +85,7 @@ export default function OrderCardContent({
       {notice === "created" && order.status === "draft" ? (
         <Notification variant="success">Замовлення створено як чернетку.</Notification>
       ) : null}
+      {notice === "saved" ? <Notification variant="success">Зміни збережено.</Notification> : null}
       {isCancelled ? (
         <Notification variant="warning">
           Замовлення скасовано{order.cancelReason ? `: ${order.cancelReason}` : ""}.{" "}

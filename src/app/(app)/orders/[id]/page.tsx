@@ -36,7 +36,7 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; saved?: string }>;
 }) {
   const { id } = await params;
   // Некоректний ідентифікатор не доходить до бази: тип uuid кинув би помилку замість «не знайдено».
@@ -93,7 +93,7 @@ export default async function OrderPage({
             }
           : null
       }
-      notice={query.created ? "created" : undefined}
+      notice={query.created ? "created" : query.saved ? "saved" : undefined}
       actions={{
         transition: transitionOrderAction,
         changePrice: changeOrderPriceAction,

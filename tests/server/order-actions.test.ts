@@ -48,6 +48,16 @@ async function redirectOf(promise: Promise<unknown>): Promise<string> {
   throw new Error("Перехід не відбувся");
 }
 
+/** Зміна замовлення: успіх веде на картку (redirect), помилка повертає стан форми. */
+async function save(fields: Record<string, string>): Promise<FormState> {
+  try {
+    return await run(updateOrderAction, fields);
+  } catch (error) {
+    if (!((error as { digest?: string }).digest ?? "").startsWith("NEXT_REDIRECT")) throw error;
+    return { status: "success" };
+  }
+}
+
 describe("серверні дії розділу «Замовлення»", () => {
   let t: OrderTestContext;
   const as = (role: UserRole) => vi.mocked(requireUser).mockResolvedValue(t.users[role]);
@@ -137,20 +147,19 @@ describe("серверні дії розділу «Замовлення»", () =
 
     it("зміна дати перевіряється лише тоді, коли її змінюють; спосіб оплати обов'язковий", async () => {
       const { id } = await t.create({ orderDate: "2026-11-01" });
+      // Успішна зміна веде на картку замовлення, помилка лишає на формі.
       expect(
-        (await run(updateOrderAction, { id, orderDate: "2026-11-01", comment: "x" })).status,
-      ).toBe("success");
-      expect((await run(updateOrderAction, { id, orderDate: "2026-11-02" })).message).toBe(
+        await redirectOf(run(updateOrderAction, { id, orderDate: "2026-11-01", comment: "x" })),
+      ).toBe(`/orders/${id}?saved=1`);
+      expect((await save({ id, orderDate: "2026-11-02" })).message).toBe(
         "Дата замовлення не може бути ранішою за сьогоднішню.",
       );
-      expect((await run(updateOrderAction, { id, paymentKind: "" })).message).toBe(
-        "Оберіть спосіб оплати.",
-      );
+      expect((await save({ id, paymentKind: "" })).message).toBe("Оберіть спосіб оплати.");
     });
 
     it("зміна на Нову Пошту чи її даних: адреса чи позначка й телефон +380 (D260)", async () => {
       const edit = (id: string, fields: Record<string, string>) =>
-        run(updateOrderAction, { id, deliveryMethod: "np", ...fields });
+        save({ id, deliveryMethod: "np", ...fields });
       // Самовивіз → Нова Пошта.
       const pickup = await t.create({ deliveryMethod: "pickup" });
       expect((await edit(pickup.id, {})).message).toContain("Адреса потребує уточнення");
@@ -176,7 +185,7 @@ describe("серверні дії розділу «Замовлення»", () =
     it("Нова Пошта без даних (старе замовлення, чернетка з бота) редагується, доки їх не чіпають", async () => {
       const { id } = await t.create({ deliveryMethod: "np" });
       expect(
-        await run(updateOrderAction, {
+        await save({
           id,
           deliveryMethod: "np",
           recipientPhone: "",
@@ -185,7 +194,7 @@ describe("серверні дії розділу «Замовлення»", () =
       ).toMatchObject({ status: "success" });
       expect(await row(id)).toMatchObject({ kgSold: "40.000", recipientPhone: null });
       // Телефон додають без позначки: адресу тут не змінювали.
-      expect(await run(updateOrderAction, { id, recipientPhone: "0501234567" })).toMatchObject({
+      expect(await save({ id, recipientPhone: "0501234567" })).toMatchObject({
         status: "success",
       });
     });
@@ -203,22 +212,20 @@ describe("серверні дії розділу «Замовлення»", () =
         .returning();
       const { id } = await t.create({ deliveryMethod: "pickup" });
       // Телефон береться з вибраної адреси, поле телефону форма тоді не надсилає.
-      expect(
-        await run(updateOrderAction, { id, deliveryMethod: "np", addressId: address!.id }),
-      ).toMatchObject({ status: "success" });
+      expect(await save({ id, deliveryMethod: "np", addressId: address!.id })).toMatchObject({
+        status: "success",
+      });
       expect(await row(id)).toMatchObject({ recipientPhone: "+380671112233" });
-      expect((await run(updateOrderAction, { id, addressId: "" })).message).toContain(
-        "Адреса потребує уточнення",
-      );
-      expect(
-        await run(updateOrderAction, { id, addressId: "", npAddressPending: "on" }),
-      ).toMatchObject({ status: "success" });
+      expect((await save({ id, addressId: "" })).message).toContain("Адреса потребує уточнення");
+      expect(await save({ id, addressId: "", npAddressPending: "on" })).toMatchObject({
+        status: "success",
+      });
       expect((await row(id)).addressId).toBeNull();
     });
 
     it("«Змінити» клієнта без нового вибору: помилка, а не «Зміни збережено.»", async () => {
       const { id } = await t.create();
-      expect(await run(updateOrderAction, { id, clientId: "", kgSold: "99" })).toMatchObject({
+      expect(await save({ id, clientId: "", kgSold: "99" })).toMatchObject({
         status: "error",
         message: "Оберіть клієнта.",
       });
@@ -245,7 +252,7 @@ describe("серверні дії розділу «Замовлення»", () =
       expect(created.message).toContain(wrong);
 
       const { id } = await t.create({ deliveryMethod: "our_delivery", addressId: own!.id });
-      const switched = await run(updateOrderAction, {
+      const switched = await save({
         id,
         deliveryMethod: "np",
         addressId: own!.id,
@@ -257,7 +264,7 @@ describe("серверні дії розділу «Замовлення»", () =
       // Старе замовлення з такою адресою редагується далі, доки адресу й спосіб не чіпають.
       await t.db.update(orders).set({ deliveryMethod: "np" }).where(eq(orders.id, id));
       expect(
-        await run(updateOrderAction, {
+        await save({
           id,
           deliveryMethod: "np",
           addressId: own!.id,
@@ -276,16 +283,16 @@ describe("серверні дії розділу «Замовлення»", () =
 
     it("зміна з форми: надіслані поля міняються, порожні тексти очищаються, ціна «за прайсом»", async () => {
       const { id } = await t.create({ comment: "Старий" });
-      expect(
-        await run(updateOrderAction, { id, kgSold: "40", comment: "", price: "70" }),
-      ).toMatchObject({ status: "success" });
+      expect(await save({ id, kgSold: "40", comment: "", price: "70" })).toMatchObject({
+        status: "success",
+      });
       expect(await row(id)).toMatchObject({
         kgSold: "40.000",
         comment: null,
         priceManual: true,
         total: "2800.00",
       });
-      await run(updateOrderAction, { id, price: "" });
+      await save({ id, price: "" });
       expect(await row(id)).toMatchObject({ priceManual: false, total: "3000.00" });
     });
 
@@ -295,18 +302,14 @@ describe("серверні дії розділу «Замовлення»", () =
       as("production");
       await run(transitionOrderAction, { id, to: "in_production" });
       as("owner");
-      expect((await run(updateOrderAction, { id, kgSold: "20" })).message).toContain(
-        "вкажіть причину",
-      );
-      expect(
-        await run(updateOrderAction, { id, kgSold: "20", note: "Клієнт зменшив" }),
-      ).toMatchObject({ status: "success" });
+      expect((await save({ id, kgSold: "20" })).message).toContain("вкажіть причину");
+      expect(await save({ id, kgSold: "20", note: "Клієнт зменшив" })).toMatchObject({
+        status: "success",
+      });
     });
 
     it("поганий ідентифікатор: «Замовлення не знайдено.»", async () => {
-      expect((await run(updateOrderAction, { id: "x", kgSold: "1" })).message).toBe(
-        "Замовлення не знайдено.",
-      );
+      expect((await save({ id: "x", kgSold: "1" })).message).toBe("Замовлення не знайдено.");
     });
   });
 
