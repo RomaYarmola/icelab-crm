@@ -4,6 +4,8 @@ import {
   fieldsForClient,
   produceAfterEdit,
   selectedAddressId,
+  withAddressText,
+  withPickedAddress,
 } from "@/components/ordersPage/orderFormClient";
 import { buildCreateDefaults } from "@/components/ordersPage/orderFormDefaults";
 
@@ -120,5 +122,48 @@ describe("форма зміни: коли рахується нове «виго
 
   it("виправлене вручну не перераховується", () => {
     expect(after({ kgSold: "40" }, { suggested: false })).toBe("kept");
+  });
+});
+
+describe("форма замовлення: разова адреса власної доставки (D306)", () => {
+  const base = buildCreateDefaults({ date: "2026-12-16", locationId: "l1" });
+  const own = { ...base, deliveryMethod: "our_delivery" as const };
+
+  it("вписали текст: вибір адреси зі списку знято", () => {
+    const next = withAddressText({ ...own, addressId: "own" }, "Київ, вул. Разова, 7");
+    expect(next).toMatchObject({ addressId: "", deliveryText: "Київ, вул. Разова, 7" });
+  });
+
+  it("лише пробіли або стертий текст вибір адреси не чіпають", () => {
+    expect(withAddressText({ ...own, addressId: "own" }, "  ").addressId).toBe("own");
+    expect(withAddressText({ ...own, addressId: "own", deliveryText: "а" }, "").addressId).toBe(
+      "own",
+    );
+  });
+
+  it("вибрали адресу зі списку: текст зникає; «Не вибрано» текст лишає", () => {
+    expect(
+      withPickedAddress({ ...own, deliveryText: "Київ, вул. Разова, 7" }, "own"),
+    ).toMatchObject({
+      addressId: "own",
+      deliveryText: "",
+    });
+    expect(
+      withPickedAddress({ ...own, deliveryText: "Київ, вул. Разова, 7" }, "").deliveryText,
+    ).toBe("Київ, вул. Разова, 7");
+  });
+
+  it("автобус, «Інший» і Нова Пошта: адреса й текст незалежні, як було", () => {
+    for (const deliveryMethod of ["bus", "other", "np"] as const) {
+      const values = { ...base, deliveryMethod, addressId: "a", deliveryText: "текст" };
+      expect(withAddressText(values, "новий")).toMatchObject({
+        addressId: "a",
+        deliveryText: "новий",
+      });
+      expect(withPickedAddress(values, "b")).toMatchObject({
+        addressId: "b",
+        deliveryText: "текст",
+      });
+    }
   });
 });

@@ -59,7 +59,7 @@ describe("вільний текст адреси й вибрана адреса 
 
   it("зміна Нової Пошти на власну доставку з адресою прибирає старий текст, цех показує адресу", async () => {
     const id = await botDraft();
-    // Те, що надсилає форма: спосіб і адреса зі списку; «Адреса текстом» у цьому режимі не рендериться.
+    // Те, що надсилала форма до D306: спосіб і адреса зі списку, без поля «Адреса текстом».
     await updateOrder(t.db, t.users.manager, id, {
       deliveryMethod: "our_delivery",
       addressId: ownAddressId,
@@ -135,5 +135,84 @@ describe("вільний текст адреси й вибрана адреса 
     expect((await row(id)).deliveryText).toBe("Автостанція, платформа 3");
     await transitionOrder(t.db, t.users.manager, id, "confirmed");
     expect((await productionCard(id)).deliveryPlace).toBe("Автостанція, платформа 3");
+  });
+});
+
+/**
+ * Разова адреса власної доставки (D306): клієнт без збережених адрес чи адреса, що не потрібна в
+ * картці. Форма дає для власної доставки поле «Адреса для цього замовлення»; список і текст
+ * замінюють один одного, тож у замовленні лишається щось одне.
+ */
+describe("разова адреса власної доставки (D306)", () => {
+  let t: OrderTestContext;
+  let ownAddressId: string;
+
+  beforeAll(async () => {
+    t = await setupOrderTests();
+    const [own] = await t.db
+      .insert(clientAddresses)
+      .values({
+        clientId: t.client.id,
+        kind: "delivery",
+        cityText: "Київ",
+        addressText: "вул. Хрещатик, 1",
+      })
+      .returning();
+    ownAddressId = own!.id;
+  });
+  afterAll(async () => {
+    await t.ctx.client.close();
+  });
+
+  const row = async (id: string) => (await t.db.select().from(orders).where(eq(orders.id, id)))[0]!;
+  const productionCard = async (id: string) =>
+    (await listProductionQueue(t.db, t.users.production, { date: ORDER_DATE })).cards.find(
+      (card) => card.id === id,
+    )!;
+
+  it("нове замовлення з текстом без адреси зі списку: цех і карта беруть текст", async () => {
+    const { id } = await t.create({
+      deliveryMethod: "our_delivery",
+      deliveryText: "Київ, вул. Разова, 7",
+    });
+    expect(await row(id)).toMatchObject({
+      deliveryMethod: "our_delivery",
+      addressId: null,
+      deliveryText: "Київ, вул. Разова, 7",
+    });
+    await transitionOrder(t.db, t.users.manager, id, "confirmed");
+    const card = await productionCard(id);
+    expect(card.deliveryPlace).toBe("Київ, вул. Разова, 7");
+    expect(card.mapQuery).toBe("Київ, вул. Разова, 7");
+  });
+
+  it("адресу зі списку замінили текстом (форма надсилає порожню адресу й текст)", async () => {
+    const { id } = await t.create({ deliveryMethod: "our_delivery", addressId: ownAddressId });
+    await updateOrder(t.db, t.users.manager, id, {
+      deliveryMethod: "our_delivery",
+      addressId: null,
+      deliveryText: "Львів, вул. Одноразова, 3",
+    });
+    expect(await row(id)).toMatchObject({
+      addressId: null,
+      deliveryText: "Львів, вул. Одноразова, 3",
+    });
+    await transitionOrder(t.db, t.users.manager, id, "confirmed");
+    expect((await productionCard(id)).deliveryPlace).toBe("Львів, вул. Одноразова, 3");
+  });
+
+  it("текст замінили адресою зі списку (форма надсилає адресу й порожній текст)", async () => {
+    const { id } = await t.create({
+      deliveryMethod: "our_delivery",
+      deliveryText: "Київ, вул. Разова, 7",
+    });
+    await updateOrder(t.db, t.users.manager, id, {
+      deliveryMethod: "our_delivery",
+      addressId: ownAddressId,
+      deliveryText: null,
+    });
+    expect(await row(id)).toMatchObject({ addressId: ownAddressId, deliveryText: null });
+    await transitionOrder(t.db, t.users.manager, id, "confirmed");
+    expect((await productionCard(id)).deliveryPlace).toBe("Київ, вул. Хрещатик, 1");
   });
 });
