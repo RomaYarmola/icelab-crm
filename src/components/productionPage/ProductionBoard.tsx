@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PRODUCTION_REFRESH } from "@/constants/production";
 import type { ProductionCard as ProductionCardData } from "@/server/production";
 import type { ProductionRealtimeConfig } from "@/server/production-signal";
+import { sortProductionQueue } from "@/server/production-rules";
 import { formatClock } from "@/utils/productionView";
 import MainButton from "../shared/buttons/MainButton";
 import EmptyState from "../shared/emptyState/EmptyState";
@@ -12,10 +13,11 @@ import RefreshIcon from "../shared/icons/RefreshIcon";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import { playAlertSound, vibrateAlert } from "./alerts";
-import { useDeviceFlag, writeDeviceFlag } from "./deviceSettings";
+import { useDeviceFlag, useProductionSort, writeDeviceFlag } from "./deviceSettings";
 import DeviceToggles from "./DeviceToggles";
 import MarkAllSeenForm from "./MarkAllSeenForm";
 import ProductionCard from "./ProductionCard";
+import ProductionSortControl from "./ProductionSortControl";
 import type { ProductionActions } from "./productionTypes";
 import { useProductionLive } from "./useProductionLive";
 import { useWakeLock } from "./useWakeLock";
@@ -59,6 +61,9 @@ export default function ProductionBoard({
   const { status, refresh } = useProductionLive(realtime);
   const [sound] = useDeviceFlag("sound");
   const [vibration] = useDeviceFlag("vibration");
+  const [sortMode, setSortMode] = useProductionSort();
+  // Сервер віддає порядок за ТЗ (нові зверху); вибраний на пристрої порядок застосовуємо тут.
+  const orderedCards = useMemo(() => sortProductionQueue(cards, sortMode), [cards, sortMode]);
   const wake = useWakeLock(wall);
 
   // Підсвічені «нові»: усе, що було новим при будь-якому показі, поки екран відкритий.
@@ -146,7 +151,10 @@ export default function ProductionBoard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <DeviceToggles />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ProductionSortControl mode={sortMode} onChange={setSortMode} />
+          <DeviceToggles />
+        </div>
         {canWork && !wall && newCount > 0 ? (
           <MarkAllSeenForm date={date} action={actions.markAllSeen} />
         ) : null}
@@ -164,7 +172,7 @@ export default function ProductionBoard({
               : "flex flex-col gap-3 lg:grid lg:grid-cols-2"
           }
         >
-          {cards.map((card) => (
+          {orderedCards.map((card) => (
             <ProductionCard
               key={card.id}
               card={card}

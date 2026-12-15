@@ -8,6 +8,7 @@ import {
   windowStartMinutes,
 } from "@/server/production-rules";
 import type { OrderStatus } from "@/constants/constants";
+import { DEFAULT_PRODUCTION_SORT } from "@/constants/production";
 
 describe("екран виробництва: правила (D63, D65, D72)", () => {
   describe("вікно доставки", () => {
@@ -59,6 +60,41 @@ describe("екран виробництва: правила (D63, D65, D72)", ()
         card(2, "confirmed", "20:00"),
       ]);
       expect(sorted.map((c) => c.number)).toEqual([2, 1]);
+    });
+
+    describe("порядок «За часом» (D301)", () => {
+      it("від раннього часу до пізнього, нове нагору не стрибає, запаковані внизу", () => {
+        const input = [
+          card(1, "packed", "08:00"),
+          card(2, "in_production", "14:00"),
+          card(3, "confirmed", "09:00", true),
+          card(4, "in_production", "10:00"),
+          card(5, "confirmed", "16:00", true),
+          card(6, "confirmed", "07:30"),
+        ];
+        expect(sortProductionQueue(input, "time").map((c) => c.number)).toEqual([6, 3, 4, 2, 5, 1]);
+        // Той самий набір у порядку за ТЗ: спершу нові.
+        expect(sortProductionQueue(input, "new").map((c) => c.number)).toEqual([3, 5, 6, 4, 2, 1]);
+      });
+
+      it("без часу (Нова Пошта) після тих, що мають час; за однакового часу за номером", () => {
+        const sorted = sortProductionQueue(
+          [
+            card(7, "confirmed", null, true),
+            card(9, "confirmed", "10:00"),
+            card(8, "confirmed", "10:00"),
+            card(5, "confirmed", "09:30-11:00"),
+          ],
+          "time",
+        );
+        expect(sorted.map((c) => c.number)).toEqual([5, 8, 9, 7]);
+      });
+
+      it("без вказаного порядку працює порядок за ТЗ", () => {
+        const input = [card(1, "confirmed", "09:00"), card(2, "confirmed", "20:00", true)];
+        expect(sortProductionQueue(input).map((c) => c.number)).toEqual([2, 1]);
+        expect(DEFAULT_PRODUCTION_SORT).toBe("new");
+      });
     });
 
     it("вхідний масив не змінюється", () => {
