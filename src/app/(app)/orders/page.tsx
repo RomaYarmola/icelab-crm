@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { loadMoreOrdersAction } from "@/app/(app)/orders/actions";
+import { loadMoreOrdersAction, transitionOrdersAction } from "@/app/(app)/orders/actions";
 import OrdersPageContent from "@/components/ordersPage/OrdersPageContent";
 import RememberList from "@/components/shared/links/RememberList";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getClientFormOptions } from "@/server/client-options";
 import { getLocationFilter } from "@/server/location-filter";
+import { bulkTargetsFor, canBulkChange } from "@/server/order-rules";
 import { listOrders } from "@/server/orders";
 import { can } from "@/server/permissions";
 import OrdersTabs from "@/components/draftsPage/OrdersTabs";
@@ -14,6 +15,10 @@ import { parseOrderListParams } from "@/utils/orderListParams";
 import { todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Замовлення" };
+
+// Групова зміна статусу (D299) робить до 50 переходів підряд, кожен у своїй транзакції. Для серверних
+// дій ліміт часу задає сторінка, де їх викликають; стандартних секунд на таку чергу може не вистачити.
+export const maxDuration = 60;
 
 /**
  * Список замовлень: день, фільтри й пошук беремо з адреси сторінки. Локація з вибору в шапці
@@ -61,6 +66,12 @@ export default async function OrdersPage({
         }
         canExport={can(user.role, "excel_export", "write")}
         loadMore={loadMoreOrdersAction}
+        // Одним рухом кілька замовлень на наступний крок (D299): кнопка лише там, де є що міняти.
+        bulk={
+          canBulkChange(user.role)
+            ? { targets: bulkTargetsFor(user.role), action: transitionOrdersAction }
+            : undefined
+        }
       />
     </div>
   );

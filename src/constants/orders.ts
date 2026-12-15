@@ -86,6 +86,14 @@ export const FORWARD_BUTTON_LABELS: Partial<Record<OrderStatus, string>> = {
   paid: "Позначити оплаченим",
 };
 
+/** Що сказати після групової зміни (D299): «Передано у виробництво: 3». */
+export const BULK_DONE_LABELS: Partial<Record<OrderStatus, string>> = {
+  confirmed: "Підтверджено",
+  in_production: "Передано у виробництво",
+  packed: "Позначено запакованими",
+  shipped: "Позначено відправленими",
+};
+
 export const BACK_BUTTON_LABEL = "Повернути на крок назад";
 export const CANCEL_BUTTON_LABEL = "Скасувати замовлення";
 

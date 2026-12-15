@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { OrderStatus } from "@/constants/constants";
 import {
   allowedTransitions,
+  BULK_TARGETS,
+  bulkTarget,
+  canBulkChange,
   canDeleteDraft,
   checkTransition,
   editPolicy,
@@ -345,5 +348,54 @@ describe("кнопки переходів із приміткою", () => {
   it("бухгалтер і закрите замовлення: кнопок немає", () => {
     expect(transitionOptions("confirmed", "accountant")).toEqual([]);
     expect(transitionOptions("cancelled", "owner")).toEqual([]);
+  });
+});
+
+describe("групова зміна статусу (D299)", () => {
+  it("групою йдуть лише кроки вперед без примітки", () => {
+    expect(BULK_TARGETS).toEqual(["confirmed", "in_production", "packed", "shipped"]);
+  });
+
+  it("куди роль може перевести замовлення групою: той самий дозвіл, що на картці", () => {
+    const table: Record<string, Partial<Record<OrderStatus, string | null>>> = {
+      owner: {
+        draft: "confirmed",
+        confirmed: "in_production",
+        in_production: "packed",
+        packed: "shipped",
+      },
+      manager: { draft: "confirmed", confirmed: null, in_production: null, packed: "shipped" },
+      location_lead: {
+        draft: null,
+        confirmed: "in_production",
+        in_production: "packed",
+        packed: "shipped",
+      },
+      production: {
+        draft: null,
+        confirmed: "in_production",
+        in_production: "packed",
+        packed: null,
+      },
+      accountant: { draft: null, confirmed: null, in_production: null, packed: null },
+    };
+    for (const [role, expected] of Object.entries(table)) {
+      for (const [from, to] of Object.entries(expected)) {
+        expect(bulkTarget(from as OrderStatus, role as UserRole), `${role}: ${from}`).toBe(to);
+      }
+    }
+  });
+
+  it("«Оплачено» (потребує примітки), «Закрито» і скасоване групою не йдуть нікому", () => {
+    for (const role of USER_ROLES) {
+      for (const from of ["shipped", "paid", "closed", "cancelled"] as const) {
+        expect(bulkTarget(from, role), `${role}: ${from}`).toBeNull();
+      }
+    }
+  });
+
+  it("кнопка «Вибрати» є в ролей, що мають хоч один груповий крок", () => {
+    const withBulk = USER_ROLES.filter((role) => canBulkChange(role));
+    expect(withBulk.sort()).toEqual(["location_lead", "manager", "owner", "production"]);
   });
 });

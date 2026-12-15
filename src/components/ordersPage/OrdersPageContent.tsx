@@ -15,7 +15,7 @@ import OrdersIcon from "../shared/icons/OrdersIcon";
 import SearchField from "../shared/search/SearchField";
 import DayChips from "./DayChips";
 import OrderFilters from "./OrderFilters";
-import OrdersList from "./OrdersList";
+import OrdersList, { type OrdersBulk } from "./OrdersList";
 
 interface OrdersPageContentProps {
   page: OrderListPage;
@@ -37,6 +37,8 @@ interface OrdersPageContentProps {
     search?: string;
     offset: number;
   }) => Promise<LoadMoreOrdersResult>;
+  /** Групова зміна статусу (D299): лише ролям, що мають хоч один груповий крок. */
+  bulk?: OrdersBulk;
 }
 
 /**
@@ -51,6 +53,7 @@ export default function OrdersPageContent({
   canCreate,
   canExport,
   loadMore,
+  bulk,
 }: OrdersPageContentProps) {
   const isFiltered = hasActiveSearch(filters);
   const newOrderButton = canCreate ? (
@@ -82,6 +85,7 @@ export default function OrdersPageContent({
         filters={filters}
         locationId={locationId}
         loadMore={loadMore}
+        bulk={bulk}
         empty={
           isFiltered ? (
             <EmptyState

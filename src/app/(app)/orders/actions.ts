@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { inArray } from "drizzle-orm";
 import { z } from "zod";
+import { orders } from "@/db/schema";
 import { orderStatus } from "@/db/schema/enums";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
@@ -32,7 +34,8 @@ import {
   searchClientsForOrder,
 } from "@/server/order-form";
 import { cancelAsDuplicate, changeOrderPrice, transitionOrder } from "@/server/order-status";
-import { notifyOrderChange } from "@/server/production-signal";
+import { type BulkTransitionResult, transitionOrders } from "@/server/order-bulk";
+import { notifyOrderChange, notifyProductionChange } from "@/server/production-signal";
 import { notifyOrderChangedToday, notifyOrderConfirmed } from "@/server/telegram/notify";
 import {
   createOrder,
@@ -322,6 +325,48 @@ export async function transitionOrderAction(
     },
     { success: "Статус змінено.", values: echo(formData, ["to", "note"]) },
   );
+}
+
+export type TransitionOrdersResult =
+  ({ ok: true } & BulkTransitionResult) | { ok: false; message: string };
+
+/**
+ * «Обрати» у списку (D299): один крок вперед для кількох замовлень. Права, локацію й перевірки
+ * кожного замовлення дає `transitionOrder`; тут лише ті самі сповіщення, що після кроку на картці.
+ */
+export async function transitionOrdersAction(input: {
+  ids: string[];
+  to: string;
+}): Promise<TransitionOrdersResult> {
+  const actor = await requireUser();
+  try {
+    const result = await transitionOrders(getDb(), actor, input);
+    if (result.done.length > 0) {
+      const doneIds = result.done.map((item) => item.id);
+      revalidatePath("/orders", "layout");
+      revalidatePath("/production", "layout");
+      revalidatePath("/cash");
+      // Одна позначка на склад, а не на кожне замовлення: екран виробництва оновиться один раз.
+      const places = await getDb()
+        .select({ locationId: orders.locationId })
+        .from(orders)
+        .where(inArray(orders.id, doneIds));
+      notifyProductionChange([...new Set(places.map((place) => place.locationId))]);
+      for (const id of doneIds) {
+        if (input.to === "confirmed") {
+          notifyOrderConfirmed(getDb(), id, actor.id);
+          notifyDraftCards(getDb(), id);
+        }
+      }
+    }
+    return { ok: true, ...result };
+  } catch (error) {
+    if (error instanceof ValidationError || error instanceof ForbiddenError) {
+      return { ok: false, message: error.message };
+    }
+    await reportError({ source: "form_action", error });
+    return { ok: false, message: UNEXPECTED_ERROR_MESSAGE };
+  }
 }
 
 /** «Вказати спосіб оплати» на картці: власник дозаповнює «Не вказано» навіть після відправки (D258). */

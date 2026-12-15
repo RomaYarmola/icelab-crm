@@ -1,12 +1,24 @@
 "use client";
 
 import { ReactNode, useState, useTransition } from "react";
-import type { LoadMoreOrdersResult } from "@/app/(app)/orders/actions";
+import type { LoadMoreOrdersResult, TransitionOrdersResult } from "@/app/(app)/orders/actions";
+import type { OrderStatus } from "@/constants/constants";
+import { BULK_DONE_LABELS, FORWARD_BUTTON_LABELS } from "@/constants/orders";
 import type { OrderListItem } from "@/server/order-views";
 import type { OrderListFilters } from "@/utils/orderListParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
+import MainButton from "../shared/buttons/MainButton";
 import Notification from "../shared/notification/Notification";
+import Text from "../shared/texts/Text";
 import OrderListRow from "./OrderListRow";
+import OrdersBulkBar from "./OrdersBulkBar";
+
+/** Групова зміна статусу (D299): що роль може змінити групою й чим це робиться. */
+export interface OrdersBulk {
+  /** З якого статусу куди замовлення переходить групою; статусу немає в карті: групою не змінити. */
+  targets: Partial<Record<OrderStatus, OrderStatus>>;
+  action: (input: { ids: string[]; to: string }) => Promise<TransitionOrdersResult>;
+}
 
 interface OrdersListProps {
   initialItems: OrderListItem[];
@@ -27,6 +39,8 @@ interface OrdersListProps {
   }) => Promise<LoadMoreOrdersResult>;
   /** Що показати, коли замовлень немає («Замовлень ще немає» або «Нічого не знайдено»). */
   empty: ReactNode;
+  /** Є в ролей, що можуть змінювати статус групою: вмикає кнопку «Обрати замовлення». */
+  bulk?: OrdersBulk;
 }
 
 /**
@@ -41,11 +55,17 @@ export default function OrdersList({
   locationId,
   loadMore,
   empty,
+  bulk,
 }: OrdersListProps) {
   const [items, setItems] = useState(initialItems);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [notice, setNotice] = useState<ReactNode>(null);
+  const [runningTo, setRunningTo] = useState<string | null>(null);
+  const [isRunning, startRun] = useTransition();
 
   if (items.length === 0) return <>{empty}</>;
 
@@ -78,15 +98,136 @@ export default function OrdersList({
     });
   }
 
+  const targetOf = (order: OrderListItem) => bulk?.targets[order.status] ?? null;
+  const selectable = items.filter((order) => targetOf(order) !== null);
+  const chosen = items.filter((order) => selected.includes(order.id) && targetOf(order) !== null);
+  // По кнопці на кожен крок, що є серед обраних: власник може одним рухом і підтвердити чернетки,
+  // і передати у виробництво вже підтверджені.
+  const actions = (Object.keys(FORWARD_BUTTON_LABELS) as OrderStatus[])
+    .map((to) => ({
+      to,
+      label: FORWARD_BUTTON_LABELS[to] ?? to,
+      count: chosen.filter((order) => targetOf(order) === to).length,
+    }))
+    .filter((action) => action.count > 0);
+
+  function toggleSelecting() {
+    setSelecting((current) => !current);
+    setSelected([]);
+    setNotice(null);
+  }
+
+  function toggle(id: string) {
+    setNotice(null);
+    setSelected((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  }
+
+  function runBulk(to: string) {
+    if (!bulk) return;
+    const ids = chosen.filter((order) => targetOf(order) === to).map((order) => order.id);
+    setNotice(null);
+    setRunningTo(to);
+    startRun(async () => {
+      const result = await bulk.action({ ids, to });
+      setRunningTo(null);
+      if (!result.ok) {
+        setNotice(<Notification variant="error">{result.message}</Notification>);
+        return;
+      }
+      // Список не оновлюється сам після дії (він тримає довантажені замовлення), тож статуси
+      // виправляємо тут, за відповіддю сервера.
+      const statusById = new Map(result.done.map((item) => [item.id, item.status]));
+      setItems((current) =>
+        current.map((order) =>
+          statusById.has(order.id) ? { ...order, status: statusById.get(order.id)! } : order,
+        ),
+      );
+      // Змінені знімаємо з вибору; ті, що не пройшли, лишаються обраними, щоб було видно, які саме.
+      setSelected((current) => current.filter((id) => !statusById.has(id)));
+      const byId = new Map(items.map((order) => [order.id, order]));
+      const lines = result.failed.map((item) => {
+        const order = byId.get(item.id);
+        const who = [`№ ${order?.number ?? "—"}`, order?.clientName].filter(Boolean).join(" ");
+        return `${who}: ${item.message}`;
+      });
+      const doneText = `${BULK_DONE_LABELS[to as OrderStatus] ?? "Змінено"}: ${result.done.length}`;
+      setNotice(
+        <Notification
+          variant={lines.length === 0 ? "success" : result.done.length === 0 ? "error" : "warning"}
+          title={result.done.length > 0 ? doneText : "Не вдалося змінити статус"}
+        >
+          {lines.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+        </Notification>,
+      );
+    });
+  }
+
   return (
     <div className="flex flex-col gap-4">
+      {bulk && (selectable.length > 0 || selecting) ? (
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          {selecting ? (
+            <Text variant="muted">
+              Обрати можна замовлення, які ви можете перевести на наступний крок.
+            </Text>
+          ) : null}
+          <MainButton
+            variant="outline"
+            size="sm"
+            fullWidth={false}
+            className="w-full lg:ml-auto lg:w-auto"
+            onClick={toggleSelecting}
+            disabled={isRunning}
+          >
+            {selecting ? "Скасувати вибір" : "Обрати замовлення"}
+          </MainButton>
+        </div>
+      ) : null}
       <ul className="grid gap-3 lg:grid-cols-2">
         {items.map((order) => (
-          <OrderListRow key={order.id} order={order} showDate={showDate} />
+          <OrderListRow
+            key={order.id}
+            order={order}
+            showDate={showDate}
+            selection={
+              selecting
+                ? {
+                    checked: selected.includes(order.id),
+                    disabled: targetOf(order) === null || isRunning,
+                    onChange: () => toggle(order.id),
+                  }
+                : undefined
+            }
+          />
         ))}
       </ul>
       {error ? <Notification variant="error">{error}</Notification> : null}
       {hasMore ? <LoadMoreButton onClick={showMore} isLoading={isPending} /> : null}
+      {selecting ? (
+        <OrdersBulkBar
+          selectedCount={chosen.length}
+          notice={notice}
+          actions={actions}
+          runningTo={runningTo}
+          onAction={runBulk}
+          onSelectAll={() => {
+            setNotice(null);
+            setSelected(selectable.map((order) => order.id));
+          }}
+          onClear={() => {
+            setNotice(null);
+            setSelected([]);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
