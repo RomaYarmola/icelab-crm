@@ -195,6 +195,7 @@ function cardFor(role: UserRole, overrides: Partial<ClientCardView> = {}): Clien
     code: "АА15",
     name: "Кафе «Вогник»",
     legalType: "fop",
+    usualPaymentKind: null,
     edrpou: "1234567890",
     iceTypeId: "ice-16",
     applicationId: "app-bar",

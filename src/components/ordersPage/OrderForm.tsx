@@ -7,7 +7,7 @@ import {
   DELIVERY_METHOD_LABELS,
   SELECTABLE_DELIVERY_METHODS,
   PAYMENT_KIND_LABELS,
-  paymentKindForLegalType,
+  paymentKindForClient,
   SELECTABLE_PAYMENT_KINDS,
 } from "@/constants/orders";
 import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
@@ -131,7 +131,7 @@ export default function OrderForm({
   const [templateApplied, setTemplateApplied] = useState(false);
   /** Адресу змінили вручну: тоді підстановка за замовчуванням її не перебиває. */
   const [addressTouched, setAddressTouched] = useState(false);
-  /** Спосіб оплати вибрали вручну: підстановка з типу клієнта його не перетирає (D258). */
+  /** Спосіб оплати вибрали вручну: підстановка з картки клієнта його не перетирає (D258, D302). */
   const [paymentTouched, setPaymentTouched] = useState(false);
   /** Нова Пошта без адреси: позначка «потребує уточнення» (D260). */
   const [npAddressPending, setNpAddressPending] = useState(false);
@@ -145,7 +145,7 @@ export default function OrderForm({
   function pickClient(next: PickedClient | null) {
     setClient(next);
     if (next && !paymentTouched) {
-      const fromClient = paymentKindForLegalType(next.legalType);
+      const fromClient = paymentKindForClient(next);
       // Нове замовлення: з типу клієнта (для фізособи порожньо). Зміна: лише якщо ще не вибрано.
       setValues((current) =>
         isCreate || current.paymentKind === "" ? { ...current, paymentKind: fromClient } : current,
@@ -903,7 +903,7 @@ export default function OrderForm({
             setPaymentTouched(true);
             set("paymentKind", event.target.value);
           }}
-          hint="Для ФОП і ТОВ підставляється з картки клієнта."
+          hint="Підставляється з картки клієнта: звичайний спосіб оплати, а без нього тип ФОП чи ТОВ."
           required
         />
         <CustomizedSelect

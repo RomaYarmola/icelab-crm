@@ -79,6 +79,10 @@ function readClientFields(formData: FormData) {
     name: readText(formData, "name"),
     // Значення перевіряє схема всередині серверної функції.
     legalType: readOptionalText(formData, "legalType") as CreateClientInput["legalType"],
+    usualPaymentKind: readOptionalText(
+      formData,
+      "usualPaymentKind",
+    ) as CreateClientInput["usualPaymentKind"],
     edrpou: readOptionalText(formData, "edrpou"),
     iceTypeId: readOptionalText(formData, "iceTypeId"),
     applicationId: readOptionalText(formData, "applicationId"),
@@ -96,6 +100,7 @@ function readClientFields(formData: FormData) {
 const CLIENT_FIELD_NAMES = [
   "name",
   "legalType",
+  "usualPaymentKind",
   "edrpou",
   "iceTypeId",
   "applicationId",

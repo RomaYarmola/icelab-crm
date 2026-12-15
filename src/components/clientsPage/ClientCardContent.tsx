@@ -158,6 +158,10 @@ export default function ClientCardContent({
                 phone: "",
                 contactName: "",
                 legalType: client.legalType ?? "",
+                usualPaymentKind:
+                  client.usualPaymentKind && client.usualPaymentKind !== "unknown"
+                    ? client.usualPaymentKind
+                    : "",
                 edrpou: client.edrpou ?? "",
                 iceTypeId: client.iceTypeId ?? "",
                 applicationId: client.applicationId ?? "",

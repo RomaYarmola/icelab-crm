@@ -221,6 +221,25 @@ describe("серверні дії розділу «Клієнти»", () => {
       );
     });
 
+    it("звичайний спосіб оплати з форми зберігається, порожній вибір його очищає (D302)", async () => {
+      const id = await newClient("Спосіб оплати");
+      const read = async () =>
+        (await db.select().from(clients).where(eq(clients.id, id)))[0]!.usualPaymentKind;
+      expect(
+        await run(updateClientAction, { id, name: "Спосіб оплати", usualPaymentKind: "cash" }),
+      ).toMatchObject({ status: "success" });
+      expect(await read()).toBe("cash");
+      await run(updateClientAction, { id, name: "Спосіб оплати", usualPaymentKind: "" });
+      expect(await read()).toBeNull();
+      const bad = await run(updateClientAction, {
+        id,
+        name: "Спосіб оплати",
+        usualPaymentKind: "unknown",
+      });
+      expect(bad.status).toBe("error");
+      expect(await read()).toBeNull();
+    });
+
     it("порожні необов'язкові поля очищають значення, а не пишуть порожній рядок", async () => {
       const id = await newClient("Очищення");
       await run(updateClientAction, { id, name: "Очищення", notes: "Було", edrpou: "12345678" });

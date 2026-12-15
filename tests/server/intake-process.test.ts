@@ -780,6 +780,59 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect(stranger.input.paymentKind).toBe("unknown");
   });
 
+  it("звичайний спосіб оплати з картки сильніший за тип і історію, названа оплата за нього (D302)", async () => {
+    const dictionaries = await loadDictionaries(t.db);
+    const regular = await makeClient(t.db, { name: "Платить готівкою" });
+    const setCard = (card: {
+      legalType?: "person" | "fop" | "company" | null;
+      usualPaymentKind?: "cash" | "fop" | "company" | null;
+    }) => t.db.update(clients).set(card).where(eq(clients.id, regular.id));
+    const draft = (overrides: Partial<ParseResult> = {}) =>
+      buildDraft(
+        t.db,
+        parsed({
+          client: { code: regular.code, name_guess: null, confidence: 0.9 },
+          payment_hint: null,
+          unclear: ["Спосіб оплати не вказано"],
+          ...overrides,
+        }),
+        { locationId: kyivId, messageDay: "2034-06-02", dictionaries },
+      );
+    const aboutPayment = (notes: string[]) => notes.filter((note) => /оплат/i.test(note));
+    for (const orderDate of ["2034-01-01", "2034-02-01", "2034-03-01"]) {
+      await t.db.insert(orders).values({
+        clientId: regular.id,
+        locationId: kyivId,
+        orderDate,
+        paymentKind: "fop",
+        status: "shipped",
+        pricePerKgSnapshot: "75.00",
+      });
+    }
+
+    // Без звичайного способу: тип, потім історія.
+    await setCard({ legalType: "company" });
+    expect((await draft()).input.paymentKind).toBe("company");
+
+    // Звичайний спосіб з картки сильніший і за тип, і за історію з трьох ФОП.
+    await setCard({ usualPaymentKind: "cash" });
+    const fromCard = await draft();
+    expect(fromCard.input.paymentKind).toBe("cash");
+    expect(aboutPayment(fromCard.unclear)).toEqual([]);
+    // Фізособі без типу теж підходить: окремий спосіб потрібен саме таким клієнтам.
+    await setCard({ legalType: "person", usualPaymentKind: "company" });
+    expect((await draft()).input.paymentKind).toBe("company");
+
+    // Названа в повідомленні оплата сильніша за картку.
+    expect((await draft({ payment_hint: "fop" })).input.paymentKind).toBe("fop");
+
+    // Прибрали звичайний спосіб: знову тип, а для фізособи історія.
+    await setCard({ usualPaymentKind: null, legalType: "company" });
+    expect((await draft()).input.paymentKind).toBe("company");
+    await setCard({ legalType: "person" });
+    expect((await draft()).input.paymentKind).toBe("fop");
+  });
+
   it("змінене повідомлення оновлює ту саму чернетку; після підтвердження не чіпає", async () => {
     const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
     const base = { client: { code, name_guess: null, confidence: 0.9 } };

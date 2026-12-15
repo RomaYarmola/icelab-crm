@@ -1,0 +1,2 @@
+ALTER TABLE "clients" ADD COLUMN "usual_payment_kind" "payment_kind";--> statement-breakpoint
+ALTER TABLE "clients" ADD CONSTRAINT "clients_usual_payment_kind_known" CHECK ("clients"."usual_payment_kind" is null or "clients"."usual_payment_kind" <> 'unknown');

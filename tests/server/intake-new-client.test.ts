@@ -241,6 +241,17 @@ describe("новий клієнт із чернетки заявки (D294)", ()
     ).toHaveLength(0);
   });
 
+  it("новий клієнт зі звичайним способом оплати: чернетка бере його першим, перед типом (D302)", async () => {
+    const id = await telegramDraft(parsed({ payment_hint: null }));
+    expect((await orderOf(id)).paymentKind).toBe("unknown");
+    await createClientForDraft(t.db, manager(), id, {
+      name: "Кіоск Уявний",
+      legalType: "company",
+      usualPaymentKind: "cash",
+    });
+    expect((await orderOf(id)).paymentKind).toBe("cash");
+  });
+
   it("кілька днів в одному повідомленні: клієнта отримують усі чернетки", async () => {
     const id = await telegramDraft(
       parsed({ additional_days: [{ order_date: "2034-09-05", kg_sold: 6 }] }),

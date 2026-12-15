@@ -13,7 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { kg, money, percent, pk, restrict, timestamps } from "./_common";
-import { addressKind, legalType } from "./enums";
+import { addressKind, legalType, paymentKind } from "./enums";
 import {
   boxTypes,
   clientApplications,
@@ -34,6 +34,11 @@ export const clients = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     legalType: legalType("legal_type"),
+    /**
+     * Звичайний спосіб оплати клієнта (D302): бот і форма замовлення підставляють його першим, перед
+     * способом з типу клієнта. Порожньо, поки не задано; «Не вказано» (`unknown`) тут не буває.
+     */
+    usualPaymentKind: paymentKind("usual_payment_kind"),
     edrpou: text("edrpou"),
     iceTypeId: uuid("ice_type_id").references(() => iceTypes.id, restrict),
     applicationId: uuid("application_id").references(() => clientApplications.id, restrict),
@@ -70,6 +75,10 @@ export const clients = pgTable(
     index("clients_merged_into_id_idx").on(t.mergedIntoId),
     // Дві великі кириличні літери й цифри (АА16) або лише цифри (клієнт без області, D24).
     // Латиниця відхиляється (її нормалізує код). Код 404 зарезервований за клієнтом-заглушкою.
+    check(
+      "clients_usual_payment_kind_known",
+      sql`${t.usualPaymentKind} is null or ${t.usualPaymentKind} <> 'unknown'`,
+    ),
     check(
       "clients_code_format",
       sql`${t.isPlaceholder} or ${t.code} ~ '^[А-ЯІЇЄҐ]{2}[0-9]+$' or (${t.code} ~ '^[0-9]+$' and ${t.code} <> '404')`,

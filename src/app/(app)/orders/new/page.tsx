@@ -18,7 +18,7 @@ import { getClientFormOptions } from "@/server/client-options";
 import { getClient } from "@/server/clients";
 import { getLocationFilter } from "@/server/location-filter";
 import { listActiveLocations } from "@/server/locations";
-import { paymentKindForLegalType } from "@/constants/orders";
+import { paymentKindForClient } from "@/constants/orders";
 import { minOrderDate } from "@/server/order-manual-rules";
 import { getOrderFormPrices, lastSourceIdOf } from "@/server/order-form";
 import { can } from "@/server/permissions";
@@ -75,7 +75,7 @@ export default async function NewOrderPage({
         date: query.date && isIsoDate(query.date) ? query.date : tomorrow,
         locationId,
         sourceId,
-        paymentKind: paymentKindForLegalType(client?.legalType),
+        paymentKind: paymentKindForClient(client ?? {}),
       })}
       initialClient={
         client
@@ -84,6 +84,7 @@ export default async function NewOrderPage({
               code: client.code,
               name: client.name,
               legalType: client.legalType,
+              usualPaymentKind: client.usualPaymentKind,
             }
           : null
       }

@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { DELIVERY_METHOD_LABELS, paymentKindForLegalType } from "@/constants/orders";
+import { DELIVERY_METHOD_LABELS, paymentKindForClient } from "@/constants/orders";
 import { clients, intakeMessages, orders, siteLeads } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatPhone } from "@/utils/phone";
@@ -163,11 +163,16 @@ async function attachClient(
   db: AnyPgDatabase,
   actor: AppUser,
   order: OrderRow,
-  client: { id: string; legalType: string | null | undefined; addressId: string | null },
+  client: {
+    id: string;
+    legalType: string | null | undefined;
+    usualPaymentKind: string | null | undefined;
+    addressId: string | null;
+  },
 ): Promise<void> {
   const patch: UpdateOrderInput = { clientId: client.id };
-  // D258: спосіб оплати з типу клієнта, коли його в чернетці ще не вибрано.
-  const paymentKind = paymentKindForLegalType(client.legalType);
+  // D258, D302: спосіб оплати з картки клієнта, коли його в чернетці ще не вибрано.
+  const paymentKind = paymentKindForClient(client);
   if (order.paymentKind === "unknown" && paymentKind) patch.paymentKind = paymentKind;
   if (client.addressId) patch.addressId = client.addressId;
   // Кількість боксів без виду не має рядків тари: без цього зміна клієнта її обнулила б.
@@ -236,6 +241,7 @@ export async function createClientForDraft(
       await attachClient(txDb, actor, draftOrder, {
         id: created.id,
         legalType: input.legalType,
+        usualPaymentKind: input.usualPaymentKind,
         addressId: sameDelivery ? addressId : null,
       });
     }
