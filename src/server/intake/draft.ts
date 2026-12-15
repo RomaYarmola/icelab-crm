@@ -8,6 +8,7 @@ import { formatIsoDate, isIsoDate } from "@/utils/isoDate";
 import { normalizePhone } from "@/utils/phone";
 import { MAX_ICE_LINES } from "../order-ice";
 import type { CreateOrderInput } from "../orders";
+import { pickSavedAddress, placeIsOnlyLabel } from "./saved-address";
 import type { ParseResult } from "./schema";
 
 /**
@@ -318,6 +319,8 @@ export async function buildDraft(
     messageDay: string;
     dictionaries: DraftDictionaries;
     sourceCode?: "telegram" | "site";
+    /** Текст повідомлення: за ним шукаємо адресу клієнта за назвою («доставка на виробництво», D305). */
+    text?: string;
     /**
      * Лише для зміненого повідомлення: клієнт чернетки (його міг вибрати менеджер) лишається, доки
      * в повідомленні не з'явиться інший упізнаний клієнт, ніж був названий раніше.
@@ -430,7 +433,7 @@ export async function buildDraft(
   }
   if (!parsed.delivery.method) missing("delivery", "Спосіб доставки не вказано.");
 
-  const deliveryText = composeDeliveryText(parsed.delivery);
+  let deliveryText = composeDeliveryText(parsed.delivery);
 
   const [source] = await db
     .select({ id: orderSources.id })
@@ -476,6 +479,18 @@ export async function buildDraft(
     }
   }
 
+  // «Доставка на виробництво»: адреса з такою назвою в картці клієнта, а не вільний текст (D305).
+  let addressId: string | undefined;
+  if (deliveryMethod === "our_delivery" && resolved && context.text) {
+    const saved = await pickSavedAddress(db, resolved, context.text);
+    if (saved) {
+      addressId = saved.id;
+      if (parsed.delivery.address && placeIsOnlyLabel(parsed.delivery.address, saved.label)) {
+        deliveryText = composeDeliveryText({ ...parsed.delivery, address: null });
+      }
+    }
+  }
+
   // Постійний клієнт платить однаково: коли оплату не названо, беремо звичну (D293).
   let paymentKind: NonNullable<CreateOrderInput["paymentKind"]> = "unknown";
   if (parsed.payment_hint) paymentKind = PAYMENT_KINDS[parsed.payment_hint];
@@ -503,6 +518,7 @@ export async function buildDraft(
     ...(boxSales.length > 0 ? { boxSales } : {}),
     ...(productLines.length > 0 ? { products: productLines } : {}),
     ...(deliveryMethod === "np" ? { npDeliveryKind: parsed.delivery.np_kind ?? "warehouse" } : {}),
+    ...(addressId ? { addressId } : {}),
     deliveryText: clip(deliveryText, 500),
     timeWindow: clip(parsed.delivery.time_window, 50),
     recipientName: clip(parsed.delivery.recipient_name, 100),

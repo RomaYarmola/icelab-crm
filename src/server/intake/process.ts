@@ -296,20 +296,29 @@ export async function processIntakeMessage(
     if (limited && existing) return keepDraftOnLimit(txDb, author.id, message.id, existing);
 
     const previous = existing ? await loadPreviousClient(txDb, existing.id) : undefined;
-    const context = { locationId: message.locationId, messageDay, dictionaries };
+    const context = {
+      locationId: message.locationId,
+      messageDay,
+      dictionaries,
+      text: message.text,
+    };
     const draft = await buildDraft(txDb, parsed, { ...context, previous });
     const others = existing ? await otherOrdersOf(txDb, message, existing.id) : [];
     const base = (existing?.draftPayload as { parsed?: ParseResult } | null | undefined)?.parsed;
     let edit: ReturnType<typeof patchFromEdit> | null = null;
     if (existing) {
       edit = patchFromEdit({
-        before: base ? { parsed: base, draft: await buildDraft(txDb, base, context) } : null,
+        // Попередній розбір без тексту: адресу за назвою для нього не шукаємо (див. `botAddressId`).
+        before: base
+          ? { parsed: base, draft: await buildDraft(txDb, base, { ...context, text: undefined }) }
+          : null,
         after: { parsed, draft },
         order: {
           clientId: existing.clientId,
           deliveryMethod: existing.deliveryMethod,
           hasAddress: existing.addressId !== null,
           isPlaceholder: previous?.draftClientId === null,
+          botAddressId: (existing.draftPayload as { addressId?: string | null } | null)?.addressId,
         },
         others,
       });
@@ -319,6 +328,8 @@ export async function processIntakeMessage(
       parsed,
       unclear: draft.unclear,
       isPlaceholder: draft.isPlaceholder,
+      // Збережена адреса, яку бот узяв за назвою з тексту (D305).
+      addressId: draft.input.addressId ?? null,
       // Кого повідомлення назвало востаннє: розбір без упізнаного клієнта цього не стирає.
       namedClientId: draft.recognizedClientId ?? previous?.namedClientId ?? null,
     };
