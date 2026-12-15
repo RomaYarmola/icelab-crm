@@ -53,7 +53,14 @@ type Context = {
   before: Side | null;
   after: Side;
   /** Чернетка, як вона є зараз. */
-  order: { clientId: string; deliveryMethod: string; hasAddress: boolean; isPlaceholder: boolean };
+  order: {
+    clientId: string;
+    deliveryMethod: string;
+    hasAddress: boolean;
+    isPlaceholder: boolean;
+    /** Адреса, яку бот узяв за назвою з тексту минулого разу (D305): її повторний збіг не затирає вибір менеджера. */
+    botAddressId?: string | null;
+  };
   /** Інші замовлення з цього повідомлення (інші дні): правка їх не переписує. */
   others: OtherOrder[];
 };
@@ -94,6 +101,14 @@ export function patchFromEdit({ before, after, order, others }: Context): {
     addressId: next.clientId === order.clientId ? undefined : null,
   };
   for (const key of PLAIN_FIELDS) if (differs(key)) patch[key] = next[key];
+  // Адреса, названа в тексті за назвою з картки клієнта (D305), міняється разом із повідомленням.
+  if (
+    next.clientId === order.clientId &&
+    next.addressId !== undefined &&
+    next.addressId !== (order.botAddressId ?? null)
+  ) {
+    patch.addressId = next.addressId;
+  }
   if (BOX_FIELDS.some(differs)) for (const key of BOX_FIELDS) patch[key] = next[key];
   // Коли в тексті способу оплати немає, не чіпаємо той, що вже в чернетці: назад у «Не вказано»
   // його не повертають (D258). Звичний спосіб клієнта (D293) замінює чернетковий лише тоді, коли
@@ -131,6 +146,7 @@ export function patchFromEdit({ before, after, order, others }: Context): {
   // Збережену адресу вибрав менеджер: її не знімаємо, але про зміну доставки в тексті кажемо.
   if (
     order.hasAddress &&
+    patch.addressId === undefined &&
     next.clientId === order.clientId &&
     (differs("deliveryText") || differs("deliveryMethod"))
   ) {

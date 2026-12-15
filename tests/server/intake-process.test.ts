@@ -956,6 +956,117 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect((await draft()).input.paymentKind).toBe("fop");
   });
 
+  it("доставка на виробництво: береться адреса з такою назвою в картці клієнта (D305)", async () => {
+    const client = await makeClient(t.db, { name: "Бейкер тест" });
+    const address = async (label: string | null, text: string) =>
+      (
+        await t.db
+          .insert(clientAddresses)
+          .values({
+            clientId: client.id,
+            kind: "delivery",
+            label,
+            cityText: "Львів",
+            addressText: text,
+          })
+          .returning()
+      )[0]!;
+    const work = await address("Виробництво", "вул. Шевченка, 22");
+    const plain = await address(null, "вул. Інша, 1");
+    const base = {
+      client: { code: client.code, name_guess: null, confidence: 0.9 },
+      ice_type: "2mm",
+      kg_sold: 125,
+    };
+    const delivery = (method: "our_delivery" | "np" | "pickup", place: string | null) => ({
+      ...parsed().delivery,
+      method,
+      address: place,
+      time_window: "до 12",
+    });
+    const run = async (text: string, result: ParseResult) => {
+      const row = await message(text);
+      const outcome = await processIntakeMessage(t.db, row.id, {
+        claude: claudeReturning(result).fn,
+      });
+      if (outcome.status !== "drafted") throw new Error("очікувалась чернетка");
+      const [order] = await t.db.select().from(orders).where(eq(orders.id, outcome.orderId));
+      return { row, order: order! };
+    };
+
+    // Модель записала «виробництво» як адресу: слово замінює збережена адреса.
+    const named = await run(
+      "ТЕСТ 125кг 2мм доставка на виробництво до 12",
+      parsed({ ...base, delivery: delivery("our_delivery", "виробництво") }),
+    );
+    expect(named.order.addressId).toBe(work.id);
+    expect(named.order.deliveryText).toBeNull();
+
+    // Модель адресу не заповнила (заявка № 100020 зі staging): адреса береться з тексту.
+    const silent = await run(
+      "ТЕСТ 125кг 2мм доставка на виробництво 16-го грудня до 12",
+      parsed({ ...base, delivery: delivery("our_delivery", null) }),
+    );
+    expect(silent.order.addressId).toBe(work.id);
+
+    // Подробиця, якої немає в назві, лишається текстом доставки.
+    const detail = await run(
+      "ТЕСТ 125кг доставка на виробництво, вхід з двору",
+      parsed({ ...base, delivery: delivery("our_delivery", "виробництво, вхід з двору") }),
+    );
+    expect(detail.order.addressId).toBe(work.id);
+    expect(detail.order.deliveryText).toBe("виробництво, вхід з двору");
+
+    // Назви в тексті немає, інший спосіб доставки чи інший клієнт: адресу не чіпаємо.
+    const unnamed = await run(
+      "ТЕСТ 125кг доставка до 12",
+      parsed({ ...base, delivery: delivery("our_delivery", null) }),
+    );
+    expect(unnamed.order.addressId).toBeNull();
+    const np = await run(
+      "ТЕСТ 125кг відправка на виробництво",
+      parsed({ ...base, delivery: delivery("np", null) }),
+    );
+    expect(np.order.addressId).toBeNull();
+    const pickup = await run(
+      "ТЕСТ 125кг самовивіз з виробництва",
+      parsed({ ...base, delivery: delivery("pickup", null) }),
+    );
+    expect(pickup.order.addressId).toBeNull();
+
+    // Два збіги: вибір лишається менеджеру.
+    const second = await address("Виробництво 2", "вул. Друга, 2");
+    const ambiguous = await run(
+      "ТЕСТ 125кг доставка на виробництво",
+      parsed({ ...base, delivery: delivery("our_delivery", "виробництво") }),
+    );
+    expect(ambiguous.order.addressId).toBeNull();
+    expect(ambiguous.order.deliveryText).toBe("виробництво");
+    await t.db.delete(clientAddresses).where(eq(clientAddresses.id, second.id));
+
+    // Правка повідомлення міняє адресу на названу; без назви в новому тексті адреса лишається.
+    const store = await address("Склад", "вул. Складська, 3");
+    await t.db
+      .update(intakeMessages)
+      .set({ parseStatus: "new", text: "ТЕСТ 125кг доставка на склад" })
+      .where(eq(intakeMessages.id, silent.row.id));
+    await processIntakeMessage(t.db, silent.row.id, {
+      claude: claudeReturning(parsed({ ...base, delivery: delivery("our_delivery", "склад") })).fn,
+    });
+    const [edited] = await t.db.select().from(orders).where(eq(orders.id, silent.order.id));
+    expect(edited!.addressId).toBe(store.id);
+    await t.db
+      .update(intakeMessages)
+      .set({ parseStatus: "new", text: "ТЕСТ 125кг доставка до 12:00" })
+      .where(eq(intakeMessages.id, silent.row.id));
+    await processIntakeMessage(t.db, silent.row.id, {
+      claude: claudeReturning(parsed({ ...base, delivery: delivery("our_delivery", null) })).fn,
+    });
+    const [kept] = await t.db.select().from(orders).where(eq(orders.id, silent.order.id));
+    expect(kept!.addressId).toBe(store.id);
+    expect(plain.id).not.toBe(store.id);
+  });
+
   it("змінене повідомлення оновлює ту саму чернетку; після підтвердження не чіпає", async () => {
     const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
     const base = { client: { code, name_guess: null, confidence: 0.9 } };
