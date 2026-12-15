@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { clients, locations, orders, settings } from "@/db/schema";
+import { clientAddresses, clients, locations, orders, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import { formatIsoDate } from "@/utils/isoDate";
@@ -8,6 +8,7 @@ import { getTelegramToken, sendMessage } from "./client";
 import { claimDay } from "./day-claim";
 import { getTelegramSettings } from "./settings";
 import { withoutMethodName } from "@/utils/delivery";
+import { describePlaceText } from "../production-rules";
 
 /**
  * Список замовлень на завтра для Києва (B11, D160): щодня о 18:00 за київським часом у топік «Київ»
@@ -50,6 +51,12 @@ export type TomorrowRow = {
   deliveryMethod: keyof typeof DELIVERY_METHOD_LABELS;
   npDeliveryKind?: "warehouse" | "courier" | null;
   deliveryText: string | null;
+  /** Збережена адреса клієнта, вибрана в замовленні: для Нової Пошти й власної доставки головніша за текст (D300). */
+  address?: {
+    cityText: string | null;
+    addressText: string | null;
+    npWarehouseNumber: string | null;
+  } | null;
 };
 
 export type TomorrowData = { rows: TomorrowRow[]; drafts: number };
@@ -79,16 +86,30 @@ export async function collectTomorrow(db: AnyPgDatabase, day: string): Promise<T
       deliveryMethod: orders.deliveryMethod,
       npDeliveryKind: orders.npDeliveryKind,
       deliveryText: orders.deliveryText,
+      addressCity: clientAddresses.cityText,
+      addressText: clientAddresses.addressText,
+      addressWarehouse: clientAddresses.npWarehouseNumber,
     })
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
+    .leftJoin(clientAddresses, eq(clientAddresses.id, orders.addressId))
     .where(and(base, sql`${orders.status} not in ('draft', 'cancelled')`))
     .orderBy(sql`${orders.timeWindow} asc nulls last`, asc(clients.name));
   const [draftRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
     .where(and(base, eq(orders.status, "draft")));
-  return { rows: rows.map((row) => ({ ...row, kg: num(row.kg) })), drafts: draftRow?.n ?? 0 };
+  return {
+    rows: rows.map(({ addressCity, addressText, addressWarehouse, ...row }) => ({
+      ...row,
+      kg: num(row.kg),
+      address:
+        addressCity === null && addressText === null && addressWarehouse === null
+          ? null
+          : { cityText: addressCity, addressText, npWarehouseNumber: addressWarehouse },
+    })),
+    drafts: draftRow?.n ?? 0,
+  };
 }
 
 const NP_DELIVERY_KIND_SHORT = { warehouse: "відділення", courier: "кур'єр" } as const;
@@ -110,7 +131,14 @@ export function formatTomorrowList(day: string, data: TomorrowData): string {
               row.deliveryMethod === "np" && row.npDeliveryKind
                 ? `${DELIVERY_METHOD_LABELS.np} (${NP_DELIVERY_KIND_SHORT[row.npDeliveryKind]})`
                 : DELIVERY_METHOD_LABELS[row.deliveryMethod],
-              withoutMethodName(DELIVERY_METHOD_LABELS[row.deliveryMethod], row.deliveryText),
+              withoutMethodName(
+                DELIVERY_METHOD_LABELS[row.deliveryMethod],
+                describePlaceText({
+                  deliveryMethod: row.deliveryMethod,
+                  deliveryText: row.deliveryText,
+                  address: row.address ?? null,
+                }),
+              ),
             ]
               .filter(Boolean)
               .join(", ");
