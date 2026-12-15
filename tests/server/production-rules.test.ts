@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeDeliveryPlace,
+  describePlaceText,
   isNewForProduction,
   ordersToAutoStart,
   sortProductionQueue,
@@ -188,6 +189,58 @@ describe("куди їде замовлення (ТЗ 6.4)", () => {
         address,
       }),
     ).toBe("Автостанція, платформа 3");
+  });
+
+  describe("збережена адреса й вільний текст із заявки (D300)", () => {
+    const stale = "Київ, відділення № 63";
+
+    it("Нова Пошта й власна доставка: вибрана адреса головніша за вільний текст", () => {
+      expect(
+        describeDeliveryPlace({ deliveryMethod: "our_delivery", deliveryText: stale, address }),
+      ).toBe("Київ, вул. Сагайдачного, 12");
+      expect(
+        describeDeliveryPlace({
+          deliveryMethod: "np",
+          deliveryText: stale,
+          address: { cityText: "Харків", addressText: null, npWarehouseNumber: "7" },
+        }),
+      ).toBe("Харків, відділення №7");
+    });
+
+    it("без збереженої адреси вільний текст єдиний опис місця", () => {
+      expect(
+        describeDeliveryPlace({
+          deliveryMethod: "our_delivery",
+          deliveryText: stale,
+          address: null,
+        }),
+      ).toBe(stale);
+      expect(
+        describeDeliveryPlace({
+          deliveryMethod: "np",
+          deliveryText: stale,
+          address: { cityText: null, addressText: null, npWarehouseNumber: null },
+        }),
+      ).toBe(stale);
+    });
+
+    it("автобус і «Інше»: текст, який видно у формі, головніший за адресу", () => {
+      expect(describePlaceText({ deliveryMethod: "other", deliveryText: "Склад 4", address })).toBe(
+        "Склад 4",
+      );
+      expect(describePlaceText({ deliveryMethod: "other", deliveryText: null, address })).toBe(
+        "Київ, вул. Сагайдачного, 12",
+      );
+    });
+
+    it("самовивіз і порожнє місце тексту не мають", () => {
+      expect(
+        describePlaceText({ deliveryMethod: "pickup", deliveryText: stale, address }),
+      ).toBeNull();
+      expect(
+        describePlaceText({ deliveryMethod: "np", deliveryText: "  ", address: null }),
+      ).toBeNull();
+    });
   });
 
   it("без адреси: «Адресу не вказано»", () => {

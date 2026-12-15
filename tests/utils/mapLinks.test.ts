@@ -53,4 +53,33 @@ describe("дзвінок і карта на картці цеху (D118)", () =>
       }),
     ).toBe("Нова Пошта, відділення №7, Харків");
   });
+
+  it("збережена адреса головніша за старий вільний текст із заявки (D300)", () => {
+    expect(
+      describeMapQuery({
+        deliveryMethod: "our_delivery",
+        deliveryText: "Київ, відділення № 63",
+        address: { cityText: "Київ", addressText: "вул. Хрещатик, 1", npWarehouseNumber: null },
+      }),
+    ).toBe("вул. Хрещатик, 1, Київ");
+    expect(
+      describeMapQuery({
+        deliveryMethod: "np",
+        deliveryText: "Київ, відділення № 63",
+        address: { cityText: "Львів", addressText: null, npWarehouseNumber: "5" },
+      }),
+    ).toBe("Нова Пошта, відділення №5, Львів");
+    // Кур'єрська адреса Нової Пошти: вулиця з адреси, а не з тексту.
+    expect(
+      describeMapQuery({
+        deliveryMethod: "np",
+        deliveryText: "Київ, відділення № 63",
+        address: {
+          cityText: "Київ",
+          addressText: "вул. Хрещатик, буд. 1",
+          npWarehouseNumber: null,
+        },
+      }),
+    ).toBe("Нова Пошта, вул. Хрещатик, буд. 1, Київ");
+  });
 });

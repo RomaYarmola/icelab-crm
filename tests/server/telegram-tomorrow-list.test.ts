@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { locations } from "@/db/schema";
+import { clientAddresses, locations, orders } from "@/db/schema";
 import { transitionOrder } from "@/server/order-status";
 import { setTelegramSettings } from "@/server/telegram/settings";
 import {
@@ -37,6 +37,36 @@ describe("список замовлень на завтра о 18:00 для Ки
       await transitionOrder(t.db, t.users.owner, order.id, "cancelled", { note: "тест" });
     return order;
   };
+
+  it("власна доставка з вибраною адресою: адреса, а не старий текст Нової Пошти (D300)", async () => {
+    // Окремий день, щоб тест не залежав від решти замовлень на «завтра».
+    const day = "2034-09-20";
+    const [address] = await t.db
+      .insert(clientAddresses)
+      .values({
+        clientId: t.client.id,
+        kind: "delivery",
+        cityText: "Київ",
+        addressText: "вул. Хрещатик, 1",
+      })
+      .returning();
+    const order = await make({
+      orderDate: day,
+      timeWindow: "07:00-08:00",
+      kgSold: 77,
+      deliveryMethod: "our_delivery",
+    });
+    await t.db
+      .update(orders)
+      .set({ addressId: address!.id, deliveryText: "Київ, відділення № 63" })
+      .where(eq(orders.id, order.id));
+
+    const text = formatTomorrowList(day, await collectTomorrow(t.db, day));
+    expect(text).toContain(
+      "Кафе Тест · 77 кг · 07:00-08:00 · Власна доставка, Київ, вул. Хрещатик, 1",
+    );
+    expect(text).not.toContain("відділення № 63");
+  });
 
   it("наступний день за календарем", () => {
     expect(nextKyivDay("2034-09-30")).toBe("2034-10-01");
