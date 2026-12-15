@@ -145,6 +145,43 @@ export function checkTransition(
   return { ok: false, reason: NOT_ALLOWED, code: "invalid" };
 }
 
+/**
+ * Групова зміна статусу (D299): лише крок вперед, що не потребує примітки, тобто «Підтверджено»,
+ * «У виробництві», «Запаковано», «Відправлено». Скасування, крок назад і ручне «Оплачено» вимагають
+ * причини, тож їх роблять на картці.
+ */
+export const BULK_TARGETS = [
+  "confirmed",
+  "in_production",
+  "packed",
+  "shipped",
+] as const satisfies readonly FlowStatus[];
+
+export type BulkTarget = (typeof BULK_TARGETS)[number];
+
+/** Куди виконавець може перевести замовлення групою: наступний статус, якщо крок дозволено. */
+export function bulkTarget(from: OrderStatus, performer: Performer): BulkTarget | null {
+  const next = nextStatus(from);
+  if (!next || !(BULK_TARGETS as readonly string[]).includes(next)) return null;
+  const check = checkTransition(from, next, performer);
+  return check.ok && check.kind === "forward" && !check.needsNote ? (next as BulkTarget) : null;
+}
+
+/** Для списку: з якого статусу куди роль може перевести замовлення групою (решти статусів немає). */
+export function bulkTargetsFor(performer: Performer): Partial<Record<OrderStatus, BulkTarget>> {
+  const targets: Partial<Record<OrderStatus, BulkTarget>> = {};
+  for (const status of STATUS_FLOW) {
+    const target = bulkTarget(status, performer);
+    if (target) targets[status] = target;
+  }
+  return targets;
+}
+
+/** Чи має роль хоч один груповий крок: від цього залежить, чи показувати «Вибрати» у списку. */
+export function canBulkChange(performer: Performer): boolean {
+  return Object.keys(bulkTargetsFor(performer)).length > 0;
+}
+
 /** Усі переходи, доступні виконавцю зі статусу (для кнопок на картці). */
 export function allowedTransitions(from: OrderStatus, performer: Performer): Transition[] {
   const targets: OrderStatus[] = [];
