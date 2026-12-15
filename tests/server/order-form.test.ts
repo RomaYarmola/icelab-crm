@@ -119,6 +119,7 @@ describe("підказки для форми замовлення", () => {
       getOrderPricing(t.db, actor, {
         clientId: t.client.id,
         iceTypeId: t.ice16,
+        locationId: t.location,
         orderDate: ORDER_DATE,
         deliveryMethod: "pickup",
         ...overrides,
@@ -135,6 +136,7 @@ describe("підказки для форми замовлення", () => {
     it("ціна клієнта сильніша, її джерело видно", async () => {
       const vip = await makeClient(t.db, { name: "Опт форма" });
       await changeClientPrice(t.db, t.users.manager, {
+        locationId: t.location,
         clientId: vip.id,
         iceTypeId: t.ice16,
         pricePerKg: "60",
@@ -145,6 +147,7 @@ describe("підказки для форми замовлення", () => {
         pricePerKg: "60.00",
       });
       await changeClientPrice(t.db, t.users.manager, {
+        locationId: t.location,
         clientId: vip.id,
         iceTypeId: null,
         pricePerKg: "55",

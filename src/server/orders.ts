@@ -402,6 +402,8 @@ async function autoValues(
   input: {
     clientId: string;
     iceTypeId: string | null;
+    /** Локація замовлення: від неї залежить індивідуальна ціна клієнта (D308). */
+    locationId: string;
     orderDate: string;
     deliveryMethod: string;
     kgSold: number;
@@ -414,6 +416,7 @@ async function autoValues(
     ? await resolvePrice(db, {
         clientId: input.clientId,
         iceTypeId: input.iceTypeId,
+        locationId: input.locationId,
         date: input.orderDate,
       })
     : null;
@@ -577,6 +580,7 @@ export async function createOrder(
   const auto = await autoValues(db, {
     clientId: data.clientId,
     iceTypeId,
+    locationId: data.locationId,
     orderDate: data.orderDate,
     deliveryMethod: method,
     kgSold: parseDecimal(kgSold),
@@ -612,6 +616,7 @@ export async function createOrder(
       : await resolvePrice(db, {
           clientId: data.clientId,
           iceTypeId: line.iceTypeId,
+          locationId: data.locationId,
           date: data.orderDate,
         });
     iceLines.push({
@@ -960,10 +965,10 @@ export async function updateOrder(
     !severalIce &&
     order.status === "draft" &&
     !priceManual &&
-    (touches("iceTypeId", "orderDate", "clientId") || changed.price === null);
+    (touches("iceTypeId", "orderDate", "clientId", "locationId") || changed.price === null);
   if (mustResolve) {
     const resolved = iceTypeId
-      ? await resolvePrice(db, { clientId, iceTypeId, date: orderDate })
+      ? await resolvePrice(db, { clientId, iceTypeId, locationId, date: orderDate })
       : null;
     itemPrice = resolved?.pricePerKg ?? "0.00";
   }
@@ -1012,6 +1017,7 @@ export async function updateOrder(
     const auto = await autoValues(db, {
       clientId,
       iceTypeId,
+      locationId,
       orderDate,
       deliveryMethod: deliveryMethodValue,
       kgSold: parseDecimal(kgSold),
@@ -1057,8 +1063,9 @@ export async function updateOrder(
       extra: changed.extraIce ?? null,
       produceByType: changed.produceByType ?? [],
       clientId,
+      locationId,
       orderDate,
-      reprice: touches("iceTypeId", "extraIce", "orderDate", "clientId"),
+      reprice: touches("iceTypeId", "extraIce", "orderDate", "clientId", "locationId"),
       percent: { before: parseDecimal(order.markupPercentApplied ?? "0"), after: percent },
       maxKg: {
         before: await linesCapacity(db, oldLines),

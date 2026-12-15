@@ -43,6 +43,8 @@ interface ClientCardContentProps {
   history: AuditPage | null;
   /** Прайс для порівняння на вкладці «Ціни» (лише ролям з правом на ціни). */
   defaultPrices: DefaultPriceHistoryItem[] | null;
+  /** Міста, для яких задають індивідуальну ціну клієнта (D308). */
+  priceLocations: { id: string; name: string }[];
   /** Дані вкладки «Бокси»; `null`, якщо роль боргів не бачить (виробництво). */
   boxes?: ClientBoxesData | null;
   /** Дані вкладки «Замовлення» (D244); `null`, якщо роль замовлень не бачить, або вкладку не відкрито. */
@@ -73,6 +75,7 @@ export default function ClientCardContent({
   actions,
   permissions,
   defaultPrices,
+  priceLocations,
   canSeeHistory,
   history,
   boxes = null,
@@ -249,6 +252,7 @@ export default function ClientCardContent({
           clientId={client.id}
           prices={client.prices}
           defaults={defaultPrices ?? []}
+          locations={priceLocations}
           iceTypes={options.iceTypes}
           today={today}
           canEdit={canEdit && permissions.canEditPrices}

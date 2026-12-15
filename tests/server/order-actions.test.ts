@@ -405,14 +405,23 @@ describe("серверні дії розділу «Замовлення»", () =
         await orderPricingAction({
           clientId: t.client.id,
           iceTypeId: t.ice16,
+          locationId: t.location,
           orderDate: ORDER_DATE,
           deliveryMethod: "np",
         }),
       ).toMatchObject({ source: "default", pricePerKg: "75.00", markupPercent: 0 });
-      expect(await orderPricingAction({ clientId: "ні", orderDate: ORDER_DATE })).toBeNull();
+      expect(
+        await orderPricingAction({ clientId: "ні", locationId: t.location, orderDate: ORDER_DATE }),
+      ).toBeNull();
       as("accountant");
       expect(await searchClientsForOrderAction("Кафе Тест")).toEqual([]);
-      expect(await orderPricingAction({ clientId: t.client.id, orderDate: ORDER_DATE })).toBeNull();
+      expect(
+        await orderPricingAction({
+          clientId: t.client.id,
+          locationId: t.location,
+          orderDate: ORDER_DATE,
+        }),
+      ).toBeNull();
     });
 
     it("підказки: дублі й «як минулого разу», помилки дають порожній результат", async () => {

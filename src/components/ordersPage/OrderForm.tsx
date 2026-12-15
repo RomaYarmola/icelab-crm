@@ -169,6 +169,7 @@ export default function OrderForm({
   const pricingKey = JSON.stringify([
     clientId,
     values.iceTypeId,
+    values.locationId,
     values.orderDate,
     values.deliveryMethod,
   ]);
@@ -177,13 +178,14 @@ export default function OrderForm({
     data: OrderPricing | null;
   } | null>(null);
   useEffect(() => {
-    if (!(isCreate || clientChanged) || !clientId || !hasValidDate) return;
+    if (!(isCreate || clientChanged) || !clientId || !hasValidDate || !values.locationId) return;
     let isCurrent = true;
     const timer = setTimeout(() => {
       actions
         .pricing({
           clientId,
           iceTypeId: values.iceTypeId || null,
+          locationId: values.locationId,
           orderDate: values.orderDate,
           deliveryMethod: values.deliveryMethod,
         })
@@ -199,6 +201,7 @@ export default function OrderForm({
     clientId,
     hasValidDate,
     values.iceTypeId,
+    values.locationId,
     values.orderDate,
     values.deliveryMethod,
     pricingKey,
@@ -277,20 +280,26 @@ export default function OrderForm({
 
   // Ціни за прайсом для інших видів льоду (D269): для підказки в полі й для суми.
   const extraTypeIds = values.extraIce.map((line) => line.iceTypeId).filter(Boolean);
-  const extraKey = JSON.stringify([clientId, values.orderDate, extraTypeIds]);
+  const extraKey = JSON.stringify([clientId, values.locationId, values.orderDate, extraTypeIds]);
   const [extraPricing, setExtraPricing] = useState<{
     key: string;
     data: Record<string, string>;
   } | null>(null);
   useEffect(() => {
-    const [client, date, types] = JSON.parse(extraKey) as [string, string, string[]];
-    if (!canSeeMoney || !client || !isIsoDate(date) || types.length === 0) return;
+    const [client, locationId, date, types] = JSON.parse(extraKey) as [
+      string,
+      string,
+      string,
+      string[],
+    ];
+    if (!canSeeMoney || !client || !locationId || !isIsoDate(date) || types.length === 0) return;
     let isCurrent = true;
     Promise.all(
       types.map(async (iceTypeId) => {
         const result = await actions.pricing({
           clientId: client,
           iceTypeId,
+          locationId,
           orderDate: date,
           deliveryMethod: null,
         });

@@ -20,6 +20,7 @@ import {
   clientStatuses,
   createdBy,
   iceTypes,
+  locations,
   orderSources,
   profiles,
 } from "./reference";
@@ -233,8 +234,10 @@ export const clientOwnBoxes = pgTable(
 ).enableRLS();
 
 /**
- * Індивідуальні ціни клієнта. Поточна ціна: запис із `valid_to is null` і найбільшим
- * `min_kg`, що не перевищує кількість. Зміна ціни: закрити стару (`valid_to`) і додати нову.
+ * Індивідуальні ціни клієнта за містом (D308). Ціна діє для замовлень цієї локації: у клієнта може
+ * бути різна ціна в Києві й Львові; якщо для міста ціни немає, діє прайс. Поточна ціна: запис із
+ * `valid_to is null` і найбільшим `min_kg`, що не перевищує кількість. Зміна ціни: закрити стару
+ * (`valid_to`) і додати нову.
  */
 export const clientPrices = pgTable(
   "client_prices",
@@ -245,6 +248,10 @@ export const clientPrices = pgTable(
       .references(() => clients.id, { onDelete: "cascade" }),
     /** Порожній тип льоду означає «для будь-якого типу». */
     iceTypeId: uuid("ice_type_id").references(() => iceTypes.id, restrict),
+    /** Локація замовлення, для якої діє ціна (D308). */
+    locationId: uuid("location_id")
+      .notNull()
+      .references(() => locations.id, restrict),
     pricePerKg: money("price_per_kg").notNull(),
     minKg: kg("min_kg").notNull().default("0"),
     validFrom: date("valid_from").notNull(),
@@ -253,13 +260,15 @@ export const clientPrices = pgTable(
     ...timestamps,
   },
   (t) => [
-    index("client_prices_lookup_idx").on(t.clientId, t.iceTypeId, t.validFrom),
+    index("client_prices_lookup_idx").on(t.clientId, t.locationId, t.iceTypeId, t.validFrom),
     index("client_prices_ice_type_id_idx").on(t.iceTypeId),
+    index("client_prices_location_id_idx").on(t.locationId),
     index("client_prices_created_by_idx").on(t.createdBy),
-    // Одна поточна ціна на клієнта, тип льоду (включно з «будь-який») і ступінь обсягу.
+    // Одна поточна ціна на клієнта, місто, тип льоду (включно з «будь-який») і ступінь обсягу.
     uniqueIndex("client_prices_current_uq")
       .on(
         t.clientId,
+        t.locationId,
         sql`coalesce(${t.iceTypeId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
         t.minKg,
       )

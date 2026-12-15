@@ -145,18 +145,21 @@ export async function getOrderPricing(
   input: {
     clientId: string;
     iceTypeId?: string | null;
+    /** Локація замовлення: від неї залежить індивідуальна ціна клієнта (D308). */
+    locationId: string;
     orderDate: string;
     deliveryMethod?: string | null;
   },
 ): Promise<OrderPricing> {
   requireOrderAuthor(actor);
   const clientId = parseInput(uuid, input.clientId);
+  const locationId = parseInput(uuid, input.locationId);
   const iceTypeId = input.iceTypeId ? parseInput(uuid, input.iceTypeId) : null;
   if (!isIsoDate(input.orderDate)) throw new ValidationError("Вкажіть дату замовлення.");
 
   const context = await loadMarkupContext(db, clientId);
   const resolved = iceTypeId
-    ? await resolvePrice(db, { clientId, iceTypeId, date: input.orderDate })
+    ? await resolvePrice(db, { clientId, iceTypeId, locationId, date: input.orderDate })
     : null;
   return {
     source: resolved?.source ?? "none",

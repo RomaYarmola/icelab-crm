@@ -84,6 +84,7 @@ describe("журнал змін: читання, фільтри, права (B8,
       addressText: "вул. Сагайдачного, 12",
     });
     await changeClientPrice(t.db, t.users.manager, {
+      locationId: t.location,
       clientId,
       iceTypeId: t.ice16,
       pricePerKg: "60",

@@ -1,5 +1,12 @@
 import { and, asc, eq, like, sql } from "drizzle-orm";
-import { clientApplications, clientStatuses, clients, iceTypes, profiles } from "@/db/schema";
+import {
+  clientApplications,
+  clientStatuses,
+  clients,
+  iceTypes,
+  locations,
+  profiles,
+} from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { addAddress, addContact } from "@/server/client-details";
 import { createClient } from "@/server/clients";
@@ -295,12 +302,16 @@ export async function addDemoClients(
       });
     }
     for (const price of spec.prices ?? []) {
-      await changeClientPrice(db, actor, {
-        clientId: created.id,
-        iceTypeId: price.ice ? await idByCode(db, iceTypes, price.ice) : null,
-        pricePerKg: price.pricePerKg,
-        validFrom: addDays(today, price.startsInDays),
-      });
+      // Однакова ціна в усіх містах (D308).
+      for (const { id: locationId } of await db.select({ id: locations.id }).from(locations)) {
+        await changeClientPrice(db, actor, {
+          clientId: created.id,
+          locationId,
+          iceTypeId: price.ice ? await idByCode(db, iceTypes, price.ice) : null,
+          pricePerKg: price.pricePerKg,
+          validFrom: addDays(today, price.startsInDays),
+        });
+      }
     }
   }
   return { added: specs.length, skipped: false };

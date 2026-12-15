@@ -70,8 +70,10 @@ describe("відповіді Романа поверх перенесеної б
 
     await makeClient(db, { code: "АА501", name: "Головний" });
     const duplicate = await makeClient(db, { code: "501", name: "Дубль" });
+    const [kyiv] = await db.select().from(locations).orderBy(locations.code).limit(1);
     await db.insert(clientPrices).values({
       clientId: duplicate.id,
+      locationId: kyiv!.id,
       pricePerKg: "55.00",
       validFrom: "2026-12-10",
     });
@@ -133,10 +135,12 @@ describe("відповіді Романа поверх перенесеної б
     expect(created.code).not.toBe("АА1");
     expect(created.managerId).toBe(darynaId);
     expect(created.notes).toContain("Виділено з АА1");
-    expect((await prices(created.code)).map((p) => p.pricePerKg)).toEqual(["82.00"]);
+    // Однакова ціна в обох містах (D308).
+    expect((await prices(created.code)).map((p) => p.pricePerKg)).toEqual(["82.00", "82.00"]);
 
     // Імпортована ціна виправлена на місці, без другого рядка.
     expect((await prices("АА1")).map((p) => [p.pricePerKg, p.validFrom])).toEqual([
+      ["72.00", "2026-12-10"],
       ["72.00", "2026-12-10"],
     ]);
 

@@ -418,6 +418,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       id: hidden("Ідентифікатор"),
       client_id: ref("Клієнт", "client"),
       ice_type_id: ref("Тип льоду", "iceType"),
+      location_id: ref("Локація", "location"),
       price_per_kg: moneyPerKg("Ціна за кг"),
       min_kg: kg("Від, кг"),
       valid_from: date("Діє з"),

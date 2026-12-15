@@ -55,7 +55,7 @@ import {
   UNEXPECTED_ERROR_MESSAGE,
 } from "@/server/form-state";
 import { ForbiddenError } from "@/server/guards";
-import { changeClientPrice } from "@/server/prices";
+import { changeClientPricesByLocation } from "@/server/prices";
 import type { FormState } from "@/utils/formState";
 
 /**
@@ -524,19 +524,30 @@ export async function deleteOwnBoxAction(
 // Ціни клієнта і об'єднання
 // ---------------------------------------------------------------------------------------------
 
+/** Поля цін у формі: `price_<id міста>`, по одному на кожне місто (D308). */
+const PRICE_FIELD_PREFIX = "price_";
+
 export async function changeClientPriceAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const actor = await requireUser();
-  const values = echo(formData, ["iceTypeId", "pricePerKg", "validFrom"]);
+  const priceFields = [...formData.keys()].filter((name) => name.startsWith(PRICE_FIELD_PREFIX));
+  const values = echo(formData, ["iceTypeId", "validFrom", ...priceFields]);
   return runFormAction(
     async () => {
-      await changeClientPrice(getDb(), actor, {
+      // Порожнє поле міста означає «не змінювати ціну для цього міста».
+      const prices = priceFields
+        .map((name) => ({
+          locationId: name.slice(PRICE_FIELD_PREFIX.length),
+          pricePerKg: readText(formData, name).trim(),
+        }))
+        .filter((entry) => entry.pricePerKg !== "");
+      await changeClientPricesByLocation(getDb(), actor, {
         clientId: readId(formData, "clientId"),
         iceTypeId: readOptionalText(formData, "iceTypeId"),
-        pricePerKg: readText(formData, "pricePerKg"),
         validFrom: readText(formData, "validFrom"),
+        prices,
       });
       refresh();
     },

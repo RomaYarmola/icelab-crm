@@ -79,18 +79,21 @@ describe("об'єднання дублів (D46)", () => {
     });
     // В обох є ціна на 3 мм (конфлікт), на 16 мм лише в дубля.
     await changeClientPrice(db, users.owner, {
+      locationId: locationId,
       clientId: main,
       iceTypeId: mm3,
       pricePerKg: "60",
       validFrom: "2026-01-01",
     });
     await changeClientPrice(db, users.owner, {
+      locationId: locationId,
       clientId: duplicate,
       iceTypeId: mm3,
       pricePerKg: "50",
       validFrom: "2026-01-01",
     });
     await changeClientPrice(db, users.owner, {
+      locationId: locationId,
       clientId: duplicate,
       iceTypeId: mm16,
       pricePerKg: "65",

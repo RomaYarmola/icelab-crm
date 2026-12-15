@@ -152,6 +152,7 @@ export async function transitionOrder(
                     await resolvePrice(tx, {
                       clientId: current.clientId,
                       iceTypeId: line.iceTypeId,
+                      locationId: current.locationId,
                       date: current.orderDate,
                     })
                   )?.pricePerKg;
@@ -178,6 +179,7 @@ export async function transitionOrder(
                   clientId: current.clientId,
                   // Тип льоду тут уже є: без нього й без боксів вище кинули б помилку.
                   iceTypeId: current.iceTypeId!,
+                  locationId: current.locationId,
                   date: current.orderDate,
                 });
             const price = current.priceManual ? (iceItem?.price ?? "0") : resolved?.pricePerKg;

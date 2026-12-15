@@ -145,6 +145,7 @@ describe("замовлення: переходи статусів і зміна 
     it("після підтвердження зміна ціни в картці клієнта замовлення не чіпає (ТЗ §13, критерій 3)", async () => {
       const client = await makeClient(t.db, { name: "Клієнт із власною ціною" });
       await changeClientPrice(t.db, t.users.manager, {
+        locationId: t.location,
         clientId: client.id,
         iceTypeId: t.ice16,
         pricePerKg: "60",
@@ -155,6 +156,7 @@ describe("замовлення: переходи статусів і зміна 
       expect(await row(id)).toMatchObject({ pricePerKgSnapshot: "60.00", total: "1800.00" });
 
       await changeClientPrice(t.db, t.users.manager, {
+        locationId: t.location,
         clientId: client.id,
         iceTypeId: t.ice16,
         pricePerKg: "99",

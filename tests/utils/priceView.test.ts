@@ -23,6 +23,8 @@ const client = (
   id: `c-${iceTypeId}-${validFrom}`,
   iceTypeId,
   iceTypeName: iceTypeId === GRANULES ? "Гранули" : iceTypeId === BLOCKS ? "Блоки" : null,
+  locationId: "loc-kyiv",
+  locationName: "Київ",
   pricePerKg,
   validFrom,
   validTo,
@@ -164,8 +166,25 @@ describe("групи історії цін", () => {
       client(GRANULES, "70", "2026-09-01", "2026-09-30"),
       client(GRANULES, "72", "2026-10-01"),
     ]);
-    expect(groups.map((group) => group.title)).toEqual([ANY_ICE_TYPE_LABEL, "Гранули"]);
+    expect(groups.map((group) => group.title)).toEqual([
+      `${ANY_ICE_TYPE_LABEL} · Київ`,
+      "Гранули · Київ",
+    ]);
     expect(groups[1]?.rows.map((row) => row.pricePerKg)).toEqual(["72", "70"]);
+  });
+
+  it("ціни одного типу льоду в різних містах лежать окремими групами (D308)", () => {
+    const lviv = {
+      ...client(GRANULES, "75", "2026-10-01"),
+      locationId: "loc-lviv",
+      locationName: "Львів",
+    };
+    const groups = groupClientPrices([client(GRANULES, "80", "2026-10-01"), lviv]);
+    expect(groups.map((group) => group.title)).toEqual(["Гранули · Київ", "Гранули · Львів"]);
+    expect(groups.map((group) => group.rows.map((row) => row.pricePerKg))).toEqual([
+      ["80"],
+      ["75"],
+    ]);
   });
 
   it("прайс групується за типом льоду, нові ціни першими", () => {

@@ -341,6 +341,7 @@ describe("замовлення: створення, зміна, список, к
       const vip = await makeClient(t.db, { name: "Опт" });
       const { changeClientPrice } = await import("@/server/prices");
       await changeClientPrice(t.db, t.users.manager, {
+        locationId: t.location,
         clientId: vip.id,
         iceTypeId: t.ice16,
         pricePerKg: "60",
@@ -441,6 +442,7 @@ describe("замовлення: створення, зміна, список, к
       const real = await makeClient(t.db, { name: "Кав'ярня з сайту" });
       const { changeClientPrice } = await import("@/server/prices");
       await changeClientPrice(t.db, t.users.owner, {
+        locationId: t.location,
         clientId: real.id,
         iceTypeId: t.ice16,
         pricePerKg: "64",

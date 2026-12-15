@@ -195,8 +195,10 @@ export async function planIceLines(
     extra: IceLineChange[] | null;
     produceByType: { iceTypeId: string; kgToProduce: string }[];
     clientId: string;
+    /** Локація замовлення: від неї залежить індивідуальна ціна клієнта (D308). */
+    locationId: string;
     orderDate: string;
-    /** Змінили види, дату чи клієнта: неручні ціни чернетки беремо з прайсу заново. */
+    /** Змінили види, дату, клієнта чи локацію: неручні ціни чернетки беремо з прайсу заново. */
     reprice: boolean;
     percent: { before: number; after: number };
     maxKg: { before: number | null; after: number | null };
@@ -271,6 +273,7 @@ export async function planIceLines(
         const resolved = await resolvePrice(db, {
           clientId: input.clientId,
           iceTypeId: line.iceTypeId!,
+          locationId: input.locationId,
           date: input.orderDate,
         });
         if (!isDraft && !(resolved && parseDecimal(resolved.pricePerKg) > 0)) {
