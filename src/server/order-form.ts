@@ -86,6 +86,9 @@ export type ClientAddressOption = {
   /** Отримувач і його телефон з адреси: підставляються в замовлення для Нової Пошти. */
   recipientName: string | null;
   recipientPhone: string | null;
+  /** Отримувач-юридична особа з адреси (D307): назва й ЄДРПОУ. */
+  recipientCompany: string | null;
+  recipientEdrpou: string | null;
   /** Вид адреси: для Нової Пошти форма показує лише відповідні (відділення чи кур'єр). */
   kind: string;
 };
@@ -116,6 +119,8 @@ export async function listClientAddressOptions(
       isDefault: row.isDefault,
       recipientName: row.recipientName,
       recipientPhone: row.recipientPhone,
+      recipientCompany: row.recipientCompany,
+      recipientEdrpou: row.recipientEdrpou,
       kind: row.kind,
     };
   });

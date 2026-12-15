@@ -309,6 +309,13 @@
       "when": 1797326336417,
       "tag": "0043_client_usual_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797349856516,
+      "tag": "0044_address_recipient_company",
+      "breakpoints": true
     }
   ]
 }

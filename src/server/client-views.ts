@@ -53,6 +53,8 @@ export type AddressView = Pick<
   | "addressText"
   | "recipientName"
   | "recipientPhone"
+  | "recipientCompany"
+  | "recipientEdrpou"
   | "npCityRef"
   | "npWarehouseRef"
   | "npWarehouseNumber"
@@ -74,6 +76,8 @@ export function toAddressView(address: AddressRow): AddressView {
     addressText: address.addressText,
     recipientName: address.recipientName,
     recipientPhone: address.recipientPhone,
+    recipientCompany: address.recipientCompany,
+    recipientEdrpou: address.recipientEdrpou,
     npCityRef: address.npCityRef,
     npWarehouseRef: address.npWarehouseRef,
     npWarehouseNumber: address.npWarehouseNumber,

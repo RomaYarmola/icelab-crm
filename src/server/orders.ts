@@ -857,10 +857,11 @@ export async function updateOrder(
       const addressId = "addressId" in changed ? changed.addressId : order.addressId;
       const facts = await npFactsOfAddress(db, addressId);
       addressKind = facts?.addressKind ?? null;
-      // Вільний текст адреси (D300): форма не показує його для Нової Пошти й власної доставки, тож
-      // зі зміною способу чи адреси він лишився б від заявки («Київ, відділення № 63») і показувався
-      // б цеху та водієві замість вибраної адреси. Прибираємо його, коли спосіб чи адресу справді
-      // змінили на збережену адресу й текст у цій самій правці не задали.
+      // Вільний текст адреси (D300): зі зміною способу чи адреси він лишився б від заявки («Київ,
+      // відділення № 63») і показувався б цеху та водієві замість вибраної адреси. Прибираємо його,
+      // коли спосіб чи адресу справді змінили на збережену адресу й текст у цій самій правці не
+      // задали. Форма для Нової Пошти тексту не має, для власної доставки (D306) надсилає його
+      // порожнім, коли вибрано адресу зі списку.
       const methodChanged =
         changed.deliveryMethod !== undefined && changed.deliveryMethod !== order.deliveryMethod;
       const addressChanged =
@@ -1408,6 +1409,8 @@ export async function getOrder(
         isClient: line.isClient,
       })),
       addressText,
+      recipientCompany: address?.recipientCompany ?? null,
+      recipientEdrpou: address?.recipientEdrpou ?? null,
       iceLines: await loadOrderIceLines(db, row.order),
     },
     items,

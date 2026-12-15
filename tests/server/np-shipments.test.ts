@@ -5,6 +5,7 @@ import {
   boxTypes,
   clientAddresses,
   clientContacts,
+  clients,
   integrationLogs,
   orders,
   shipments,
@@ -93,6 +94,11 @@ describe("накладні Нової Пошти із замовлення (B10,
   beforeEach(async () => {
     await t.db.delete(shipments);
     await t.db.delete(clientContacts);
+    // Тип і ЄДРПОУ клієнта з попереднього тесту не переходять у наступний.
+    await t.db
+      .update(clients)
+      .set({ legalType: null, edrpou: null })
+      .where(eq(clients.id, t.client.id));
     const [address] = await t.db
       .insert(clientAddresses)
       .values({
@@ -190,6 +196,54 @@ describe("накладні Нової Пошти із замовлення (B10,
     // Старший локації вартості не бачить.
     const lead = (await getShipmentCard(t.db, t.users.location_lead, orderId))!;
     expect(lead.shipment!.costUah).toBeUndefined();
+  });
+
+  it("юрособа-отримувач з адреси: контрагент-організація за її ЄДРПОУ, контакт клієнта не чіпаємо (D307)", async () => {
+    await t.db
+      .update(clientAddresses)
+      .set({ recipientCompany: 'ТОВ "Тестова фірма"', recipientEdrpou: "12345678" })
+      .where(eq(clientAddresses.id, addressId));
+    // У клієнта свій ЄДРПОУ, інший: для цієї посилки головніший код з адреси.
+    await t.db
+      .update(clients)
+      .set({ legalType: "company", edrpou: "87654321" })
+      .where(eq(clients.id, t.client.id));
+    await t.db.insert(clientContacts).values({
+      clientId: t.client.id,
+      name: "Олена",
+      phone: "+380501234567",
+    });
+    const np = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    expect(np.calls.find((c) => c.method === "Counterparty/save")!.props).toEqual({
+      CounterpartyType: "Organization",
+      CounterpartyProperty: "Recipient",
+      EDRPOU: "12345678",
+    });
+    expect(np.calls.find((c) => c.method === "ContactPerson/save")!.props).toMatchObject({
+      CounterpartyRef: "cp1",
+      LastName: "Коваль",
+      FirstName: "Олена",
+      Phone: "380501234567",
+    });
+    const doc = np.calls.find((c) => c.method === "InternetDocument/save")!.props;
+    expect(doc).toMatchObject({ Recipient: "cp1", ContactRecipient: "cn1" });
+    // Посилання організації не потрапили в контакт самого клієнта.
+    const [contact] = await t.db.select().from(clientContacts);
+    expect(contact).toMatchObject({ npCounterpartyRef: null, npContactRef: null });
+  });
+
+  it("без ЄДРПОУ в адресі лишається код клієнта-юрособи, як і було", async () => {
+    await t.db
+      .update(clients)
+      .set({ legalType: "company", edrpou: "87654321" })
+      .where(eq(clients.id, t.client.id));
+    const np = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    expect(np.calls.find((c) => c.method === "Counterparty/save")!.props).toMatchObject({
+      CounterpartyType: "Organization",
+      EDRPOU: "87654321",
+    });
   });
 
   it("контрагент запам'ятовується в контакті з тим самим телефоном і вдруге не створюється", async () => {

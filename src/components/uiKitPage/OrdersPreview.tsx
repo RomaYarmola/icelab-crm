@@ -61,6 +61,8 @@ const NAMES = {
     { name: "Міні 9 л", count: 1, boxTypeId: "box-9", clientOwnBoxId: null, isClient: false },
   ],
   addressText: "Київ, вул. Сагайдачного, 12",
+  recipientCompany: null,
+  recipientEdrpou: null,
   iceLines: [
     {
       itemId: null,

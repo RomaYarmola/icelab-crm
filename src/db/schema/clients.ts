@@ -146,6 +146,13 @@ export const clientAddresses = pgTable(
     recipientName: text("recipient_name"),
     /** Телефон отримувача (+380…): для адрес Нової Пошти обов'язковий, йде в замовлення й накладну. */
     recipientPhone: text("recipient_phone"),
+    /**
+     * Отримувач-юридична особа (D307): назва (для показу) і ЄДРПОУ (8 цифр) чи ІПН (10), за якими
+     * Нова Пошта створює одержувача-організацію. Не збігаються з даними клієнта, коли посилка їде
+     * філії чи іншій фірмі («ВП ТОВ …-санаторій»).
+     */
+    recipientCompany: text("recipient_company"),
+    recipientEdrpou: text("recipient_edrpou"),
     npCityRef: text("np_city_ref"),
     npWarehouseRef: text("np_warehouse_ref"),
     npWarehouseNumber: text("np_warehouse_number"),

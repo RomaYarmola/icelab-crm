@@ -21,6 +21,8 @@ export interface AddressFormDefaults {
   addressText: string;
   recipientName: string;
   recipientPhone: string;
+  recipientCompany: string;
+  recipientEdrpou: string;
   npCityRef: string;
   npWarehouseRef: string;
   npWarehouseNumber: string;
@@ -169,6 +171,21 @@ export default function AddressForm({
         defaultValue={values.recipientPhone}
         hint={isNp ? "Обов'язково." : "Необов'язково."}
         required={isNp}
+      />
+      <CustomizedInput
+        name="recipientCompany"
+        label="Отримувач — юридична особа"
+        autoComplete="off"
+        defaultValue={values.recipientCompany}
+        hint="Необов'язково: назва фірми чи філії, якщо посилка їде на юрособу."
+      />
+      <CustomizedInput
+        name="recipientEdrpou"
+        label="ЄДРПОУ отримувача"
+        inputMode="numeric"
+        autoComplete="off"
+        defaultValue={values.recipientEdrpou}
+        hint="Необов'язково: 8 цифр ЄДРПОУ чи 10 цифр ІПН. Нова Пошта створить накладну на організацію."
       />
       {!isNp ? (
         <CustomizedInput

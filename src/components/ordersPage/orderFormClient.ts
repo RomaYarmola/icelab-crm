@@ -39,6 +39,23 @@ export function selectedAddressId(
 }
 
 /**
+ * Власна доставка: адреса зі списку клієнта й разова адреса текстом замінюють одна одну (D306).
+ * Вибрали адресу зі списку: текст зникає. Вписали текст: вибір зі списку знято. Так у замовленні
+ * не лишається двох різних адрес, а цех і водій бачать те, що менеджер вибрав останнім. Для інших
+ * способів поля незалежні: «Автобус» і «Інший» мають лише текст, Нова Пошта лише список.
+ */
+export function withPickedAddress(values: OrderFormValues, addressId: string): OrderFormValues {
+  const own = values.deliveryMethod === "our_delivery";
+  return { ...values, addressId, deliveryText: own && addressId ? "" : values.deliveryText };
+}
+
+/** Текст разової адреси вписано (див. `withPickedAddress`). Порожній текст вибір не чіпає. */
+export function withAddressText(values: OrderFormValues, text: string): OrderFormValues {
+  const own = values.deliveryMethod === "our_delivery";
+  return { ...values, deliveryText: text, addressId: own && text.trim() ? "" : values.addressId };
+}
+
+/**
  * Поля після вибору іншого клієнта: адреса й власні бокси належали попередньому, тож прибираємо їх.
  * `saved`: записане в замовленні, коли повернулись до його клієнта: тоді адреса й бокси повертаються.
  */

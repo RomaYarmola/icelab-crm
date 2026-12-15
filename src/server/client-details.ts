@@ -34,6 +34,8 @@ const addressSchema = z
     addressText: text(300, "Адреса надто довга."),
     recipientName: text(100, "Ім'я отримувача надто довге."),
     recipientPhone: z.string().nullable().optional(),
+    recipientCompany: text(200, "Назва юридичної особи надто довга."),
+    recipientEdrpou: z.string().nullable().optional(),
     /** Місто й відділення чи поштомат з довідника Нової Пошти (вибір у формі). */
     npCityRef: z.string().trim().max(100).nullable().optional(),
     npWarehouseRef: z.string().trim().max(100).nullable().optional(),
@@ -212,6 +214,16 @@ function assertAddressFilled(data: z.output<typeof addressSchema>) {
   }
 }
 
+/** ЄДРПОУ (8 цифр) чи ІПН (10) отримувача-юридичної особи, як у картці клієнта (D307). */
+function parseRecipientEdrpou(data: z.output<typeof addressSchema>): string | null {
+  const value = blankToNull(data.recipientEdrpou);
+  if (value === null) return null;
+  if (!/^([0-9]{8}|[0-9]{10})$/.test(value)) {
+    throw new ValidationError("ЄДРПОУ отримувача складається з 8 цифр, ІПН з 10.");
+  }
+  return value;
+}
+
 /** Телефон отримувача у форматі +380…; для адрес Нової Пошти він обов'язковий. */
 function parseRecipientPhone(data: z.output<typeof addressSchema>): string | null {
   const value = blankToNull(data.recipientPhone);
@@ -238,6 +250,8 @@ async function addressValues(tx: AnyPgDatabase, data: z.output<typeof addressSch
     addressText: blankToNull(data.addressText),
     recipientName: blankToNull(data.recipientName),
     recipientPhone: parseRecipientPhone(data),
+    recipientCompany: blankToNull(data.recipientCompany),
+    recipientEdrpou: parseRecipientEdrpou(data),
     npWarehouseNumber: blankToNull(data.npWarehouseNumber),
     timeWindow: isNpKind(data.kind) ? null : blankToNull(data.timeWindow),
     npCityRef: null as string | null,

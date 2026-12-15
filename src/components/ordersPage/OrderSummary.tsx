@@ -53,6 +53,13 @@ export default function OrderSummary({ order }: { order: OrderCardView }) {
     },
     { label: "Спосіб доставки", value: DELIVERY_METHOD_LABELS[order.deliveryMethod] },
     { label: "Адреса", value: order.addressText ?? order.deliveryText },
+    {
+      label: "Юрособа-отримувач",
+      value:
+        [order.recipientCompany, order.recipientEdrpou ? `ЄДРПОУ ${order.recipientEdrpou}` : null]
+          .filter(Boolean)
+          .join(", ") || null,
+    },
     { label: "Вікно часу", value: order.timeWindow },
     {
       label: "Отримувач",

@@ -36,6 +36,8 @@ import {
   fieldsForClient,
   produceAfterEdit,
   selectedAddressId,
+  withAddressText,
+  withPickedAddress,
 } from "./orderFormClient";
 import OrderBoxesField from "./OrderBoxesField";
 import OrderBoxSalesField from "./OrderBoxSalesField";
@@ -734,18 +736,31 @@ export default function OrderForm({
                 value={addressId}
                 onChange={(event) => {
                   setAddressTouched(true);
-                  set("addressId", event.target.value);
+                  setValues((current) => withPickedAddress(current, event.target.value));
                 }}
                 hint={
                   isNp
                     ? "Відділення, поштомат чи адреса для кур'єра з картки клієнта."
-                    : "Адреса власної доставки з картки клієнта."
+                    : "Адреса власної доставки з картки клієнта. Разову адресу впишіть нижче."
                 }
               />
               {chosenAddress?.recipientName ? (
                 <Text variant="muted">
                   Отримувач: {chosenAddress.recipientName}
                   {chosenAddress.recipientPhone ? `, ${chosenAddress.recipientPhone}` : ""}
+                </Text>
+              ) : null}
+              {chosenAddress?.recipientCompany || chosenAddress?.recipientEdrpou ? (
+                <Text variant="muted">
+                  Юрособа-отримувач:{" "}
+                  {[
+                    chosenAddress.recipientCompany,
+                    chosenAddress.recipientEdrpou
+                      ? `ЄДРПОУ ${chosenAddress.recipientEdrpou}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                 </Text>
               ) : null}
             </>
@@ -756,7 +771,7 @@ export default function OrderForm({
               <Text variant="muted">
                 {isNp
                   ? "У клієнта немає збережених адрес Нової Пошти."
-                  : "У клієнта немає збережених адрес доставки."}
+                  : "У клієнта немає збережених адрес доставки. Разову адресу впишіть нижче."}
                 {isDisabled ? null : (
                   <>
                     {" "}
@@ -817,13 +832,21 @@ export default function OrderForm({
             }}
           />
         ) : null}
-        {!fromSaved && !isPickup ? (
+        {isOwn || (!fromSaved && !isPickup) ? (
           <CustomizedInput
             name="deliveryText"
-            label="Адреса текстом"
+            label={isOwn ? "Адреса для цього замовлення" : "Адреса текстом"}
             as="textarea"
             value={values.deliveryText}
-            onChange={(event) => set("deliveryText", event.target.value)}
+            onChange={(event) => {
+              if (isOwn) setAddressTouched(true);
+              setValues((current) => withAddressText(current, event.target.value));
+            }}
+            hint={
+              isOwn
+                ? "Разова адреса: у картці клієнта не зберігається. Адреса зі списку й цей текст замінюють один одного."
+                : undefined
+            }
           />
         ) : null}
         {!isNp ? (
