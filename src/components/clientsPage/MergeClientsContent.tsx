@@ -86,16 +86,16 @@ export default function MergeClientsContent({
           <ul className="flex flex-col gap-2">
             <MoveRow label="Контакти" value={preview.moves.contacts} />
             <MoveRow label="Адреси" value={preview.moves.addresses} />
-            <MoveRow label="Типи льоду з цінами" value={preview.moves.priceTypes} />
+            <MoveRow label="Ціни (тип льоду й місто)" value={preview.moves.priceTypes} />
             {Object.entries(preview.moves.references).map(([table, count]) => (
               <MoveRow key={table} label={REFERENCE_LABELS[table] ?? table} value={count} />
             ))}
           </ul>
           {preview.moves.priceTypesKept > 0 ? (
             <Text variant="muted">
-              Ціни на {preview.moves.priceTypesKept}{" "}
-              {pluralUk(preview.moves.priceTypesKept, ["тип", "типи", "типів"])} льоду лишаються в
-              дубля, бо в головного клієнта вже є своя ціна.
+              {preview.moves.priceTypesKept}{" "}
+              {pluralUk(preview.moves.priceTypesKept, ["ціна", "ціни", "цін"])} (тип льоду й місто)
+              лишаються в дубля, бо в головного клієнта вже є своя ціна.
             </Text>
           ) : null}
           <Notification variant="warning">

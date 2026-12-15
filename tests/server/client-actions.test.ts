@@ -31,7 +31,7 @@ import type { AppUser } from "@/server/guards";
 import type { UserRole } from "@/server/permissions";
 import { INITIAL_FORM_STATE, type FormState } from "@/utils/formState";
 import { createTestDb, type TestDb } from "../db/harness";
-import { makeAppUsers } from "../db/helpers";
+import { makeAppUsers, makeLocation } from "../db/helpers";
 
 vi.mock("@/server/auth", () => ({ requireUser: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn() }));
@@ -65,6 +65,8 @@ describe("серверні дії розділу «Клієнти»", () => {
   let db: TestDb;
   let users: Record<UserRole, AppUser>;
   let ice16: string;
+  let kyiv: string;
+  let lviv: string;
 
   const as = (role: UserRole) => vi.mocked(requireUser).mockResolvedValue(users[role]);
 
@@ -74,6 +76,8 @@ describe("серверні дії розділу «Клієнти»", () => {
     await seedReferenceData(db);
     users = await makeAppUsers(db);
     ice16 = (await db.select().from(iceTypes).where(eq(iceTypes.code, "16mm")))[0]!.id;
+    kyiv = (await makeLocation(db, "kyiv-actions")).id;
+    lviv = (await makeLocation(db, "lviv-actions")).id;
   });
   afterAll(async () => {
     await ctx.client.close();
@@ -336,7 +340,7 @@ describe("серверні дії розділу «Клієнти»", () => {
       const ok = await run(changeClientPriceAction, {
         clientId,
         iceTypeId: ice16,
-        pricePerKg: "60,5",
+        [`price_${kyiv}`]: "60,5",
         validFrom: "2026-11-01",
       });
       expect(ok).toMatchObject({ status: "success" });
@@ -344,14 +348,19 @@ describe("серверні дії розділу «Клієнти»", () => {
         .select()
         .from(clientPrices)
         .where(eq(clientPrices.clientId, clientId));
-      expect(price).toMatchObject({ pricePerKg: "60.50", validFrom: "2026-11-01", validTo: null });
+      expect(price).toMatchObject({
+        locationId: kyiv,
+        pricePerKg: "60.50",
+        validFrom: "2026-11-01",
+        validTo: null,
+      });
 
       expect(
         (
           await run(changeClientPriceAction, {
             clientId,
             iceTypeId: ice16,
-            pricePerKg: "60.50",
+            [`price_${kyiv}`]: "60.50",
             validFrom: "2026-11-10",
           })
         ).message,
@@ -359,11 +368,51 @@ describe("серверні дії розділу «Клієнти»", () => {
       const earlier = await run(changeClientPriceAction, {
         clientId,
         iceTypeId: ice16,
-        pricePerKg: "70",
+        [`price_${kyiv}`]: "70",
         validFrom: "2026-10-01",
       });
       expect(earlier.message).toContain("раніше початку");
-      expect(earlier.values).toMatchObject({ pricePerKg: "70", validFrom: "2026-10-01" });
+      expect(earlier.values).toMatchObject({ [`price_${kyiv}`]: "70", validFrom: "2026-10-01" });
+    });
+
+    it("поле на кожне місто: заповнене зберігається, порожнє нічого не змінює (D308)", async () => {
+      const clientId = await newClient("Два міста");
+      expect(
+        await run(changeClientPriceAction, {
+          clientId,
+          iceTypeId: ice16,
+          [`price_${kyiv}`]: "80",
+          [`price_${lviv}`]: "75",
+          validFrom: "2026-11-01",
+        }),
+      ).toMatchObject({ status: "success" });
+      // Лише Львів: Київ лишається 80.
+      expect(
+        await run(changeClientPriceAction, {
+          clientId,
+          iceTypeId: ice16,
+          [`price_${kyiv}`]: "",
+          [`price_${lviv}`]: "70",
+          validFrom: "2026-12-01",
+        }),
+      ).toMatchObject({ status: "success" });
+      const open = await db.select().from(clientPrices).where(eq(clientPrices.clientId, clientId));
+      const current = (locationId: string) =>
+        open.find((row) => row.locationId === locationId && row.validTo === null)?.pricePerKg;
+      expect(current(kyiv)).toBe("80.00");
+      expect(current(lviv)).toBe("70.00");
+
+      const none = await run(changeClientPriceAction, {
+        clientId,
+        iceTypeId: ice16,
+        [`price_${kyiv}`]: "",
+        [`price_${lviv}`]: " ",
+        validFrom: "2027-01-01",
+      });
+      expect(none).toMatchObject({
+        status: "error",
+        message: "Вкажіть ціну хоча б для одного міста.",
+      });
     });
 
     it("порожній тип льоду означає «для будь-якого типу»", async () => {
@@ -371,7 +420,7 @@ describe("серверні дії розділу «Клієнти»", () => {
       await run(changeClientPriceAction, {
         clientId,
         iceTypeId: "",
-        pricePerKg: "55",
+        [`price_${kyiv}`]: "55",
         validFrom: "2026-11-01",
       });
       const [price] = await db
@@ -389,7 +438,7 @@ describe("серверні дії розділу «Клієнти»", () => {
           await run(changeClientPriceAction, {
             clientId,
             iceTypeId: ice16,
-            pricePerKg: "50",
+            [`price_${kyiv}`]: "50",
             validFrom: "2026-11-01",
           }),
           role,

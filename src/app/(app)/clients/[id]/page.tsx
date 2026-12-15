@@ -41,6 +41,7 @@ import { loadMoreOrdersAction } from "@/app/(app)/orders/actions";
 import { createSchedulesFromWeekAction } from "@/app/(app)/orders/schedule-actions";
 import { planFromLastWeek } from "@/server/order-schedules";
 import { can } from "@/server/permissions";
+import { listActiveLocations } from "@/server/locations";
 import { listDefaultPrices } from "@/server/prices";
 import { todayIso } from "@/utils/isoDate";
 
@@ -99,6 +100,9 @@ export default async function ClientPage({
         ? EMPTY_BOXES
         : null;
 
+  // Міста для цін клієнта (D308): потрібні лише тим, хто бачить ціни.
+  const priceLocations = client.prices !== undefined ? await listActiveLocations(db) : [];
+
   // Вкладка «Замовлення» (D244): ті, хто бачить замовлення; дані вантажимо лише з нею.
   const canSeeOrders = can(user, "orders", "read");
   const orders =
@@ -110,6 +114,7 @@ export default async function ClientPage({
       tab={isTab(query.tab) ? query.tab : "main"}
       options={options}
       defaultPrices={defaultPrices}
+      priceLocations={priceLocations}
       canSeeHistory={canSeeHistory}
       history={history}
       ownBoxes={ownBoxes}

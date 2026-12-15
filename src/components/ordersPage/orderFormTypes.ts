@@ -116,6 +116,7 @@ export interface OrderFormActions {
   pricing: (input: {
     clientId: string;
     iceTypeId?: string | null;
+    locationId: string;
     orderDate: string;
     deliveryMethod?: string | null;
   }) => Promise<OrderPricing | null>;

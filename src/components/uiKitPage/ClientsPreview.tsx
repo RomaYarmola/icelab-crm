@@ -132,6 +132,8 @@ const CLIENT_PRICES: ClientPriceHistoryItem[] = [
     id: "p1",
     iceTypeId: "ice-16",
     iceTypeName: "16 мм",
+    locationId: "loc-kyiv",
+    locationName: "Київ",
     pricePerKg: "70.00",
     validFrom: "2026-10-01",
     validTo: null,
@@ -140,6 +142,8 @@ const CLIENT_PRICES: ClientPriceHistoryItem[] = [
     id: "p2",
     iceTypeId: "ice-16",
     iceTypeName: "16 мм",
+    locationId: "loc-kyiv",
+    locationName: "Київ",
     pricePerKg: "65.00",
     validFrom: "2026-06-01",
     validTo: "2026-09-30",
@@ -148,6 +152,8 @@ const CLIENT_PRICES: ClientPriceHistoryItem[] = [
     id: "p3",
     iceTypeId: null,
     iceTypeName: null,
+    locationId: "loc-lviv",
+    locationName: "Львів",
     pricePerKg: "68.00",
     validFrom: "2026-11-20",
     validTo: null,
@@ -468,6 +474,10 @@ export default function ClientsPreview({
       tab={activeTab}
       options={OPTIONS}
       defaultPrices={can(role, "default_prices", "read") ? DEFAULT_PRICES : null}
+      priceLocations={[
+        { id: "loc-kyiv", name: "Київ" },
+        { id: "loc-lviv", name: "Львів" },
+      ]}
       canSeeHistory={canSeeHistory}
       history={history}
       canSeeOrders={can(role, "orders", "read")}

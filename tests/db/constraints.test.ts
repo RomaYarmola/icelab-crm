@@ -142,7 +142,14 @@ describe("обмеження цілісності", () => {
     it("дозволяє лише одну поточну ціну на клієнта, тип льоду і ступінь обсягу", async () => {
       const client = await makeClient(db);
       const [ice] = await db.insert(iceTypes).values({ code: "ice_a", name: "A" }).returning();
-      const base = { clientId: client.id, pricePerKg: "50", validFrom: "2026-01-01" };
+      const kyiv = await makeLocation(db, "kyiv-price-uq");
+      const lviv = await makeLocation(db, "lviv-price-uq");
+      const base = {
+        clientId: client.id,
+        locationId: kyiv.id,
+        pricePerKg: "50",
+        validFrom: "2026-01-01",
+      };
 
       const [current] = await db
         .insert(clientPrices)
@@ -156,6 +163,13 @@ describe("обмеження цілісності", () => {
       // Інший ступінь обсягу, конкретний тип льоду, закрита ціна проходять.
       await db.insert(clientPrices).values({ ...base, minKg: "100" });
       await db.insert(clientPrices).values({ ...base, iceTypeId: ice!.id, minKg: "0" });
+      // Те саме для іншого міста проходить: ціна клієнта задається за містом (D308).
+      await db.insert(clientPrices).values({ ...base, locationId: lviv.id, minKg: "0" });
+      expect(
+        await pgErrorCode(
+          db.insert(clientPrices).values({ ...base, locationId: lviv.id, minKg: "0" }),
+        ),
+      ).toBe(UNIQUE_VIOLATION);
       await db
         .insert(clientPrices)
         .values({ ...base, minKg: "0", validFrom: "2025-01-01", validTo: "2025-12-31" });
@@ -172,7 +186,12 @@ describe("обмеження цілісності", () => {
 
     it("відхиляє період, де кінець раніше за початок, і від'ємні значення", async () => {
       const client = await makeClient(db);
-      const base = { clientId: client.id, pricePerKg: "50", validFrom: "2026-05-01" };
+      const base = {
+        clientId: client.id,
+        locationId: (await makeLocation(db, "kyiv-price-ok")).id,
+        pricePerKg: "50",
+        validFrom: "2026-05-01",
+      };
       expect(
         await pgErrorCode(db.insert(clientPrices).values({ ...base, validTo: "2026-04-01" })),
       ).toBe(CHECK_VIOLATION);

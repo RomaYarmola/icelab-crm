@@ -26,13 +26,14 @@ import { ForbiddenError, type AppUser } from "@/server/guards";
 import { type UserRole, USER_ROLES } from "@/server/permissions";
 import { changeClientPrice } from "@/server/prices";
 import { createTestDb, type TestDb } from "../db/harness";
-import { makeAppUsers, makeClient } from "../db/helpers";
+import { makeAppUsers, makeClient, makeLocation } from "../db/helpers";
 
 describe("клієнти: створення, зміна, список, картка", () => {
   let ctx: Awaited<ReturnType<typeof createTestDb>>;
   let db: TestDb;
   let users: Record<UserRole, AppUser>;
   let ice16: string;
+  let locationId: string;
 
   beforeAll(async () => {
     ctx = await createTestDb();
@@ -41,6 +42,7 @@ describe("клієнти: створення, зміна, список, карт
     users = await makeAppUsers(db);
     const [ice] = await db.select().from(iceTypes).where(eq(iceTypes.code, "16mm"));
     ice16 = ice!.id;
+    locationId = (await makeLocation(db, "kyiv-clients-price")).id;
   });
   afterAll(async () => {
     await ctx.client.close();
@@ -468,6 +470,7 @@ describe("клієнти: створення, зміна, список, карт
 
     it("рядок містить основний телефон, статус і менеджера, але не ціни", async () => {
       await changeClientPrice(db, users.manager, {
+        locationId,
         clientId: kyivCafe.id,
         iceTypeId: ice16,
         pricePerKg: "60",
@@ -507,6 +510,7 @@ describe("клієнти: створення, зміна, список, карт
     beforeAll(async () => {
       clientId = (await create({ name: "Картка з цінами", phone: "050 333 44 55" })).id;
       await changeClientPrice(db, users.manager, {
+        locationId,
         clientId,
         iceTypeId: ice16,
         pricePerKg: "58",

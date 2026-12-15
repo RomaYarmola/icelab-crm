@@ -90,7 +90,8 @@ async function loadPair(db: Executor, mainId: string, duplicateId: string) {
   return { main, duplicate };
 }
 
-const priceKey = sql`coalesce(ice_type_id, ${ZERO_UUID}::uuid)`;
+// Ціна клієнта однозначна за типом льоду й містом (D308).
+const priceKey = sql`coalesce(ice_type_id, ${ZERO_UUID}::uuid)::text || ':' || location_id::text`;
 
 async function countReferences(db: Executor, duplicateId: string) {
   const references: Record<string, number> = {};
@@ -212,7 +213,7 @@ export async function mergeClients(
       .set({ clientId: main.id, ...(mainDefault ? { isDefault: false } : {}) })
       .where(eq(clientAddresses.clientId, duplicate.id));
 
-    // Ціни: переходять типи льоду, яких в головного ще немає; решту закриваємо на дублі.
+    // Ціни: переходять пари «тип льоду й місто», яких в головного ще немає; решту закриваємо на дублі.
     await tx.execute(sql`
       update client_prices set client_id = ${main.id}
       where client_id = ${duplicate.id}

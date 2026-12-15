@@ -8,6 +8,7 @@ import {
   clients,
   clientStatuses,
   iceTypes,
+  locations,
   orders,
   profiles,
 } from "@/db/schema";
@@ -190,11 +191,15 @@ export async function applyAnswers(
         notes: [...card.notes, splitMarker(code)].join("\n"),
       });
       if (card.price !== null) {
-        await changeClientPrice(db, actor, {
-          clientId: created.id,
-          pricePerKg: card.price,
-          validFrom: today,
-        });
+        // Однакова ціна в усіх містах (D308).
+        for (const { id: locationId } of await db.select({ id: locations.id }).from(locations)) {
+          await changeClientPrice(db, actor, {
+            clientId: created.id,
+            locationId,
+            pricePerKg: card.price,
+            validFrom: today,
+          });
+        }
       }
       report.split++;
     }
@@ -267,17 +272,27 @@ export async function applyAnswers(
           eq(clientPrices.minKg, "0"),
         ),
       );
-    if (open.length > 1) {
+    // Ціна клієнта тепер за містами (D308): чинних рядків стільки, скільки міст, і всі про один тип льоду.
+    if (new Set(open.map((row) => row.iceTypeId ?? "")).size > 1) {
       report.errors.push(`${code}: кілька чинних цін, змініть у картці.`);
-    } else if (open[0] && Number(open[0].pricePerKg) === price) {
+    } else if (open.length > 0 && open.every((row) => Number(row.pricePerKg) === price)) {
       report.unchanged++;
     } else {
-      await changeClientPrice(db, actor, {
-        clientId,
-        iceTypeId: open[0]?.iceTypeId ?? null,
-        pricePerKg: price,
-        validFrom: open[0]?.validFrom ?? today,
-      });
+      const targets =
+        open.length > 0
+          ? open.map((row) => ({
+              locationId: row.locationId,
+              iceTypeId: row.iceTypeId,
+              validFrom: row.validFrom,
+            }))
+          : (await db.select({ id: locations.id }).from(locations)).map((location) => ({
+              locationId: location.id,
+              iceTypeId: null,
+              validFrom: today,
+            }));
+      for (const target of targets) {
+        await changeClientPrice(db, actor, { clientId, pricePerKg: price, ...target });
+      }
       report.prices++;
     }
   }

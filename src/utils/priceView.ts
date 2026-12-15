@@ -3,8 +3,9 @@ import { formatIsoDate } from "./isoDate";
 
 /**
  * Ціни для показу на екранах: яка ціна діє зараз, яка настане пізніше, як згрупувати історію.
- * Правило вибору те саме, що в `resolvePrice` (D45): індивідуальна на цей тип льоду, інакше
- * індивідуальна «для будь-якого типу», інакше прайс. Чисті функції без бази.
+ * Правило вибору те саме, що в `resolvePrice` (D45, D308): індивідуальна на цей тип льоду, інакше
+ * індивідуальна «для будь-якого типу», інакше прайс. Ціни клієнта передаємо вже відібраними для
+ * одного міста. Чисті функції без бази.
  */
 
 export const ANY_ICE_TYPE_LABEL = "Для будь-якого типу";
@@ -96,18 +97,18 @@ export function effectivePriceFor(
 export type PriceGroup<T> = { key: string; title: string; rows: T[] };
 
 /**
- * Історія цін клієнта за типами льоду: у кожній групі від новішої ціни до старішої. Групи стоять
- * у порядку, у якому типи зустрілись у списку (сервер уже впорядкував їх за довідником).
+ * Історія цін клієнта за типами льоду й містами: у кожній групі від новішої ціни до старішої. Групи
+ * стоять у порядку, у якому зустрілись у списку (сервер уже впорядкував за довідником і містом).
  */
 export function groupClientPrices(
   rows: ClientPriceHistoryItem[],
 ): PriceGroup<ClientPriceHistoryItem>[] {
   const groups = new Map<string, PriceGroup<ClientPriceHistoryItem>>();
   for (const row of rows) {
-    const key = row.iceTypeId ?? "any";
+    const key = `${row.iceTypeId ?? "any"}:${row.locationId}`;
     const group = groups.get(key) ?? {
       key,
-      title: row.iceTypeName ?? ANY_ICE_TYPE_LABEL,
+      title: `${row.iceTypeName ?? ANY_ICE_TYPE_LABEL} · ${row.locationName}`,
       rows: [],
     };
     group.rows.push(row);

@@ -7,7 +7,6 @@ import {
   groupClientPrices,
   type PriceSource,
 } from "@/utils/priceView";
-import PriceChangeForm from "../pricesPage/PriceChangeForm";
 import PriceHistory from "../pricesPage/PriceHistory";
 import Card from "../shared/cards/Card";
 import Disclosure from "../shared/disclosure/Disclosure";
@@ -15,14 +14,17 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
+import ClientPriceForm from "./ClientPriceForm";
 import type { FormAction } from "./clientActions";
 
 interface PricesTabProps {
   clientId: string;
-  /** Уся історія цін клієнта. */
+  /** Уся історія цін клієнта (за містами). */
   prices: ClientPriceHistoryItem[];
   /** Уся історія прайсу: ціна клієнта порівнюється з нею, а без індивідуальної діє прайс. */
   defaults: DefaultPriceHistoryItem[];
+  /** Міста, для яких діє ціна клієнта (D308). */
+  locations: { id: string; name: string }[];
   iceTypes: { id: string; name: string }[];
   /** Сьогоднішня дата `YYYY-MM-DD`. */
   today: string;
@@ -39,14 +41,15 @@ const SOURCE_LABELS: Record<PriceSource, string> = {
 };
 
 /**
- * Вкладка «Ціни» (лише для ролей з правом на ціни): що діє зараз для кожного типу льоду, форма
- * «нова ціна від дати» та історія. Правило вибору: ціна клієнта на цей тип, інакше його ціна для
- * будь-якого типу, інакше прайс (D45).
+ * Вкладка «Ціни» (лише для ролей з правом на ціни): що діє зараз для кожного типу льоду в кожному
+ * місті, форма «нова ціна від дати» та історія. Правило вибору для міста: ціна клієнта на цей
+ * тип, інакше його ціна для будь-якого типу, інакше прайс (D45, D308).
  */
 export default function PricesTab({
   clientId,
   prices,
   defaults,
+  locations,
   iceTypes,
   today,
   canEdit,
@@ -58,38 +61,52 @@ export default function PricesTab({
         <SectionTitle id="current-prices">Ціни зараз</SectionTitle>
         <ul className="grid gap-3 sm:grid-cols-2">
           {iceTypes.map((iceType) => {
-            const effective = effectivePriceFor(iceType.id, prices, defaults, today);
             const inPriceList = effectivePriceFor(iceType.id, [], defaults, today).current;
-            const isOwnPrice =
-              effective.source === "client" || effective.source === "client_any_type";
             return (
-              <Card as="li" key={iceType.id} className="flex flex-col gap-1">
+              <Card as="li" key={iceType.id} className="flex flex-col gap-3">
                 <SubTitle>{iceType.name}</SubTitle>
-                <Text variant="lead" className="font-bold">
-                  {effective.current ? formatPricePerKg(effective.current.pricePerKg) : "—"}
-                </Text>
-                <Text variant="muted">
-                  {SOURCE_LABELS[effective.source]}
-                  {isOwnPrice && effective.current
-                    ? ` з ${formatIsoDate(effective.current.validFrom)}`
-                    : ""}
-                </Text>
-                {isOwnPrice && inPriceList ? (
-                  <Text variant="muted">У прайсі: {formatPricePerKg(inPriceList.pricePerKg)}</Text>
-                ) : null}
-                {effective.upcoming ? (
-                  <Text>
-                    З {formatIsoDate(effective.upcoming.validFrom)}:{" "}
-                    {formatPricePerKg(effective.upcoming.pricePerKg)}
-                  </Text>
-                ) : null}
+                {locations.map((location) => {
+                  const effective = effectivePriceFor(
+                    iceType.id,
+                    prices.filter((price) => price.locationId === location.id),
+                    defaults,
+                    today,
+                  );
+                  const isOwnPrice =
+                    effective.source === "client" || effective.source === "client_any_type";
+                  return (
+                    <div key={location.id} className="flex flex-col gap-1">
+                      <Text variant="muted">{location.name}</Text>
+                      <Text variant="lead" className="font-bold">
+                        {effective.current ? formatPricePerKg(effective.current.pricePerKg) : "—"}
+                      </Text>
+                      <Text variant="muted">
+                        {SOURCE_LABELS[effective.source]}
+                        {isOwnPrice && effective.current
+                          ? ` з ${formatIsoDate(effective.current.validFrom)}`
+                          : ""}
+                      </Text>
+                      {isOwnPrice && inPriceList ? (
+                        <Text variant="muted">
+                          У прайсі: {formatPricePerKg(inPriceList.pricePerKg)}
+                        </Text>
+                      ) : null}
+                      {effective.upcoming ? (
+                        <Text>
+                          З {formatIsoDate(effective.upcoming.validFrom)}:{" "}
+                          {formatPricePerKg(effective.upcoming.pricePerKg)}
+                        </Text>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </Card>
             );
           })}
         </ul>
         <Text variant="muted">
-          Якщо в клієнта немає своєї ціни, береться ціна з прайсу. Своя ціна клієнта завжди
-          сильніша.
+          Якщо для міста в клієнта немає своєї ціни, береться ціна з прайсу. Своя ціна клієнта
+          завжди сильніша. Місто береться із замовлення, з того, де його виготовляють.
         </Text>
       </section>
 
@@ -99,13 +116,14 @@ export default function PricesTab({
           key={prices.map((price) => price.id).join(",")}
           summary="Нова ціна від дати"
         >
-          <PriceChangeForm
+          <ClientPriceForm
             action={action}
             clientId={clientId}
             iceTypeOptions={[
               { value: "", label: ANY_ICE_TYPE_LABEL },
               ...iceTypes.map((iceType) => ({ value: iceType.id, label: iceType.name })),
             ]}
+            locations={locations}
             today={today}
           />
         </Disclosure>

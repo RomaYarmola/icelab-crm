@@ -316,6 +316,13 @@
       "when": 1797349856516,
       "tag": "0044_address_recipient_company",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797361541221,
+      "tag": "0045_client_price_location",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { type AppUser, ForbiddenError } from "@/server/guards";
 import { USER_ROLES, type UserRole } from "@/server/permissions";
 import {
   changeClientPrice,
+  changeClientPricesByLocation,
   changeDefaultPrice,
   listClientPrices,
   listDefaultPrices,
@@ -20,6 +21,9 @@ describe("ціни клієнтів і прайс", () => {
   let users: Record<UserRole, AppUser>;
   let mm3: string;
   let mm16: string;
+  /** Київ і Львів: ціна клієнта задається за містом (D308). */
+  let kyiv: string;
+  let lviv: string;
 
   async function appUser(role: UserRole, locationId: string | null): Promise<AppUser> {
     const profile = await makeProfile(db, { role, fullName: `Тест ${role}`, locationId });
@@ -37,6 +41,8 @@ describe("ціни клієнтів і прайс", () => {
     ctx = await createTestDb();
     db = ctx.db;
     const location = await makeLocation(db, "kyiv-prices");
+    kyiv = location.id;
+    lviv = (await makeLocation(db, "lviv-prices")).id;
     const bound = new Set<UserRole>(["location_lead", "production", "driver"]);
     users = {} as Record<UserRole, AppUser>;
     for (const role of USER_ROLES)
@@ -71,6 +77,7 @@ describe("ціни клієнтів і прайс", () => {
     it("перша ціна додається, друга закриває першу днем перед новою датою", async () => {
       const client = await makeClient(db);
       const first = await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm16,
         pricePerKg: "60",
@@ -79,6 +86,7 @@ describe("ціни клієнтів і прайс", () => {
       expect(first).toMatchObject({ pricePerKg: "60.00", validFrom: "2026-11-01", validTo: null });
 
       const second = await changeClientPrice(db, users.owner, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm16,
         pricePerKg: "55,5",
@@ -101,12 +109,14 @@ describe("ціни клієнтів і прайс", () => {
     it("майбутня дата: поточна ціна діє до дня перед нею", async () => {
       const client = await makeClient(db);
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "50",
         validFrom: "2026-10-01",
       });
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "58",
@@ -122,12 +132,14 @@ describe("ціни клієнтів і прайс", () => {
     it("у той самий день ціну виправляють у тому самому рядку", async () => {
       const client = await makeClient(db);
       const created = await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "50",
         validFrom: "2026-11-10",
       });
       const fixed = await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "52",
@@ -142,6 +154,7 @@ describe("ціни клієнтів і прайс", () => {
       const client = await makeClient(db);
       const base = { clientId: client.id, iceTypeId: mm3 };
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         ...base,
         pricePerKg: "50",
         validFrom: "2026-11-10",
@@ -158,6 +171,7 @@ describe("ціни клієнтів і прайс", () => {
       for (const [name, override] of bad) {
         await expect(
           changeClientPrice(db, users.manager, {
+            locationId: kyiv,
             ...base,
             pricePerKg: "60",
             validFrom: "2026-11-20",
@@ -178,6 +192,7 @@ describe("ціни клієнтів і прайс", () => {
         [null, "70"],
       ] as const) {
         await changeClientPrice(db, users.manager, {
+          locationId: kyiv,
           clientId: client.id,
           iceTypeId,
           pricePerKg: price,
@@ -185,6 +200,7 @@ describe("ціни клієнтів і прайс", () => {
         });
       }
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm16,
         pricePerKg: "65",
@@ -202,20 +218,25 @@ describe("ціни клієнтів і прайс", () => {
       const input = { pricePerKg: "50", validFrom: "2026-11-10", iceTypeId: mm3 };
 
       await expect(
-        changeClientPrice(db, users.manager, { ...input, clientId: crypto.randomUUID() }),
+        changeClientPrice(db, users.manager, {
+          locationId: kyiv,
+          ...input,
+          clientId: crypto.randomUUID(),
+        }),
       ).rejects.toThrow("Клієнта не знайдено");
       await expect(
-        changeClientPrice(db, users.manager, { ...input, clientId: deleted.id }),
+        changeClientPrice(db, users.manager, { locationId: kyiv, ...input, clientId: deleted.id }),
       ).rejects.toThrow("видалено");
       await expect(
         changeClientPrice(db, users.manager, {
+          locationId: kyiv,
           ...input,
           clientId: live.id,
           iceTypeId: crypto.randomUUID(),
         }),
       ).rejects.toThrow("Тип льоду не знайдено");
       await expect(
-        changeClientPrice(db, users.manager, { ...input, clientId: "не-uuid" }),
+        changeClientPrice(db, users.manager, { locationId: kyiv, ...input, clientId: "не-uuid" }),
       ).rejects.toBeInstanceOf(ValidationError);
 
       const [off] = await db
@@ -223,7 +244,12 @@ describe("ціни клієнтів і прайс", () => {
         .values({ code: "off", name: "Вимкнений", isActive: false })
         .returning();
       await expect(
-        changeClientPrice(db, users.manager, { ...input, clientId: live.id, iceTypeId: off!.id }),
+        changeClientPrice(db, users.manager, {
+          locationId: kyiv,
+          ...input,
+          clientId: live.id,
+          iceTypeId: off!.id,
+        }),
       ).rejects.toThrow("вимкнено");
     });
 
@@ -233,6 +259,7 @@ describe("ціни клієнтів і прайс", () => {
         const input = {
           clientId: client.id,
           iceTypeId: mm3,
+          locationId: kyiv,
           pricePerKg: "50",
           validFrom: "2026-11-01",
         };
@@ -245,6 +272,7 @@ describe("ціни клієнтів і прайс", () => {
         await db.select().from(clientPrices).where(eq(clientPrices.clientId, client.id)),
       ).toHaveLength(0);
       await changeClientPrice(db, users.owner, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "50",
@@ -255,12 +283,14 @@ describe("ціни клієнтів і прайс", () => {
     it("у журналі змін видно автора кожної зміни", async () => {
       const client = await makeClient(db);
       const created = await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "50",
         validFrom: "2026-11-01",
       });
       await changeClientPrice(db, users.owner, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: mm3,
         pricePerKg: "55",
@@ -378,13 +408,23 @@ describe("ціни клієнтів і прайс", () => {
     it("без індивідуальних цін береться прайс, чинний на дату", async () => {
       const client = await makeClient(db);
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: ice, date: "2026-10-31" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: ice,
+          date: "2026-10-31",
+        }),
       ).toMatchObject({
         source: "default",
         pricePerKg: "60.00",
       });
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: ice, date: "2026-11-01" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: ice,
+          date: "2026-11-01",
+        }),
       ).toMatchObject({
         source: "default",
         pricePerKg: "70.00",
@@ -394,19 +434,26 @@ describe("ціни клієнтів і прайс", () => {
     it("індивідуальна ціна на цей тип сильніша за «для будь-якого» і за прайс", async () => {
       const client = await makeClient(db);
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: null,
         pricePerKg: "55",
         validFrom: "2026-01-01",
       });
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: ice,
         pricePerKg: "50",
         validFrom: "2026-01-01",
       });
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: ice, date: "2026-11-12" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: ice,
+          date: "2026-11-12",
+        }),
       ).toMatchObject({
         source: "client",
         pricePerKg: "50.00",
@@ -416,13 +463,19 @@ describe("ціни клієнтів і прайс", () => {
     it("«для будь-якого типу» діє, коли на цей тип окремої ціни немає", async () => {
       const client = await makeClient(db);
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: null,
         pricePerKg: "55",
         validFrom: "2026-01-01",
       });
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: ice, date: "2026-11-12" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: ice,
+          date: "2026-11-12",
+        }),
       ).toMatchObject({
         source: "client_any_type",
         pricePerKg: "55.00",
@@ -432,18 +485,21 @@ describe("ціни клієнтів і прайс", () => {
     it("ціна береться на дату: до початку, у межах і після закінчення", async () => {
       const client = await makeClient(db);
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: ice,
         pricePerKg: "50",
         validFrom: "2026-03-01",
       });
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: ice,
         pricePerKg: "45",
         validFrom: "2026-06-01",
       });
-      const at = (date: string) => resolvePrice(db, { clientId: client.id, iceTypeId: ice, date });
+      const at = (date: string) =>
+        resolvePrice(db, { locationId: kyiv, clientId: client.id, iceTypeId: ice, date });
 
       // До першої індивідуальної ціни діє прайс.
       expect(await at("2026-02-28")).toMatchObject({ source: "default", pricePerKg: "60.00" });
@@ -456,22 +512,34 @@ describe("ціни клієнтів і прайс", () => {
     it("майбутня ціна ще не діє до своєї дати", async () => {
       const client = await makeClient(db);
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: ice,
         pricePerKg: "50",
         validFrom: "2026-01-01",
       });
       await changeClientPrice(db, users.manager, {
+        locationId: kyiv,
         clientId: client.id,
         iceTypeId: ice,
         pricePerKg: "80",
         validFrom: "2027-01-01",
       });
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: ice, date: "2026-12-31" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: ice,
+          date: "2026-12-31",
+        }),
       ).toMatchObject({ pricePerKg: "50.00" });
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: ice, date: "2027-01-01" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: ice,
+          date: "2027-01-01",
+        }),
       ).toMatchObject({ pricePerKg: "80.00" });
     });
 
@@ -482,14 +550,181 @@ describe("ціни клієнтів і прайс", () => {
         .values({ code: "bare", name: "Без цін" })
         .returning();
       expect(
-        await resolvePrice(db, { clientId: client.id, iceTypeId: bare!.id, date: "2026-11-12" }),
+        await resolvePrice(db, {
+          locationId: kyiv,
+          clientId: client.id,
+          iceTypeId: bare!.id,
+          date: "2026-11-12",
+        }),
       ).toBeNull();
     });
 
     it("без дати береться сьогоднішня", async () => {
       const client = await makeClient(db);
-      const result = await resolvePrice(db, { clientId: client.id, iceTypeId: ice });
+      const result = await resolvePrice(db, {
+        locationId: kyiv,
+        clientId: client.id,
+        iceTypeId: ice,
+      });
       expect(result?.source).toBe("default");
+    });
+  });
+  describe("ціна клієнта за містом (D308)", () => {
+    it("у клієнта різна ціна в Києві й Львові; місто без своєї ціни бере прайс", async () => {
+      const client = await makeClient(db);
+      // Свій тип льоду: прайс інших тестів цього файла не заважає.
+      const [fresh] = await db
+        .insert(iceTypes)
+        .values({ code: "by-city", name: "За містами" })
+        .returning();
+      await changeDefaultPrice(db, users.owner, {
+        iceTypeId: fresh!.id,
+        pricePerKg: "80",
+        validFrom: "2026-01-01",
+      });
+      await changeClientPrice(db, users.owner, {
+        clientId: client.id,
+        iceTypeId: fresh!.id,
+        locationId: lviv,
+        pricePerKg: "75",
+        validFrom: "2026-11-01",
+      });
+      const at = { clientId: client.id, iceTypeId: fresh!.id, date: "2026-11-12" };
+      expect(await resolvePrice(db, { ...at, locationId: lviv })).toMatchObject({
+        source: "client",
+        pricePerKg: "75.00",
+      });
+      expect(await resolvePrice(db, { ...at, locationId: kyiv })).toMatchObject({
+        source: "default",
+        pricePerKg: "80.00",
+      });
+    });
+
+    it("ціна «для будь-якого типу» теж діє лише у своєму місті", async () => {
+      const client = await makeClient(db);
+      await changeClientPrice(db, users.owner, {
+        clientId: client.id,
+        iceTypeId: null,
+        locationId: kyiv,
+        pricePerKg: "66",
+        validFrom: "2026-11-01",
+      });
+      const at = { clientId: client.id, iceTypeId: mm16, date: "2026-11-12" };
+      expect(await resolvePrice(db, { ...at, locationId: kyiv })).toMatchObject({
+        source: "client_any_type",
+        pricePerKg: "66.00",
+      });
+      expect((await resolvePrice(db, { ...at, locationId: lviv }))?.source).not.toBe(
+        "client_any_type",
+      );
+    });
+
+    it("нова ціна для одного міста не чіпає історію іншого", async () => {
+      const client = await makeClient(db);
+      for (const locationId of [kyiv, lviv]) {
+        await changeClientPrice(db, users.owner, {
+          clientId: client.id,
+          iceTypeId: mm3,
+          locationId,
+          pricePerKg: "70",
+          validFrom: "2026-11-01",
+        });
+      }
+      await changeClientPrice(db, users.owner, {
+        clientId: client.id,
+        iceTypeId: mm3,
+        locationId: lviv,
+        pricePerKg: "75",
+        validFrom: "2026-12-01",
+      });
+      const history = await listClientPrices(db, users.manager, client.id);
+      const kyivRows = history.filter((row) => row.locationId === kyiv);
+      const lvivRows = history.filter((row) => row.locationId === lviv);
+      expect(kyivRows).toHaveLength(1);
+      expect(kyivRows[0]).toMatchObject({ pricePerKg: "70.00", validTo: null });
+      expect(lvivRows).toHaveLength(2);
+      expect(lvivRows.find((row) => row.validTo === "2026-11-30")?.pricePerKg).toBe("70.00");
+      expect(lvivRows.find((row) => row.validTo === null)?.pricePerKg).toBe("75.00");
+      expect(kyivRows[0]?.locationName).toBeTruthy();
+    });
+
+    it("дві ціни за один раз зберігаються разом; порожній список і повтор міста відхиляються", async () => {
+      const client = await makeClient(db);
+      const rows = await changeClientPricesByLocation(db, users.manager, {
+        clientId: client.id,
+        iceTypeId: mm3,
+        validFrom: "2026-11-01",
+        prices: [
+          { locationId: kyiv, pricePerKg: "80" },
+          { locationId: lviv, pricePerKg: "75,5" },
+        ],
+      });
+      expect(rows.map((row) => [row.locationId, row.pricePerKg])).toEqual([
+        [kyiv, "80.00"],
+        [lviv, "75.50"],
+      ]);
+      const base = { clientId: client.id, iceTypeId: mm3, validFrom: "2026-12-01" };
+      await expect(
+        changeClientPricesByLocation(db, users.manager, { ...base, prices: [] }),
+      ).rejects.toThrow("Вкажіть ціну хоча б для одного міста.");
+      await expect(
+        changeClientPricesByLocation(db, users.manager, {
+          ...base,
+          prices: [
+            { locationId: kyiv, pricePerKg: "81" },
+            { locationId: kyiv, pricePerKg: "82" },
+          ],
+        }),
+      ).rejects.toThrow("Одне місто вказано двічі.");
+    });
+
+    it("якщо ціна одного міста не проходить, не зберігається жодне", async () => {
+      const client = await makeClient(db);
+      await changeClientPrice(db, users.owner, {
+        clientId: client.id,
+        iceTypeId: mm3,
+        locationId: lviv,
+        pricePerKg: "75",
+        validFrom: "2026-11-01",
+      });
+      // Львів: та сама ціна, що вже діє, це помилка; Київ у цій самій зміні не має збережись.
+      await expect(
+        changeClientPricesByLocation(db, users.owner, {
+          clientId: client.id,
+          iceTypeId: mm3,
+          validFrom: "2026-12-01",
+          prices: [
+            { locationId: kyiv, pricePerKg: "80" },
+            { locationId: lviv, pricePerKg: "75" },
+          ],
+        }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      const rows = await db.select().from(clientPrices).where(eq(clientPrices.clientId, client.id));
+      expect(rows.map((row) => row.locationId)).toEqual([lviv]);
+    });
+
+    it("невідоме місто, вимкнена локація й чужі ролі відхиляються", async () => {
+      const client = await makeClient(db);
+      const base = {
+        clientId: client.id,
+        iceTypeId: mm3,
+        pricePerKg: "50",
+        validFrom: "2026-11-01",
+      };
+      await expect(
+        changeClientPrice(db, users.owner, {
+          ...base,
+          locationId: "00000000-0000-4000-8000-000000000000",
+        }),
+      ).rejects.toThrow("Місто не знайдено.");
+      await expect(
+        changeClientPricesByLocation(db, users.accountant, {
+          clientId: client.id,
+          iceTypeId: mm3,
+          validFrom: "2026-11-01",
+          prices: [{ locationId: kyiv, pricePerKg: "50" }],
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
     });
   });
 });

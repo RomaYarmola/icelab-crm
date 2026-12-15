@@ -229,15 +229,16 @@ export async function applyMigration(
     );
     await inChunks(addresses, (part) => tx.insert(clientAddresses).values(part));
 
+    // Ціна з таблиць діє в усіх містах однаково (D308): рядок для кожної локації.
+    const locationIds = [...refs.locations.values()].map((location) => location.id);
     const prices = plan.cards.flatMap((card) =>
       card.price !== null
-        ? [
-            {
-              clientId: clientIds.get(card.code)!,
-              pricePerKg: money(card.price),
-              validFrom: options.runDate,
-            },
-          ]
+        ? locationIds.map((locationId) => ({
+            clientId: clientIds.get(card.code)!,
+            locationId,
+            pricePerKg: money(card.price!),
+            validFrom: options.runDate,
+          }))
         : [],
     );
     await inChunks(prices, (part) => tx.insert(clientPrices).values(part));

@@ -855,6 +855,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     sheet("Ціни клієнтів", clientPriceRows, (c) => [
       c.text("Клієнт", (r) => name("client", r.clientId)),
       c.text("Тип льоду", (r) => name("iceType", r.iceTypeId)),
+      c.text("Локація", (r) => name("location", r.locationId)),
       c.money("Ціна за кг, ₴", (r) => r.pricePerKg),
       c.num("Від, кг", (r) => r.minKg),
       c.day("Діє з", (r) => r.validFrom),
