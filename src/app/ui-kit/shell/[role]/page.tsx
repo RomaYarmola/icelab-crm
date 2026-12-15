@@ -232,6 +232,8 @@ async function previewAddresses(): Promise<ClientAddressOption[]> {
       kind: "np_address",
       recipientName: null,
       recipientPhone: null,
+      recipientCompany: null,
+      recipientEdrpou: null,
     },
     {
       id: "ad2",
@@ -240,6 +242,8 @@ async function previewAddresses(): Promise<ClientAddressOption[]> {
       kind: "np_warehouse",
       recipientName: "Марія Петренко",
       recipientPhone: "+380501234567",
+      recipientCompany: null,
+      recipientEdrpou: null,
     },
   ];
 }

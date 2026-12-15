@@ -36,6 +36,8 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
               addressText: "",
               recipientName: "",
               recipientPhone: "",
+              recipientCompany: "",
+              recipientEdrpou: "",
               npCityRef: "",
               npWarehouseRef: "",
               npWarehouseNumber: "",
@@ -87,6 +89,17 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
               {address.recipientPhone ? (
                 <Text variant="muted">Телефон отримувача: {address.recipientPhone}</Text>
               ) : null}
+              {address.recipientCompany || address.recipientEdrpou ? (
+                <Text variant="muted">
+                  Юрособа-отримувач:{" "}
+                  {[
+                    address.recipientCompany,
+                    address.recipientEdrpou ? `ЄДРПОУ ${address.recipientEdrpou}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </Text>
+              ) : null}
               {address.timeWindow ? (
                 <Text variant="muted">Вікно доставки: {address.timeWindow}</Text>
               ) : null}
@@ -126,6 +139,8 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
                         addressText: address.addressText ?? "",
                         recipientName: address.recipientName ?? "",
                         recipientPhone: address.recipientPhone ?? "",
+                        recipientCompany: address.recipientCompany ?? "",
+                        recipientEdrpou: address.recipientEdrpou ?? "",
                         npCityRef: address.npCityRef ?? "",
                         npWarehouseRef: address.npWarehouseRef ?? "",
                         npWarehouseNumber: address.npWarehouseNumber ?? "",

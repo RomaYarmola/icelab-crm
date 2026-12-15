@@ -750,6 +750,19 @@ export default function OrderForm({
                   {chosenAddress.recipientPhone ? `, ${chosenAddress.recipientPhone}` : ""}
                 </Text>
               ) : null}
+              {chosenAddress?.recipientCompany || chosenAddress?.recipientEdrpou ? (
+                <Text variant="muted">
+                  Юрособа-отримувач:{" "}
+                  {[
+                    chosenAddress.recipientCompany,
+                    chosenAddress.recipientEdrpou
+                      ? `ЄДРПОУ ${chosenAddress.recipientEdrpou}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </Text>
+              ) : null}
             </>
           ) : clientId ? (
             // Поки список не прийшов, не кажемо, що адрес немає. У полях лише для читання

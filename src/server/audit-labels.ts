@@ -456,6 +456,8 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       address_text: text("Адреса"),
       recipient_name: text("Отримувач"),
       recipient_phone: text("Телефон отримувача"),
+      recipient_company: text("Юрособа-отримувач"),
+      recipient_edrpou: text("ЄДРПОУ отримувача"),
       np_city_ref: hidden("Місто Нової Пошти"),
       np_warehouse_ref: hidden("Відділення Нової Пошти"),
       np_warehouse_number: text("Відділення"),

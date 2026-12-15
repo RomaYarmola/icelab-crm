@@ -268,7 +268,10 @@ async function ensureRecipient(
     .select()
     .from(clientContacts)
     .where(eq(clientContacts.clientId, ctx.client.id));
-  const known = contacts.find((c) => c.phone === e164);
+  // Юрособа-отримувач з адреси (D307): її збережених посилань на контакт клієнта не беремо й туди
+  // не пишемо, бо контакт належить самому клієнту, а не філії чи іншій фірмі.
+  const addressEdrpou = ctx.address?.recipientEdrpou?.trim() || null;
+  const known = addressEdrpou ? undefined : contacts.find((c) => c.phone === e164);
   if (known?.npCounterpartyRef && known.npContactRef) {
     return { counterpartyRef: known.npCounterpartyRef, contactRef: known.npContactRef };
   }
@@ -284,10 +287,12 @@ async function ensureRecipient(
     Phone: phone,
   };
   let recipient: Recipient;
-  const isOrganization =
-    (ctx.client.legalType === "company" || ctx.client.legalType === "fop") &&
-    Boolean(ctx.client.edrpou?.trim());
-  if (isOrganization) {
+  const clientEdrpou =
+    ctx.client.legalType === "company" || ctx.client.legalType === "fop"
+      ? ctx.client.edrpou?.trim() || null
+      : null;
+  const edrpou = addressEdrpou ?? clientEdrpou;
+  if (edrpou) {
     const counterparty = await callNp<SaveCounterparty>(
       db,
       {
@@ -296,7 +301,7 @@ async function ensureRecipient(
         methodProperties: {
           CounterpartyType: "Organization",
           CounterpartyProperty: "Recipient",
-          EDRPOU: ctx.client.edrpou!.trim(),
+          EDRPOU: edrpou,
         },
       },
       api,

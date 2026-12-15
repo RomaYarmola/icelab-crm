@@ -212,6 +212,61 @@ describe("контакти й адреси клієнта", () => {
       ]);
     });
 
+    it("отримувач-юридична особа: назва й ЄДРПОУ записуються, порожні стають null (D307)", async () => {
+      const id = await newClient();
+      const base = {
+        kind: "np_address" as const,
+        label: "Санаторій",
+        cityText: "Київ",
+        addressText: "вул. Тестова, 6",
+        recipientName: "Іваненко Іван Іванович",
+        recipientPhone: "+380501234567",
+      };
+      const company = await addAddress(db, users.manager, id, {
+        ...base,
+        recipientCompany: '  ТОВ "Тестова фірма"  ',
+        recipientEdrpou: " 12345678 ",
+      });
+      const plain = await addAddress(db, users.manager, id, {
+        ...base,
+        label: "Склад",
+        recipientCompany: "  ",
+        recipientEdrpou: "",
+      });
+      const rows = await addressesOf(id);
+      expect(rows.find((a) => a.id === company.id)).toMatchObject({
+        recipientCompany: 'ТОВ "Тестова фірма"',
+        recipientEdrpou: "12345678",
+      });
+      expect(rows.find((a) => a.id === plain.id)).toMatchObject({
+        recipientCompany: null,
+        recipientEdrpou: null,
+      });
+      await updateAddress(db, users.manager, plain.id, {
+        ...base,
+        label: "Склад",
+        recipientEdrpou: "1234567890",
+      });
+      expect((await addressesOf(id)).find((a) => a.id === plain.id)?.recipientEdrpou).toBe(
+        "1234567890",
+      );
+    });
+
+    it("ЄДРПОУ отримувача: 8 цифр або ІПН з 10, інше не приймається (D307)", async () => {
+      const id = await newClient();
+      for (const bad of ["1234567", "123456789", "12345678a", "12 345 678"]) {
+        await expect(
+          addAddress(db, users.manager, id, {
+            label: "Адреса",
+            kind: "delivery",
+            addressText: "х",
+            recipientEdrpou: bad,
+          }),
+        ).rejects.toThrow("ЄДРПОУ отримувача складається з 8 цифр");
+      }
+      expect(await addressesOf(id)).toHaveLength(0);
+    });
+
     it("потрібне місто, адреса або номер відділення; вид зі списку", async () => {
       const id = await newClient();
       await expect(

@@ -149,6 +149,9 @@ export type OrderNames = OrderListNames & {
   }[];
   /** Адреса клієнта, вибрана в замовленні, одним рядком. */
   addressText: string | null;
+  /** Отримувач-юридична особа з вибраної адреси (D307): назва й ЄДРПОУ. */
+  recipientCompany: string | null;
+  recipientEdrpou: string | null;
 };
 
 /** Картка замовлення: поля за роллю, імена довідників, позиції, історія, зміни ціни за правом. */

@@ -1409,6 +1409,8 @@ export async function getOrder(
         isClient: line.isClient,
       })),
       addressText,
+      recipientCompany: address?.recipientCompany ?? null,
+      recipientEdrpou: address?.recipientEdrpou ?? null,
       iceLines: await loadOrderIceLines(db, row.order),
     },
     items,
