@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { DEVICE_STORAGE_KEYS } from "@/constants/production";
+import {
+  DEFAULT_PRODUCTION_SORT,
+  DEVICE_STORAGE_KEYS,
+  PRODUCTION_SORT_MODES,
+  type ProductionSortMode,
+  SORT_STORAGE_KEY,
+} from "@/constants/production";
 
 /**
  * Налаштування пристрою екрана виробництва: звук, вібрація, режим «на стіні». Їх пам'ятає браузер
@@ -49,4 +55,27 @@ export function useDeviceFlag(key: DeviceKey): [boolean, (value: boolean) => voi
   );
   const set = useCallback((next: boolean) => writeDeviceFlag(key, next), [key]);
   return [value, set];
+}
+
+function readSort(): ProductionSortMode {
+  try {
+    const stored = window.localStorage.getItem(SORT_STORAGE_KEY);
+    return PRODUCTION_SORT_MODES.find((mode) => mode === stored) ?? DEFAULT_PRODUCTION_SORT;
+  } catch {
+    return DEFAULT_PRODUCTION_SORT;
+  }
+}
+
+/** Порядок карток (D301) і функція, що його змінює. На сервері завжди порядок за замовчуванням. */
+export function useProductionSort(): [ProductionSortMode, (mode: ProductionSortMode) => void] {
+  const mode = useSyncExternalStore(subscribe, readSort, () => DEFAULT_PRODUCTION_SORT);
+  const set = useCallback((next: ProductionSortMode) => {
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, next);
+    } catch {
+      // Сховища немає: порядок діє лише до перезавантаження.
+    }
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  }, []);
+  return [mode, set];
 }

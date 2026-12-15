@@ -10,6 +10,25 @@ export const PRODUCTION_BUTTON_LABELS = {
   back: "Повернути в роботу",
 } as const;
 
+/**
+ * Порядок карток на екрані (D301). «Нові зверху» це ТЗ 6.4: спершу нові, далі за часом вікна. «За часом»
+ * це порядок, яким цех розкладає замовлення: від раннього часу доставки чи самовивозу до пізнього,
+ * «нове» лишається позначкою, але нагору не стрибає. Виконані в обох режимах унизу.
+ */
+export const PRODUCTION_SORT_MODES = ["new", "time"] as const;
+export type ProductionSortMode = (typeof PRODUCTION_SORT_MODES)[number];
+
+/** Порядок за замовчуванням: за ТЗ 6.4. Змінюється однією константою. */
+export const DEFAULT_PRODUCTION_SORT: ProductionSortMode = "new";
+
+export const PRODUCTION_SORT_LABELS: Record<ProductionSortMode, string> = {
+  new: "Нові зверху",
+  time: "За часом",
+};
+
+/** Ключ збереження вибраного порядку: його пам'ятає пристрій, як звук і вібрацію. */
+export const SORT_STORAGE_KEY = "icelab.production.sort";
+
 export const DEVICE_STORAGE_KEYS = {
   wall: "icelab.production.wall",
   sound: "icelab.production.sound",

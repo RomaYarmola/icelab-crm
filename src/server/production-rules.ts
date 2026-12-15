@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/constants/constants";
+import { DEFAULT_PRODUCTION_SORT, type ProductionSortMode } from "@/constants/production";
 import { parseDecimal } from "@/utils/orderMath";
 
 /**
@@ -58,9 +59,20 @@ const byWindowThenNumber = (a: QueueSortable, b: QueueSortable): number => {
   return (a.number ?? 0) - (b.number ?? 0);
 };
 
-/** Порядок карток (ТЗ 6.4, D63): спершу нові, потім за вікном доставки, виконані внизу. */
-export function sortProductionQueue<T extends QueueSortable>(cards: readonly T[]): T[] {
-  const rank = (card: T) => (card.status === "packed" ? 2 : card.isNew ? 0 : 1);
+/**
+ * Порядок карток (ТЗ 6.4, D63, D301). `new`: спершу нові, потім за вікном доставки, виконані внизу.
+ * `time`: за початком вікна доставки чи самовивозу від раннього до пізнього, замовлення без часу
+ * (Нова Пошта) після тих, що мають час, виконані внизу; «нове» порядок не змінює. Однаковий час: за
+ * номером.
+ */
+export function sortProductionQueue<T extends QueueSortable>(
+  cards: readonly T[],
+  mode: ProductionSortMode = DEFAULT_PRODUCTION_SORT,
+): T[] {
+  const rank = (card: T) => {
+    if (card.status === "packed") return 2;
+    return mode === "new" && card.isNew ? 0 : 1;
+  };
   return [...cards].sort((a, b) => rank(a) - rank(b) || byWindowThenNumber(a, b));
 }
 
