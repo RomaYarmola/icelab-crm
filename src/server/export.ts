@@ -816,6 +816,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
       c.text("Код", (r) => r.code),
       c.text("Назва", (r) => r.name),
       c.text("Тип", (r) => label(LEGAL_TYPE_LABELS, r.legalType)),
+      c.text("Звичайна оплата", (r) => label(PAYMENT_KIND_LABELS, r.usualPaymentKind)),
       c.text("ЄДРПОУ", (r) => r.edrpou),
       c.text("Тип льоду", (r) => name("iceType", r.iceTypeId)),
       c.text("Застосування", (r) => name("application", r.applicationId)),

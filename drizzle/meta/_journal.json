@@ -302,6 +302,13 @@
       "when": 1797276932064,
       "tag": "0042_order_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797326336417,
+      "tag": "0043_client_usual_payment",
+      "breakpoints": true
     }
   ]
 }

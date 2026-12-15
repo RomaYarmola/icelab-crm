@@ -132,6 +132,13 @@ describe("клієнти: створення, зміна, список, карт
       );
       await expect(create({ edrpou: "123" })).rejects.toThrow("ЄДРПОУ");
       await expect(create({ legalType: "інше" })).rejects.toBeInstanceOf(ValidationError);
+      // «Не вказано» чи вигаданий спосіб оплати в картку не потрапляє (D302).
+      await expect(create({ usualPaymentKind: "unknown" as never })).rejects.toBeInstanceOf(
+        ValidationError,
+      );
+      await expect(create({ usualPaymentKind: "інше" as never })).rejects.toBeInstanceOf(
+        ValidationError,
+      );
       await expect(create({ markupPercentOverride: "150" })).rejects.toThrow("від 0 до 100");
       await expect(create({ inactiveDaysThreshold: 0 })).rejects.toThrow("більшою за нуль");
     });
@@ -204,6 +211,33 @@ describe("клієнти: створення, зміна, список, карт
         inactiveDaysThreshold: 45,
         notes: "Важливий клієнт",
       });
+    });
+
+    it("звичайний спосіб оплати: задається при створенні, змінюється й очищається (D302)", async () => {
+      const { id } = await create({ name: "Платить готівкою", usualPaymentKind: "cash" });
+      const read = async () =>
+        (await db.select().from(clients).where(eq(clients.id, id)))[0]!.usualPaymentKind;
+      expect(await read()).toBe("cash");
+
+      await updateClient(db, users.manager, id, { usualPaymentKind: "company" });
+      expect(await read()).toBe("company");
+      // Інші зміни спосіб не чіпають.
+      await updateClient(db, users.manager, id, { notes: "Лише примітка" });
+      expect(await read()).toBe("company");
+
+      await updateClient(db, users.manager, id, { usualPaymentKind: null });
+      expect(await read()).toBeNull();
+      const { id: other } = await create({ name: "Без способу" });
+      expect(
+        (await db.select().from(clients).where(eq(clients.id, other)))[0]!.usualPaymentKind,
+      ).toBeNull();
+    });
+
+    it("база не приймає «Не вказано» як звичайний спосіб оплати (D302)", async () => {
+      const { id } = await create({ name: "Перевірка обмеження" });
+      await expect(
+        db.update(clients).set({ usualPaymentKind: "unknown" }).where(eq(clients.id, id)),
+      ).rejects.toThrow();
     });
 
     it("код клієнта змінити не можна: його немає серед полів зміни", async () => {

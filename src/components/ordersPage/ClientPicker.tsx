@@ -127,6 +127,7 @@ export default function ClientPicker({
                     code: client.code,
                     name: client.name,
                     legalType: client.legalType,
+                    usualPaymentKind: client.usualPaymentKind,
                   })
                 }
                 className="flex min-h-11 w-full flex-col gap-0.5 rounded-field border border-grey-border bg-grey-light px-4 py-2 text-left transition active:scale-[99%] lg:hover:border-grey-field"

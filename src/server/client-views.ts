@@ -25,6 +25,8 @@ export type ClientListItem = {
   isOneTime: boolean;
   /** Тип клієнта: у формі замовлення з нього підставляється спосіб оплати (D258). */
   legalType?: "person" | "fop" | "company" | null;
+  /** Звичайний спосіб оплати з картки: у формі замовлення він підставляється першим (D302). */
+  usualPaymentKind?: "cash" | "fop" | "company" | "unknown" | null;
   /** Основний телефон (або перший, якщо основного немає). */
   primaryPhone: string | null;
   isDeleted: boolean;
@@ -102,6 +104,7 @@ export type ClientCardView = Pick<
   | "code"
   | "name"
   | "legalType"
+  | "usualPaymentKind"
   | "edrpou"
   | "iceTypeId"
   | "applicationId"
@@ -139,6 +142,7 @@ export function toClientCardView(
     code: client.code,
     name: client.name,
     legalType: client.legalType,
+    usualPaymentKind: client.usualPaymentKind,
     edrpou: client.edrpou,
     iceTypeId: client.iceTypeId,
     applicationId: client.applicationId,

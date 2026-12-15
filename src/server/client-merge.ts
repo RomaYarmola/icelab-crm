@@ -152,6 +152,7 @@ export async function previewMerge(
 /** Поля картки, які беремо з дубля, якщо в головного вони порожні. */
 const FILL_FIELDS = [
   "legalType",
+  "usualPaymentKind",
   "edrpou",
   "iceTypeId",
   "applicationId",

@@ -45,6 +45,19 @@ export function paymentKindForLegalType(
   return legalType === "fop" ? "fop" : legalType === "company" ? "company" : "";
 }
 
+/**
+ * Спосіб оплати для клієнта (D302): спершу «Звичайний спосіб оплати» з картки, інакше з типу клієнта
+ * (D258). Порожній рядок: вибирає менеджер.
+ */
+export function paymentKindForClient(client: {
+  usualPaymentKind?: string | null;
+  legalType?: string | null;
+}): "" | "cash" | "fop" | "company" {
+  const usual = client.usualPaymentKind;
+  if (usual === "cash" || usual === "fop" || usual === "company") return usual;
+  return paymentKindForLegalType(client.legalType);
+}
+
 /** Способи оплати, з яких вибирають у формі (без «Не вказано», D258). */
 export const SELECTABLE_PAYMENT_KINDS = ["cash", "fop", "company"] as const;
 

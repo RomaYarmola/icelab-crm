@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { LEGAL_TYPE_LABELS, NO_REGION_LABEL } from "@/constants/clients";
+import { PAYMENT_KIND_LABELS, SELECTABLE_PAYMENT_KINDS } from "@/constants/orders";
 import type { ClientFormOptions } from "@/server/client-options";
 import type { SimilarClient } from "@/server/clients";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
@@ -24,6 +25,7 @@ export interface ClientFormDefaults {
   phone: string;
   contactName: string;
   legalType: string;
+  usualPaymentKind: string;
   edrpou: string;
   iceTypeId: string;
   applicationId: string;
@@ -44,6 +46,7 @@ export const EMPTY_CLIENT_DEFAULTS: ClientFormDefaults = {
   phone: "",
   contactName: "",
   legalType: "",
+  usualPaymentKind: "",
   edrpou: "",
   iceTypeId: "",
   applicationId: "",
@@ -74,6 +77,11 @@ interface ClientFormProps {
   /** Лише для `create`: чернетка, для якої створюють клієнта, і адреса доставки з неї (D294). */
   draft?: { id: string; address: string | null };
 }
+
+const PAYMENT_KIND_OPTIONS = [
+  { value: "", label: "Не вказано" },
+  ...SELECTABLE_PAYMENT_KINDS.map((value) => ({ value, label: PAYMENT_KIND_LABELS[value] })),
+];
 
 const LEGAL_TYPE_OPTIONS = [
   { value: "", label: "Не вказано" },
@@ -209,6 +217,13 @@ export default function ClientForm({
         label="Тип клієнта"
         options={LEGAL_TYPE_OPTIONS}
         defaultValue={values.legalType}
+      />
+      <CustomizedSelect
+        name="usualPaymentKind"
+        label="Звичайний спосіб оплати"
+        options={PAYMENT_KIND_OPTIONS}
+        defaultValue={values.usualPaymentKind}
+        hint="Підставляється в нові замовлення й чернетки бота. Без нього береться з типу клієнта."
       />
       <CustomizedSelect
         name="applicationId"

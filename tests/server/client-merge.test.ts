@@ -211,6 +211,20 @@ describe("об'єднання дублів (D46)", () => {
     expect(row?.notes).toContain(`Примітка з ${dupRow!.code}: Примітка дубля`);
   });
 
+  it("звичайний спосіб оплати: порожній у головного береться з дубля, заданий не міняється (D302)", async () => {
+    const empty = await newClient("Головний без способу");
+    const withCash = await newClient("Дубль готівка", { usualPaymentKind: "cash" });
+    await mergeClients(db, users.owner, empty, withCash);
+    const [filled] = await db.select().from(clients).where(eq(clients.id, empty));
+    expect(filled?.usualPaymentKind).toBe("cash");
+
+    const keeps = await newClient("Головний ФОП", { usualPaymentKind: "fop" });
+    const other = await newClient("Дубль ТОВ", { usualPaymentKind: "company" });
+    await mergeClients(db, users.owner, keeps, other);
+    const [kept] = await db.select().from(clients).where(eq(clients.id, keeps));
+    expect(kept?.usualPaymentKind).toBe("fop");
+  });
+
   it("заповнені поля головного не перезаписуються даними дубля", async () => {
     const main = await newClient("З типом", { legalType: "company", edrpou: "12345678" });
     const duplicate = await newClient("З іншим типом", { legalType: "person", edrpou: "87654321" });

@@ -391,6 +391,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       code: text("Код"),
       name: text("Назва"),
       legal_type: choice("Тип", LEGAL_TYPE_LABELS),
+      usual_payment_kind: choice("Звичайний спосіб оплати", PAYMENT_KIND_LABELS),
       edrpou: text("ЄДРПОУ"),
       ice_type_id: ref("Тип льоду", "iceType"),
       application_id: ref("Застосування", "application"),

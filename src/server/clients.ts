@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
+import { SELECTABLE_PAYMENT_KINDS } from "@/constants/orders";
 import { legalType } from "@/db/schema/enums";
 import {
   boxTypes,
@@ -133,6 +134,7 @@ export async function listClients(
       managerName: profiles.fullName,
       isOneTime: clients.isOneTime,
       legalType: clients.legalType,
+      usualPaymentKind: clients.usualPaymentKind,
       primaryPhone: sql<string | null>`(
         select cc.phone from client_contacts cc
         where cc.client_id = ${clients.id} and cc.phone is not null
@@ -255,6 +257,8 @@ const thresholdSchema = z
 /** Поля, спільні для створення й зміни (усе, крім коду і області). */
 const clientFields = {
   legalType: z.enum(legalType.enumValues, "Оберіть тип клієнта зі списку.").nullable(),
+  // Лише готівка, ФОП чи ТОВ: «Не вказано» (`unknown`) у картці не буває (D302).
+  usualPaymentKind: z.enum(SELECTABLE_PAYMENT_KINDS, "Оберіть спосіб оплати зі списку.").nullable(),
   edrpou: edrpouSchema,
   iceTypeId: optionalUuid,
   applicationId: optionalUuid,
@@ -392,6 +396,7 @@ export async function createClient(
           code,
           name: data.name,
           legalType: data.legalType ?? null,
+          usualPaymentKind: data.usualPaymentKind ?? null,
           edrpou: data.edrpou ?? null,
           iceTypeId: data.iceTypeId ?? null,
           applicationId: data.applicationId ?? null,

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { canChargeDelivery, paymentKindForLegalType } from "@/constants/orders";
+import { canChargeDelivery, paymentKindForClient } from "@/constants/orders";
 import { clients, orders, orderSources, products } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { normalizeClientCode } from "@/utils/clientCode";
@@ -244,16 +244,17 @@ async function scheduledNote(db: AnyPgDatabase, clientId: string, date: string) 
 const PAYMENT_HISTORY = 3;
 
 /**
- * Спосіб оплати постійного клієнта, коли в повідомленні його не назвали (D293): з типу картки (ФОП,
- * ТОВ, як у формі, D258), інакше з останніх замовлень, якщо всі вони з одним способом. `null`, якщо
- * певності немає: тоді спосіб вибирає менеджер.
+ * Спосіб оплати постійного клієнта, коли в повідомленні його не назвали (D293, D302): спершу
+ * «Звичайний спосіб оплати» з картки, потім тип картки (ФОП, ТОВ, як у формі, D258), далі останні
+ * замовлення, якщо всі вони з одним способом. `null`, якщо певності немає: тоді спосіб вибирає
+ * менеджер.
  */
 async function usualPaymentKind(db: AnyPgDatabase, clientId: string) {
   const [card] = await db
-    .select({ legalType: clients.legalType })
+    .select({ legalType: clients.legalType, usualPaymentKind: clients.usualPaymentKind })
     .from(clients)
     .where(eq(clients.id, clientId));
-  const fromCard = paymentKindForLegalType(card?.legalType);
+  const fromCard = card ? paymentKindForClient(card) : "";
   if (fromCard) return fromCard;
   const last = await db
     .select({ paymentKind: orders.paymentKind })
