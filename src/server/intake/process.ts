@@ -16,6 +16,7 @@ import {
 import { clientFromText } from "./client-code";
 import { buildDraft, type DraftBuild, loadPreviousClient } from "./draft";
 import { patchFromEdit } from "./edit";
+import { reconcileIceType } from "./ice-from-text";
 import { buildClaudeRequest, kyivDay, loadClientLines, loadDictionaries } from "./prompt";
 import { checkParseResult, type ParseResult } from "./schema";
 
@@ -266,8 +267,9 @@ export async function processIntakeMessage(
           if (check.success) break;
         }
         if (!check?.success) throw new ClaudeError("Claude повернув некоректні поля.");
+        // Тип льоду, названий у тексті, сильніший за помилку моделі (D304).
         parsed = {
-          ...check.data,
+          ...reconcileIceType(message.text, check.data, dictionaries.iceTypes),
           client: await clientFromText(txDb, message.text, check.data.client),
         };
       } catch (error) {

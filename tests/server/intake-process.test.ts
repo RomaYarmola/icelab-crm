@@ -760,6 +760,34 @@ describe("розбір заявки: підказка, чернетка, обр�
     );
   });
 
+  it("модель помилилась з типом льоду, хоча його названо в тексті: береться названий (D304)", async () => {
+    const dictionaries = await loadDictionaries(t.db);
+    const idOf = (type: string) => dictionaries.iceTypes.find((item) => item.code === type)!.id;
+    const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
+    const row = await message("ДСВ 17.12 четвер \n200кг 3мм  доставка до 12:00");
+    const outcome = await processIntakeMessage(t.db, row.id, {
+      claude: claudeReturning(
+        parsed({
+          client: { code, name_guess: null, confidence: 0.9 },
+          kg_sold: 200,
+          ice_type: "2mm",
+          unclear: [
+            "Лід 3 мм у списку немає, є 2 мм, 16 мм, 19 мм і блок. Перевірте тип льоду.",
+            "Спосіб доставки не вказано.",
+          ],
+        }),
+      ).fn,
+    });
+    if (outcome.status !== "drafted") throw new Error("очікувалась чернетка");
+    const [order] = await t.db.select().from(orders).where(eq(orders.id, outcome.orderId));
+    expect(order!.iceTypeId).toBe(idOf("3mm"));
+    const unclear = (order!.draftPayload as { unclear: string[] }).unclear.join(" ");
+    expect(unclear).not.toContain("у списку немає");
+    expect(unclear).toContain("Спосіб доставки не вказано");
+    const [saved] = await t.db.select().from(intakeMessages).where(eq(intakeMessages.id, row.id));
+    expect((saved!.parseResult as { parsed: { ice_type: string } }).parsed.ice_type).toBe("3mm");
+  });
+
   it("вид льоду не названо: береться з картки клієнта; названий у повідомленні сильніший (D291)", async () => {
     const dictionaries = await loadDictionaries(t.db);
     const idOf = (type: string) => dictionaries.iceTypes.find((item) => item.code === type)!.id;
