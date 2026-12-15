@@ -189,26 +189,68 @@ export type DeliveryPlaceSource = {
 };
 
 /**
+ * Нова Пошта й власна доставка: форма замовлення показує для них лише збережені адреси клієнта, поля
+ * «Адреса текстом» там немає (D300). Тож вибрана адреса це свідомий вибір менеджера, а вільний текст
+ * міг лишитися від заявки з бота чи сайту («Київ, відділення № 63») і застаріти, коли спосіб чи адресу
+ * змінили. У цих способів перевага в збереженої адреси, вільний текст лише коли адреси немає. Для
+ * «Автобуса» й «Іншого» текст видно у формі, там перевага в нього.
+ */
+const usesSavedAddress = (method: DeliveryPlaceSource["deliveryMethod"]) =>
+  method === "np" || method === "our_delivery";
+
+/**
+ * Збережена адреса клієнта текстом: місто, для Нової Пошти «відділення №N», далі адреса (вулиця,
+ * будинок). `null`, коли адреси немає чи вона порожня.
+ */
+function savedAddressText(source: DeliveryPlaceSource): string | null {
+  const { address } = source;
+  if (!address) return null;
+  const parts: string[] = [];
+  if (address.cityText?.trim()) parts.push(address.cityText.trim());
+  if (source.deliveryMethod === "np" && address.npWarehouseNumber?.trim()) {
+    parts.push(`відділення №${address.npWarehouseNumber.trim()}`);
+  }
+  if (address.addressText?.trim()) parts.push(address.addressText.trim());
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/**
+ * Куди їде замовлення текстом: адреса з картки клієнта чи вільний текст замовлення, що з них головне
+ * за способом (див. `usesSavedAddress`). `null` для самовивозу й коли нічого не вказано. Цим
+ * користуються цех, водій і список у боті, щоб вони не розходилися.
+ */
+export function describePlaceText(source: DeliveryPlaceSource): string | null {
+  if (source.deliveryMethod === "pickup") return null;
+  const free = source.deliveryText?.trim() || null;
+  const saved = savedAddressText(source);
+  return usesSavedAddress(source.deliveryMethod) ? (saved ?? free) : (free ?? saved);
+}
+
+/**
  * Що шукати на карті (D118): адреса доставки з містом, для Нової Пошти «відділення №N» з містом.
- * Самовивіз і замовлення без адреси дають `null`: кнопок карти там немає.
+ * Самовивіз і замовлення без адреси дають `null`: кнопок карти там немає. Збережена адреса
+ * Нової Пошти й власної доставки головніша за вільний текст (D300).
  */
 export function describeMapQuery(source: DeliveryPlaceSource): string | null {
   if (source.deliveryMethod === "pickup") return null;
   const city = source.address?.cityText?.trim() ?? "";
   const free = source.deliveryText?.trim() ?? "";
+  const street = source.address?.addressText?.trim() ?? "";
+  // Вільний текст лише коли адреси немає: застарілий текст не має перебивати збережену адресу.
+  const detail =
+    usesSavedAddress(source.deliveryMethod) && source.address ? street : free || street;
   const parts: string[] = [];
   if (source.deliveryMethod === "np") {
     const warehouse = source.address?.npWarehouseNumber?.trim();
-    if (!warehouse && !free && !city) return null;
+    if (!warehouse && !detail && !city) return null;
     parts.push("Нова Пошта");
     if (warehouse) parts.push(`відділення №${warehouse}`);
-    if (free) parts.push(free);
-    if (city && !free.includes(city)) parts.push(city);
+    if (detail) parts.push(detail);
+    if (city && !detail.includes(city)) parts.push(city);
   } else {
-    const street = free || (source.address?.addressText?.trim() ?? "");
-    if (!street) return null;
-    parts.push(street);
-    if (city && !street.includes(city)) parts.push(city);
+    if (!detail) return null;
+    parts.push(detail);
+    if (city && !detail.includes(city)) parts.push(city);
   }
   return parts.join(", ");
 }
@@ -219,15 +261,5 @@ export function describeMapQuery(source: DeliveryPlaceSource): string | null {
  */
 export function describeDeliveryPlace(source: DeliveryPlaceSource): string {
   if (source.deliveryMethod === "pickup") return "Самовивіз";
-  const free = source.deliveryText?.trim();
-  if (free) return free;
-  const { address } = source;
-  if (!address) return "Адресу не вказано";
-  const parts: string[] = [];
-  if (address.cityText?.trim()) parts.push(address.cityText.trim());
-  if (source.deliveryMethod === "np" && address.npWarehouseNumber?.trim()) {
-    parts.push(`відділення №${address.npWarehouseNumber.trim()}`);
-  }
-  if (address.addressText?.trim()) parts.push(address.addressText.trim());
-  return parts.length > 0 ? parts.join(", ") : "Адресу не вказано";
+  return describePlaceText(source) ?? "Адресу не вказано";
 }
