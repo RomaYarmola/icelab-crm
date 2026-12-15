@@ -1,6 +1,7 @@
 import type { ClientFormOptions } from "@/server/client-options";
 import type { DraftClientData } from "@/server/intake/new-client";
 import BackLink from "../shared/links/BackLink";
+import ListBackLink from "../shared/links/ListBackLink";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import type { NewClientActions } from "./clientActions";
@@ -27,7 +28,7 @@ export default function NewClientContent({
       {draft ? (
         <BackLink href={`/orders/${draft.orderId}/edit`}>Чернетка</BackLink>
       ) : (
-        <BackLink href="/clients">Клієнти</BackLink>
+        <ListBackLink list="clients">Клієнти</ListBackLink>
       )}
       <SectionTitle>Новий клієнт</SectionTitle>
       {draft ? <DraftRequest draft={draft} /> : null}

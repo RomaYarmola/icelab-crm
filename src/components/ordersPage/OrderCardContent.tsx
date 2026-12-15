@@ -11,7 +11,7 @@ import type { ShipmentCard } from "@/server/np/shipments";
 import DeleteRecordForm from "../clientsPage/DeleteRecordForm";
 import StatusChip from "../shared/chips/StatusChip";
 import ButtonLink from "../shared/buttons/ButtonLink";
-import BackLink from "../shared/links/BackLink";
+import ListBackLink from "../shared/links/ListBackLink";
 import MainLink from "../shared/links/MainLink";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
@@ -85,7 +85,7 @@ export default function OrderCardContent({
 
   return (
     <div className="flex max-w-xl flex-col gap-6">
-      <BackLink href="/orders">Замовлення</BackLink>
+      <ListBackLink list="orders">Замовлення</ListBackLink>
 
       {notice === "created" && order.status === "draft" ? (
         <Notification variant="success">Замовлення створено як чернетку.</Notification>

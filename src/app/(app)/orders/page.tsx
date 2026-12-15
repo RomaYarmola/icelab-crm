@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { loadMoreOrdersAction, transitionOrdersAction } from "@/app/(app)/orders/actions";
 import OrdersPageContent from "@/components/ordersPage/OrdersPageContent";
+import RememberList from "@/components/shared/links/RememberList";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getClientFormOptions } from "@/server/client-options";
@@ -52,6 +53,7 @@ export default async function OrdersPage({
 
   return (
     <div className="flex flex-col gap-4">
+      <RememberList list="orders" />
       {isOffice ? <OrdersTabs active="orders" draftsCount={draftsCount} /> : null}
       <OrdersPageContent
         page={page}
