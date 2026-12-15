@@ -1,6 +1,7 @@
 import type { EditPolicy } from "@/server/order-rules";
 import type { EditProduceContext } from "@/server/orders";
 import BackLink from "../shared/links/BackLink";
+import ListBackLink from "../shared/links/ListBackLink";
 import Notification from "../shared/notification/Notification";
 import SectionTitle from "../shared/titles/SectionTitle";
 import OrderForm from "./OrderForm";
@@ -48,9 +49,11 @@ export default function OrderFormContent({
   const isCreate = mode === "create";
   return (
     <div className="flex max-w-xl flex-col gap-6">
-      <BackLink href={isCreate ? "/orders" : `/orders/${orderId}`}>
-        {isCreate ? "Замовлення" : "Замовлення"}
-      </BackLink>
+      {isCreate ? (
+        <ListBackLink list="orders">Замовлення</ListBackLink>
+      ) : (
+        <BackLink href={`/orders/${orderId}`}>Замовлення</BackLink>
+      )}
       <SectionTitle>
         {isCreate ? "Нове замовлення" : `Змінити замовлення № ${orderNumber ?? "—"}`}
       </SectionTitle>

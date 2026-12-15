@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { loadMoreClientsAction } from "@/app/(app)/clients/actions";
 import ClientsPageContent from "@/components/clientsPage/ClientsPageContent";
+import RememberList from "@/components/shared/links/RememberList";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getClientFormOptions } from "@/server/client-options";
@@ -31,14 +32,17 @@ export default async function ClientsPage({
   ]);
 
   return (
-    <ClientsPageContent
-      page={page}
-      filters={{ ...filters, includeDeleted: filters.includeDeleted && user.role === "owner" }}
-      options={options}
-      canCreate={can(user.role, "clients", "write")}
-      canSeeDeleted={user.role === "owner"}
-      canExport={can(user.role, "excel_export", "write")}
-      loadMore={loadMoreClientsAction}
-    />
+    <>
+      <RememberList list="clients" />
+      <ClientsPageContent
+        page={page}
+        filters={{ ...filters, includeDeleted: filters.includeDeleted && user.role === "owner" }}
+        options={options}
+        canCreate={can(user.role, "clients", "write")}
+        canSeeDeleted={user.role === "owner"}
+        canExport={can(user.role, "excel_export", "write")}
+        loadMore={loadMoreClientsAction}
+      />
+    </>
   );
 }
