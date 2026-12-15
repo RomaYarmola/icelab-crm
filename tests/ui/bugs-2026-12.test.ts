@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
+import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Disclosure from "@/components/shared/disclosure/Disclosure";
+import ListBackLink from "@/components/shared/links/ListBackLink";
 import Notification from "@/components/shared/notification/Notification";
 import { emptyOrdersTitle } from "@/utils/orderListParams";
 
@@ -139,5 +140,36 @@ describe("ручне тестування 12.2026: екрани", () => {
     // Правило прив'язане до власного <details>, а не до будь-якого відкритого предка.
     expect(html).not.toContain("group-open:");
     expect(html.match(/\[details\[open\]&gt;summary&gt;&amp;\]:rotate-180/g)).toHaveLength(2);
+  });
+});
+
+describe("повернення на список із картки зберігає фільтри", () => {
+  it("«назад» на сервері веде на звичайний список, у браузері його замінює запам'ятований", () => {
+    // Назва передається другим аргументом, тип властивостей її не вимагає.
+    const backLink = (list: "orders" | "clients", label: string) =>
+      renderToStaticMarkup(
+        createElement(ListBackLink, { list } as ComponentProps<typeof ListBackLink>, label),
+      );
+    expect(backLink("orders", "Замовлення")).toContain('href="/orders"');
+    expect(backLink("clients", "Клієнти")).toContain('href="/clients"');
+  });
+
+  it("картки замовлення й клієнта та форма нового замовлення не ведуть на список напряму", () => {
+    for (const file of [
+      "src/components/ordersPage/OrderCardContent.tsx",
+      "src/components/clientsPage/ClientCardContent.tsx",
+    ]) {
+      const source = read(file);
+      expect(source, file).toContain("<ListBackLink");
+      expect(source, file).not.toMatch(/<BackLink href="\/(?:orders|clients)"/);
+    }
+    expect(read("src/components/ordersPage/OrderFormContent.tsx")).toContain(
+      '<ListBackLink list="orders">',
+    );
+  });
+
+  it("списки замовлень і клієнтів запам'ятовують свої фільтри", () => {
+    expect(read("src/app/(app)/orders/page.tsx")).toContain('<RememberList list="orders" />');
+    expect(read("src/app/(app)/clients/page.tsx")).toContain('<RememberList list="clients" />');
   });
 });

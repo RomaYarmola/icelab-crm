@@ -7,7 +7,7 @@ import type { ClientCardView } from "@/server/client-views";
 import type { DefaultPriceHistoryItem } from "@/server/prices";
 import EntityHistory from "../auditPage/EntityHistory";
 import Tag from "../shared/chips/Tag";
-import BackLink from "../shared/links/BackLink";
+import ListBackLink from "../shared/links/ListBackLink";
 import Notification from "../shared/notification/Notification";
 import TabLinks from "../shared/tabs/TabLinks";
 import Text from "../shared/texts/Text";
@@ -98,7 +98,7 @@ export default function ClientCardContent({
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/clients">Клієнти</BackLink>
+      <ListBackLink list="clients">Клієнти</ListBackLink>
 
       {notice === "created" ? (
         <Notification variant="success">Клієнта створено. Його код: {client.code}.</Notification>
