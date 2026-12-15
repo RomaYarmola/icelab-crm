@@ -22,5 +22,61 @@
       "ice_type": "3mm",
       "delivery_method": "np"
     }
+  },
+  {
+    "text": "Кафе Тест\n125кг\n2мм\nдоставка на склад 16-го грудня\nдо 12 години",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "our_delivery"
+    }
+  },
+  {
+    "text": "Кафе Тест\n200кг 16мм\nДоставка на склад о другій половині дня",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "our_delivery"
+    }
+  },
+  {
+    "text": "Кафе Тест 30кг 16мм доставка до 12:00",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "our_delivery"
+    }
+  },
+  {
+    "text": "Кафе Тест 50кг 16мм Чернівці склад 6",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "np"
+    }
+  },
+  {
+    "text": "Кафе Тест 30кг 16мм сьогодні відправка",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "np"
+    }
+  },
+  {
+    "text": "Кафе Тест 40кг 16мм відправка на склад",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "np"
+    }
+  },
+  {
+    "text": "Кафе Тест 40кг 16мм доставка Новою поштою",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "delivery_method": "np"
+    }
   }
 ]
