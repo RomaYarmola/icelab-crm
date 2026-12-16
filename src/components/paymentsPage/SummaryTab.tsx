@@ -63,7 +63,11 @@ export default function SummaryTab({ summary, month }: { summary: MonthSummary; 
           defaultValue={month}
           onChange={(event) => update({ [PAYMENT_PARAMS.month]: event.target.value })}
         />
-        <ExportButton list="month-summary" hint="Два аркуші: по клієнтах і по локаціях.">
+        <ExportButton
+          placement="header"
+          list="month-summary"
+          hint="Два аркуші: по клієнтах і по локаціях."
+        >
           Експорт у Excel
         </ExportButton>
       </div>

@@ -3,7 +3,12 @@
 import { usePathname } from "next/navigation";
 import { ReactNode, useState } from "react";
 import { cn } from "@/utils/cn";
-import { ButtonSize, ButtonVariant, getButtonClassName } from "../buttons/buttonStyles";
+import {
+  ButtonSize,
+  ButtonVariant,
+  getButtonClassName,
+  getIconButtonClassName,
+} from "../buttons/buttonStyles";
 import Modal from "./Modal";
 import { ModalCloseContext } from "./modalContext";
 
@@ -19,6 +24,11 @@ interface ModalButtonProps {
   buttonVariant?: ButtonVariant;
   buttonSize?: ButtonSize;
   icon?: ReactNode;
+  /**
+   * `icon`: кругла кнопка лише зі значком (`icon`), підпис іде в `aria-label` і підказку, як «?» у
+   * шапці (D323). За замовчуванням кнопка з текстом.
+   */
+  trigger?: "button" | "icon";
   fullWidth?: boolean;
   /**
    * Після успішної відправки форми вікно закривається само, а «Збережено» видно внизу екрана.
@@ -43,6 +53,7 @@ export default function ModalButton({
   buttonVariant = "outline",
   buttonSize = "md",
   icon,
+  trigger = "button",
   fullWidth = false,
   closeOnSuccess = true,
   className,
@@ -64,13 +75,17 @@ export default function ModalButton({
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(true)}
+        aria-label={trigger === "icon" && typeof label === "string" ? label : undefined}
+        title={trigger === "icon" && typeof label === "string" ? label : undefined}
         className={cn(
-          getButtonClassName({ variant: buttonVariant, size: buttonSize, fullWidth }),
+          trigger === "icon"
+            ? getIconButtonClassName({ variant: "outline" })
+            : getButtonClassName({ variant: buttonVariant, size: buttonSize, fullWidth }),
           className,
         )}
       >
         {icon}
-        <span>{label}</span>
+        {trigger === "icon" ? null : <span>{label}</span>}
       </button>
       <Modal
         isOpen={isOpen}

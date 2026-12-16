@@ -16,9 +16,11 @@ import BoxesTabs from "./BoxesTabs";
 import Fab from "../shared/buttons/Fab";
 import ScanIcon from "../shared/icons/ScanIcon";
 import ButtonLink from "../shared/buttons/ButtonLink";
+import HeaderAction from "../shared/header/HeaderAction";
 import EmptyState from "../shared/emptyState/EmptyState";
 import FiltersButton from "../shared/search/FiltersButton";
 import FilterSelect from "../shared/search/FilterSelect";
+import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
@@ -52,38 +54,36 @@ export default function BoxesPageContent({
     <div className="flex flex-col gap-4">
       <Fab href="/scan" label="Сканер" icon={<ScanIcon />} />
       <BoxesTabs active="registry" showRegistry />
-      <ScreenHint hint={SCREEN_HINTS.boxStatuses} />
+      <ScreenHint placement="header" hint={SCREEN_HINTS.boxStatuses} />
       {canExport ? (
-        <ExportButton list="boxes" hint={INLINE_HINTS.exportBoxes} className="w-full lg:w-auto" />
+        <ExportButton placement="header" list="boxes" hint={INLINE_HINTS.exportBoxes} />
       ) : null}
-      <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
-        <div className="flex flex-col gap-3 lg:flex-row">
-          {/* На телефоні сканер відкриває кругла кнопка (D320). */}
-          <ButtonLink href="/scan" className="hidden w-full md:inline-flex lg:w-auto">
-            Сканер
-          </ButtonLink>
-          <ButtonLink href="/boxes/new" variant="outline" className="w-full lg:w-auto">
-            Згенерувати бокси
-          </ButtonLink>
-        </div>
-        <div className="flex-1">
-          <SearchField label="Пошук боксів" placeholder="Код бокса, наприклад K-0012" />
-        </div>
-      </div>
-      <FiltersButton activeCount={active}>
-        <FilterSelect
-          paramName={BOX_LIST_PARAMS.status}
-          label="Статус"
-          allLabel="Усі статуси"
-          options={Object.entries(BOX_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-        />
-        <FilterSelect
-          paramName={BOX_LIST_PARAMS.type}
-          label="Тип бокса"
-          allLabel="Усі типи"
-          options={types.map((t) => ({ value: t.id, label: t.name }))}
-        />
-      </FiltersButton>
+      {/* На телефоні сканер відкриває кругла кнопка (D320), «Згенерувати» стоїть над пошуком. */}
+      <HeaderAction href="/scan" variant="outline" icon={<ScanIcon className="size-5" />}>
+        Сканер
+      </HeaderAction>
+      <HeaderAction href="/boxes/new">Згенерувати бокси</HeaderAction>
+      <ButtonLink href="/boxes/new" variant="outline" fullWidth className="md:hidden">
+        Згенерувати бокси
+      </ButtonLink>
+      <ListToolbar
+        search={<SearchField label="Пошук боксів" placeholder="Код бокса, наприклад K-0012" />}
+      >
+        <FiltersButton activeCount={active}>
+          <FilterSelect
+            paramName={BOX_LIST_PARAMS.status}
+            label="Статус"
+            allLabel="Усі статуси"
+            options={Object.entries(BOX_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+          />
+          <FilterSelect
+            paramName={BOX_LIST_PARAMS.type}
+            label="Тип бокса"
+            allLabel="Усі типи"
+            options={types.map((t) => ({ value: t.id, label: t.name }))}
+          />
+        </FiltersButton>
+      </ListToolbar>
 
       {items.length === 0 ? (
         <EmptyState

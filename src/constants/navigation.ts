@@ -27,6 +27,20 @@ export interface NavItem {
   href: string;
 }
 
+/**
+ * Розділи, де дані ділить локація: лише на них у шапці вибір локації (D323). Решта показує все
+ * разом (клієнти, прайс) або ділить за локаціями всередині (фінрезультат), тож вибір там зайвий.
+ */
+export const LOCATION_SCOPED_NAV_IDS = [
+  "orders",
+  "production",
+  "payments",
+  "cash",
+  "shipments",
+  "boxes",
+  "analytics",
+] as const satisfies readonly NavItemId[];
+
 export const NAV_ITEMS: Record<NavItemId, NavItem> = {
   orders: { id: "orders", label: "Замовлення", href: "/orders" },
   clients: { id: "clients", label: "Клієнти", href: "/clients" },

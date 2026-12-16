@@ -42,9 +42,9 @@ export default function CashPageContent({
     <div className="flex flex-col gap-6">
       <ProductionDayNav date={day.date} today={today} path="/cash" label="День готівки" />
       <CashSummary summary={day.summary} />
-      <ScreenHint hint={SCREEN_HINTS.cash} />
+      <ScreenHint placement="header" hint={SCREEN_HINTS.cash} />
       {canExport ? (
-        <ExportButton list="cash" hint={INLINE_HINTS.exportCash} className="w-full lg:w-auto" />
+        <ExportButton placement="header" list="cash" hint={INLINE_HINTS.exportCash} />
       ) : null}
       {canRecord ? null : (
         <Notification variant="info">

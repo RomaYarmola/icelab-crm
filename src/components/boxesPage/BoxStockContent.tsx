@@ -25,11 +25,7 @@ export default function BoxStockContent({
     <div className="flex flex-col gap-5">
       <BoxesTabs active="stock" showRegistry={showRegistry} />
       {canExport ? (
-        <ExportButton
-          list="box-stock"
-          hint={INLINE_HINTS.exportBoxStock}
-          className="w-full lg:w-auto"
-        />
+        <ExportButton placement="header" list="box-stock" hint={INLINE_HINTS.exportBoxStock} />
       ) : null}
       {rows.length === 0 ? (
         <EmptyState

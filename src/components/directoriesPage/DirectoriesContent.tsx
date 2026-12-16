@@ -14,6 +14,7 @@ import FormMessage from "../shared/form/FormMessage";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
 import TabLinks from "../shared/tabs/TabLinks";
+import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 
@@ -229,13 +230,10 @@ export default function DirectoriesContent({
   const active = directories.find((directory) => directory.kind === activeKind) ?? directories[0]!;
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="directories-title" className="flex flex-col gap-2">
-        <SectionTitle id="directories-title">Довідники</SectionTitle>
-        <Text variant="muted" className="max-w-2xl">
-          Значення для списків вибору. Видалити не можна, лише приховати: старі замовлення й клієнти
-          зберігають своє значення. Перейменування видно одразу всюди.
-        </Text>
-      </section>
+      <Notification title="Приховане не зникає">
+        Значення для списків вибору. Видалити не можна, лише приховати: старі замовлення й клієнти
+        зберігають своє значення. Перейменування видно одразу всюди.
+      </Notification>
 
       <TabLinks label="Довідники" activeId={active.kind} items={tabItems} className="lg:hidden" />
 

@@ -2,7 +2,7 @@ import { ReactNode } from "react";
 import { setLocationAction } from "@/app/(app)/location-actions";
 import { signOutAction } from "@/app/login/actions";
 import { ALL_LOCATIONS_LABEL } from "@/constants/constants";
-import { NAV_ITEMS } from "@/constants/navigation";
+import { LOCATION_SCOPED_NAV_IDS, NAV_ITEMS } from "@/constants/navigation";
 import type { AppUser } from "@/server/guards";
 import type { LocationFilter } from "@/server/locations";
 import { roleLabelOf } from "@/server/permissions";
@@ -68,6 +68,7 @@ export default function AppShell({
       {/* Сторінка «Ще» не в меню комп'ютера, але має заголовок у шапці. */}
       <Header
         items={[...sections, ...accountItems, NAV_ITEMS.more]}
+        locationPaths={LOCATION_SCOPED_NAV_IDS.map((id) => NAV_ITEMS[id].href)}
         location={
           // Власник, менеджер і бухгалтер вибирають локацію, решта бачить лише підпис своєї.
           locationFilter.isSelectable ? (

@@ -9,10 +9,12 @@ import {
 import { INLINE_HINTS, SCREEN_HINTS } from "@/constants/hints";
 import Fab from "../shared/buttons/Fab";
 import ButtonLink from "../shared/buttons/ButtonLink";
+import HeaderAction from "../shared/header/HeaderAction";
 import EmptyState from "../shared/emptyState/EmptyState";
 import ExportButton from "../shared/export/ExportButton";
 import ScreenHint from "../shared/hint/ScreenHint";
 import OrdersIcon from "../shared/icons/OrdersIcon";
+import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import DayChips from "./DayChips";
 import OrderFilters from "./OrderFilters";
@@ -57,29 +59,26 @@ export default function OrdersPageContent({
   bulk,
 }: OrdersPageContentProps) {
   const isFiltered = hasActiveSearch(filters);
-  const newOrderButton = canCreate ? (
-    // На телефоні нове замовлення відкриває кругла кнопка «+» (D320).
-    <ButtonLink href="/orders/new" className="hidden w-full md:inline-flex lg:w-auto">
-      Нове замовлення
-    </ButtonLink>
-  ) : null;
-
   return (
     <div className="flex flex-col gap-4">
-      {canCreate ? <Fab href="/orders/new" label="Нове замовлення" /> : null}
-      {/* Кнопка першою в розмітці (на телефоні над пошуком), на комп'ютері справа від нього. */}
-      <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
-        {newOrderButton}
-        <div className="flex-1">
-          <SearchField label="Пошук замовлень" placeholder="Клієнт, код, телефон або номер" />
-        </div>
-      </div>
-      <DayChips day={filters.day} dateFrom={filters.dateFrom} dateTo={filters.dateTo} />
-      <OrderFilters managers={managers} activeCount={countActiveFilters(filters)} />
-      {canExport ? (
-        <ExportButton list="orders" hint={INLINE_HINTS.exportOrders} className="w-full lg:w-auto" />
+      {canCreate ? (
+        <>
+          <Fab href="/orders/new" label="Нове замовлення" />
+          <HeaderAction href="/orders/new">Нове замовлення</HeaderAction>
+        </>
       ) : null}
-      <ScreenHint hint={SCREEN_HINTS.orderStatuses} />
+      <ListToolbar
+        search={
+          <SearchField label="Пошук замовлень" placeholder="Клієнт, код, телефон або номер" />
+        }
+      >
+        <DayChips day={filters.day} dateFrom={filters.dateFrom} dateTo={filters.dateTo} />
+        <OrderFilters managers={managers} activeCount={countActiveFilters(filters)} />
+      </ListToolbar>
+      {canExport ? (
+        <ExportButton placement="header" list="orders" hint={INLINE_HINTS.exportOrders} />
+      ) : null}
+      <ScreenHint placement="header" hint={SCREEN_HINTS.orderStatuses} />
       <OrdersList
         // Новий пошук чи фільтр: список починається спочатку, довантажені раніше замовлення зникають.
         key={JSON.stringify([filters, locationId])}

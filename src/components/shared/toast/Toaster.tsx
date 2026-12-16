@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { cn } from "@/utils/cn";
+import CloseIcon from "../icons/CloseIcon";
 import TickIcon from "../icons/TickIcon";
 import { dismissToast, getServerToasts, getToasts, subscribeToasts } from "./toastStore";
 
 /**
- * Місце для повідомлень унизу екрана (D313): темна «таблетка» з зеленою галочкою, як у дизайні.
+ * Місце для повідомлень унизу екрана (D313): темна «таблетка» з зеленою галочкою, як у дизайні
+ * (помилка з червоним хрестиком, D323).
  * Стоїть один раз у кореневому layout. На телефоні над нижньою панеллю, на комп'ютері ближче до
  * низу. Область `role="status"` є завжди, тож екранна читалка озвучує кожне нове повідомлення.
  * Натискання ховає повідомлення одразу. Область стоїть у верхньому шарі браузера (popover), тож
@@ -41,9 +44,16 @@ export default function Toaster() {
         >
           <span
             aria-hidden="true"
-            className="grid size-6 shrink-0 place-items-center rounded-full bg-green"
+            className={cn(
+              "grid size-6 shrink-0 place-items-center rounded-full",
+              toast.tone === "error" ? "bg-red-border" : "bg-green",
+            )}
           >
-            <TickIcon className="size-3.5" />
+            {toast.tone === "error" ? (
+              <CloseIcon className="size-3.5" />
+            ) : (
+              <TickIcon className="size-3.5" />
+            )}
           </span>
           {toast.message}
         </button>

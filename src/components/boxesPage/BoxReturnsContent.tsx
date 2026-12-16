@@ -35,7 +35,7 @@ export default function BoxReturnsContent({
   return (
     <div className="flex flex-col gap-5">
       <BoxesTabs active="returns" showRegistry={showRegistry} production={production} />
-      <ScreenHint hint={SCREEN_HINTS.boxReturns} />
+      <ScreenHint placement="header" hint={SCREEN_HINTS.boxReturns} />
       {groups.length === 0 ? (
         <EmptyState
           icon={<BoxIcon />}

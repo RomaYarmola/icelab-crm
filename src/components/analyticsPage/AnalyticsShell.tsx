@@ -51,7 +51,11 @@ export default function AnalyticsShell({
         <AnalyticsFilters key={`${from}-${to}`} from={from} to={to} />
       )}
       {tab === "reminders" ? null : (
-        <ExportButton list="analytics" hint="Файл Excel з тим, що на цій вкладці.">
+        <ExportButton
+          placement="header"
+          list="analytics"
+          hint="Файл Excel з тим, що на цій вкладці."
+        >
           Експорт у Excel
         </ExportButton>
       )}

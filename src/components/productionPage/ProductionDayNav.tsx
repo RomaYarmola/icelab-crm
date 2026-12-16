@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PRODUCTION_PATH } from "@/constants/production";
+import { formatLongDate } from "@/utils/formatDate";
 import { addDays, formatIsoDate } from "@/utils/isoDate";
 import { PRODUCTION_PARAMS } from "@/utils/productionParams";
 import { dayLabel } from "@/utils/productionView";
@@ -28,23 +29,20 @@ export default function ProductionDayNav({
   label: navLabel = "День виробництва",
 }: ProductionDayNavProps) {
   const label = dayLabel(date, today);
+  // «Сьогодні, 16 грудня», як у прототипі; далекий день лише датою: «3 грудня».
+  const longDate = formatLongDate(`${date}T12:00:00`);
   return (
     <PeriodNav
       label={navLabel}
-      title={label}
+      title={label === formatIsoDate(date) ? longDate : `${label}, ${longDate}`}
       subtitle={
-        label !== formatIsoDate(date) || date !== today ? (
-          <>
-            {label !== formatIsoDate(date) ? <span>{formatIsoDate(date)}</span> : null}
-            {date !== today ? (
-              <Link
-                href={path}
-                className="ml-2 inline-flex min-h-11 items-center font-semibold text-blue underline underline-offset-4"
-              >
-                До сьогодні
-              </Link>
-            ) : null}
-          </>
+        date !== today ? (
+          <Link
+            href={path}
+            className="inline-flex min-h-11 items-center font-semibold text-blue underline underline-offset-4"
+          >
+            До сьогодні
+          </Link>
         ) : null
       }
       prevHref={hrefFor(path, addDays(date, -1), today)}

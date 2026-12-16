@@ -89,7 +89,11 @@ export default function ProductionPageContent({
           </ButtonLink>
         </div>
       ) : null}
-      <ScreenHint hint={SCREEN_HINTS.production} access={{ work: canWork, edit: canEdit }} />
+      <ScreenHint
+        placement="header"
+        hint={SCREEN_HINTS.production}
+        access={{ work: canWork, edit: canEdit }}
+      />
       {board}
     </div>
   );

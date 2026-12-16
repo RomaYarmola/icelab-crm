@@ -51,7 +51,8 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
     {
       key: "number",
       header: "№",
-      widthClassName: "w-20",
+      // Шестизначний номер (100061) і стрілка сортування вміщуються без «100…» (D323).
+      widthClassName: "w-28",
       sortValue: (order) => order.number ?? 0,
       cell: (order) => <span className="tabular-nums">{order.number ?? "—"}</span>,
     },
@@ -112,7 +113,8 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
     {
       key: "status",
       header: "Статус",
-      widthClassName: "w-40",
+      // Найдовша мітка («У виробництві», «Відправлено») не обрізається.
+      widthClassName: "w-48",
       cell: (order) => <StatusChip status={order.status} />,
     },
     ...(showMoney

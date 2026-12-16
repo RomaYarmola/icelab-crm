@@ -546,4 +546,27 @@ describe("курсор і фокус", () => {
     expect(chart).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
     expect(read("src/app/globals.css")).toMatch(/--color-chart-fact:/);
   });
+
+  it("спільне для всіх екранів після звірки з прототипом (D323)", () => {
+    // Дії сторінки в шапці, а не рядками на сторінці.
+    expect(read("src/components/shared/header/Header.tsx")).toContain("id={PAGE_ACTIONS_ID}");
+    expect(read("src/components/ordersPage/OrdersPageContent.tsx")).toContain("<HeaderAction");
+    for (const file of [
+      "ordersPage/OrdersPageContent",
+      "clientsPage/ClientsPageContent",
+      "cashPage/CashPageContent",
+      "boxesPage/BoxesPageContent",
+    ]) {
+      expect(read(`src/components/${file}.tsx`), file).toContain('placement="header"');
+    }
+    // Вибір локації лише там, де дані ділить локація.
+    const nav = read("src/constants/navigation.ts");
+    expect(nav).toContain("LOCATION_SCOPED_NAV_IDS");
+    expect(nav).not.toMatch(/LOCATION_SCOPED_NAV_IDS = \[[^\]]*"(clients|prices|audit)"/);
+    // Пошук і фільтри одним рядком, перехід між днями компактно.
+    expect(read("src/components/ordersPage/OrdersPageContent.tsx")).toContain("<ListToolbar");
+    expect(read("src/components/shared/navigation/PeriodNav.tsx")).not.toContain("justify-between");
+    // У журналі назви таблиць бази не показуємо.
+    expect(read("src/server/audit.ts")).not.toContain("text: row.tableName, href: null");
+  });
 });

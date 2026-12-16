@@ -525,7 +525,11 @@ async function loadSubjects(db: AnyPgDatabase, rows: AuditRow[]): Promise<Map<st
         break;
       }
       default:
-        subjects.set(row.id, { text: row.tableName, href: null });
+        // Українська назва з довідника журналу, а не назва таблиці бази («payments», D323).
+        subjects.set(row.id, {
+          text: AUDIT_TABLES[row.tableName]?.label ?? row.tableName,
+          href: null,
+        });
     }
   }
   return subjects;

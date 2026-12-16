@@ -40,13 +40,9 @@ export default function BoxDebtsContent({
   return (
     <div className="flex flex-col gap-5">
       <BoxesTabs active="debts" showRegistry={showRegistry} />
-      <ScreenHint hint={SCREEN_HINTS.boxDebts} />
+      <ScreenHint placement="header" hint={SCREEN_HINTS.boxDebts} />
       {canExport ? (
-        <ExportButton
-          list="box-debts"
-          hint={INLINE_HINTS.exportBoxDebts}
-          className="w-full lg:w-auto"
-        />
+        <ExportButton placement="header" list="box-debts" hint={INLINE_HINTS.exportBoxDebts} />
       ) : null}
       {rows.length === 0 ? (
         <EmptyState

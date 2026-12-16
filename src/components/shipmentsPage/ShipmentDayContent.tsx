@@ -26,13 +26,9 @@ export default function ShipmentDayContent({
   return (
     <div className="flex flex-col gap-6">
       <ProductionDayNav date={day.date} today={today} path="/shipments" label="День накладних" />
-      <ScreenHint hint={SCREEN_HINTS.shipments} />
+      <ScreenHint placement="header" hint={SCREEN_HINTS.shipments} />
       {canExport && day.rows.length > 0 ? (
-        <ExportButton
-          list="shipments"
-          hint={INLINE_HINTS.exportShipments}
-          className="w-full lg:w-auto"
-        />
+        <ExportButton placement="header" list="shipments" hint={INLINE_HINTS.exportShipments} />
       ) : null}
       {day.rows.length === 0 ? (
         <EmptyState

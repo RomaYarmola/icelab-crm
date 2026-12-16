@@ -19,28 +19,32 @@ interface ReportContentProps {
 const whole = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 0 });
 const cell = (hundredths: number) => (hundredths === 0 ? "—" : whole.format(hundredths / 100));
 
+/**
+ * Рядок статті. На телефоні назва окремим рядком над сумами (колонки вузькі), на комп'ютері назва
+ * й суми в одному рядку, як у прототипі (D323).
+ */
 function Row({ row }: { row: ReportRow }) {
   const strong = row.kind !== "line";
+  const labelClassName = cn(
+    "px-1 text-left text-body",
+    strong ? "font-bold text-navy" : "font-normal text-grey-text",
+  );
   return (
     <tbody className={cn("border-t border-grey-border", row.kind === "result" && "bg-grey-light")}>
-      <tr>
-        <th
-          scope="rowgroup"
-          colSpan={row.values.length + 1}
-          className={cn(
-            "px-1 pt-2 text-left text-body",
-            strong ? "font-bold text-navy" : "font-normal text-grey-text",
-          )}
-        >
+      <tr className="lg:hidden">
+        <th scope="rowgroup" colSpan={row.values.length + 1} className={cn(labelClassName, "pt-2")}>
           {row.label}
         </th>
       </tr>
       <tr>
+        <th scope="row" className={cn(labelClassName, "hidden py-3 lg:table-cell")}>
+          {row.label}
+        </th>
         {[...row.values, row.total].map((value, index) => (
           <td
             key={index}
             className={cn(
-              "px-1 pb-2 text-right text-body whitespace-nowrap tabular-nums text-navy",
+              "px-1 pb-2 text-right text-body whitespace-nowrap tabular-nums text-navy lg:py-3",
               (strong || index === row.values.length) && "font-bold",
             )}
           >
@@ -103,6 +107,12 @@ export default function ReportContent({ data, currency }: ReportContentProps) {
         <caption className="sr-only">Фінансовий результат, {inUsd ? "долари" : "гривні"}</caption>
         <thead>
           <tr>
+            <th
+              scope="col"
+              className="hidden px-1 pb-2 text-left text-body text-navy lg:table-cell"
+            >
+              Стаття
+            </th>
             {[...table.cities, "Разом"].map((name) => (
               <th key={name} scope="col" className="px-1 pb-2 text-right text-body text-navy">
                 {name}, {inUsd ? "$" : "₴"}
@@ -118,7 +128,11 @@ export default function ReportContent({ data, currency }: ReportContentProps) {
         <Text variant="muted">Спільні витрати й доходи є лише в колонці «Разом».</Text>
       ) : null}
 
-      <ExportButton list="finance-report" hint="Той самий звіт за цей місяць, із копійками." />
+      <ExportButton
+        placement="header"
+        list="finance-report"
+        hint="Той самий звіт за цей місяць, із копійками."
+      />
     </div>
   );
 }
