@@ -29,6 +29,7 @@ import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
+import Tag from "@/components/shared/chips/Tag";
 
 /** Короткий сигнал: різна висота для успіху й помилки. Звук і спалах є на всіх телефонах. */
 function beep(kind: "ok" | "error") {
@@ -348,16 +349,7 @@ export default function BoxScanner() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <span
-          className={cn(
-            "inline-flex min-h-8 items-center rounded-full px-3 text-body font-semibold",
-            online
-              ? "bg-status-packed text-status-packed-text"
-              : "bg-status-in-production text-status-in-production-text",
-          )}
-        >
-          {online ? "Є зв'язок" : "Немає зв'язку"}
-        </span>
+        <Tag variant={online ? "green" : "amber"}>{online ? "Є зв'язок" : "Немає зв'язку"}</Tag>
         {summary.pending > 0 ? (
           <>
             <Text variant="label">Не відправлено: {summary.pending}</Text>

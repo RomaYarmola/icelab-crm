@@ -10,6 +10,7 @@ import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import BoxesTabs from "./BoxesTabs";
 import CopyTextButton from "./CopyTextButton";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxReturnsContentProps {
   groups: PostReturnGroup[];
@@ -68,7 +69,7 @@ function ReturnRow({ item, canOpenClient }: { item: PostReturn; canOpenClient: b
   const warehouse =
     item.warehouseName ?? (item.warehouseNumber ? `Відділення №${item.warehouseNumber}` : null);
   return (
-    <li className="flex flex-col gap-2 rounded-card border border-grey-field bg-white p-4">
+    <li className={getCardClassName({ className: "flex flex-col gap-2" })}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           {canOpenClient ? (

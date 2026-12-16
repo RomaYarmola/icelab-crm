@@ -13,6 +13,7 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import type { PaymentActions } from "./paymentTypes";
+import { getFieldClassName } from "@/components/shared/customizedInput/fieldStyles";
 
 const FIELD_LABELS: Record<keyof ColumnMapping, string> = {
   date: "Дата й час",
@@ -100,7 +101,10 @@ export default function ImportTab({ actions }: { actions: PaymentActions }) {
           type="file"
           accept=".csv,.txt,.xlsx"
           onChange={() => runPreview(null)}
-          className="min-h-11 rounded-card border border-grey-field bg-white p-2 text-body"
+          className={getFieldClassName({
+            className:
+              "py-2 file:mr-3 file:rounded-full file:border-0 file:bg-blue-soft file:px-3 file:py-1.5 file:text-button file:text-blue",
+          })}
         />
       </label>
 

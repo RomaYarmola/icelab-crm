@@ -7,6 +7,7 @@ import Tag from "../shared/chips/Tag";
 import UsersIcon from "../shared/icons/UsersIcon";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface UsersListProps {
   users: UserListItem[];
@@ -24,7 +25,7 @@ export default function UsersList({ users }: UsersListProps) {
         <li key={user.id}>
           <Link
             href={`/users/${user.id}`}
-            className="flex flex-col gap-1 rounded-card border border-grey-border bg-grey-light p-4 transition active:scale-[98%] lg:hover:border-grey-field"
+            className={getCardClassName({ interactive: true, className: "flex flex-col gap-1" })}
           >
             <div className="flex items-start justify-between gap-3">
               <SubTitle className="min-w-0 truncate">{user.fullName}</SubTitle>

@@ -216,6 +216,7 @@
   --text-wall-title--font-weight: 700;
 
   /* Закруглення. Кнопки, поля, плашки й фільтри: rounded-full («таблетки»). */
+  --radius-check: 0.5rem; /* 8 px: квадрат прапорця */
   --radius-field: 0.875rem; /* 14 px: багаторядкове поле, внутрішній блок, меню */
   --radius-card: 1.25rem; /* 20 px: картка, панель */
   --radius-sheet: 1.5rem; /* 24 px: вікно, шторка */

@@ -23,6 +23,8 @@ interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement
   /** Сховати підпис візуально (він лишається для екранних читалок). */
   isLabelHidden?: boolean;
   as?: "input" | "textarea";
+  /** Лише для `as="textarea"`: висота в рядках. */
+  rows?: number;
   /**
    * Лише для `type="password"`: показувати пароль текстом. Якщо передано, видимістю керує
    * батьківський компонент (разом з `onPasswordVisibleChange`), інакше поле запам'ятовує її саме.
@@ -50,6 +52,7 @@ export default function CustomizedInput({
   hint,
   isLabelHidden = false,
   as = "input",
+  rows,
   type = "text",
   isPasswordVisible: isPasswordVisibleProp,
   onPasswordVisibleChange,
@@ -85,7 +88,11 @@ export default function CustomizedInput({
         {label}
       </label>
       {as === "textarea" ? (
-        <textarea {...commonProps} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} />
+        <textarea
+          {...commonProps}
+          rows={rows}
+          {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)}
+        />
       ) : (
         <div className="relative">
           {icon ? (

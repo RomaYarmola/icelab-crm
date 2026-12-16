@@ -22,6 +22,7 @@ import { isIsoDate } from "@/utils/isoDate";
 import { computeLinesProduce, lineAmount, parseDecimal, sumAmounts } from "@/utils/orderMath";
 import MainButton from "../shared/buttons/MainButton";
 import Card from "../shared/cards/Card";
+import Checkbox from "../shared/customizedInput/Checkbox";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import PhoneField from "../shared/customizedInput/PhoneField";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
@@ -803,18 +804,14 @@ export default function OrderForm({
         ) : null}
         {clearsAddress ? <input type="hidden" name="addressId" value="" /> : null}
         {isNp && !addressId && needsNpAddress ? (
-          <label className="flex min-h-11 items-center gap-3 text-body text-navy">
-            <input
-              type="checkbox"
-              name="npAddressPending"
-              // Не `checked`: скидання форми після дії (і після помилки) зняло б позначку, а
-              // `defaultChecked`, що йде за станом, повертає її.
-              defaultChecked={npAddressPending}
-              onChange={(event) => setNpAddressPending(event.target.checked)}
-              className="size-5 shrink-0 accent-navy"
-            />
-            Адреса потребує уточнення: накладну створять, коли адресу додадуть
-          </label>
+          <Checkbox
+            name="npAddressPending"
+            label="Адреса потребує уточнення: накладну створять, коли адресу додадуть"
+            // Не `checked`: скидання форми після дії (і після помилки) зняло б позначку, а
+            // `defaultChecked`, що йде за станом, повертає її.
+            defaultChecked={npAddressPending}
+            onChange={(event) => setNpAddressPending(event.target.checked)}
+          />
         ) : null}
         {isNp && !chosenAddress?.recipientPhone ? (
           <PhoneField

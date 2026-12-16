@@ -15,6 +15,7 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import OrdersTabs from "./OrdersTabs";
 import { withoutMethodName } from "@/utils/delivery";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 export interface DraftsActions {
   confirm: FormAction;
@@ -74,7 +75,7 @@ export default function DraftsContent({ drafts, actions }: DraftsContentProps) {
           {drafts.map((draft) => (
             <li
               key={draft.orderId}
-              className="flex flex-col gap-3 rounded-card border border-grey-field bg-white p-4"
+              className={getCardClassName({ className: "flex flex-col gap-3" })}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

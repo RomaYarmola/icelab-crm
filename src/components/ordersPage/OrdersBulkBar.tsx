@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import MainButton from "../shared/buttons/MainButton";
 import Text from "../shared/texts/Text";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface OrdersBulkBarProps {
   selectedCount: number;
@@ -30,7 +31,12 @@ export default function OrdersBulkBar({
 }: OrdersBulkBarProps) {
   const busy = runningTo !== null;
   return (
-    <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex max-h-[60dvh] flex-col gap-3 overflow-y-auto rounded-card border border-grey-field bg-white p-3 lg:bottom-4">
+    <div
+      className={getCardClassName({
+        className:
+          "sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex max-h-[60dvh] flex-col gap-3 overflow-y-auto lg:bottom-4",
+      })}
+    >
       {notice}
       <div className="flex items-center justify-between gap-2">
         <Text className="font-semibold">Обрано: {selectedCount}</Text>

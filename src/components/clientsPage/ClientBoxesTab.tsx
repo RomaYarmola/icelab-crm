@@ -8,6 +8,7 @@ import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import type { FormAction } from "./clientActions";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 export interface ClientBoxesData {
   debts: BoxDebtRow[];
@@ -52,7 +53,10 @@ export default function ClientBoxesTab({ clientId, data, readOnly }: ClientBoxes
               <li key={box.code}>
                 <Link
                   href={`/boxes/${box.code}`}
-                  className="flex items-center justify-between gap-3 rounded-card border border-grey-field bg-white p-4 lg:hover:bg-grey-light"
+                  className={getCardClassName({
+                    interactive: true,
+                    className: "flex items-center justify-between gap-3",
+                  })}
                 >
                   <span className="text-h2 text-navy">{box.code}</span>
                   <Text variant="muted">
@@ -72,10 +76,7 @@ export default function ClientBoxesTab({ clientId, data, readOnly }: ClientBoxes
           <SectionTitle id="client-legacy">Борги за таблицею</SectionTitle>
           <ul className="flex flex-col gap-3">
             {data.legacy.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-col gap-2 rounded-card border border-grey-field bg-white p-4"
-              >
+              <li key={item.id} className={getCardClassName({ className: "flex flex-col gap-2" })}>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-h2 text-navy">{item.boxTypeName}</span>
                   <Tag>
