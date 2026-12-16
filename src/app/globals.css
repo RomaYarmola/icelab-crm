@@ -176,6 +176,8 @@
   --text-kpi--line-height: 1.05;
   --text-kpi--font-weight: 700;
   --text-kpi--letter-spacing: -0.02em;
+  /* Одиниця поруч із великим числом («кг», «₴»): частка розміру самого числа. */
+  --text-unit: 0.55em;
   --text-kpi-main: var(--fs-kpi-main);
   --text-kpi-main--line-height: 1.05;
   --text-kpi-main--font-weight: 700;

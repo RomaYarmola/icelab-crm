@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { PRODUCTION_PATH } from "@/constants/production";
-import { addDays } from "@/utils/isoDate";
+import { addDays, formatIsoDate } from "@/utils/isoDate";
 import { PRODUCTION_PARAMS } from "@/utils/productionParams";
 import { dayLabel } from "@/utils/productionView";
-import ChevronIcon from "../shared/icons/ChevronIcon";
-import Text from "../shared/texts/Text";
-import { formatIsoDate } from "@/utils/isoDate";
-import { cn } from "@/utils/cn";
+import PeriodNav from "../shared/navigation/PeriodNav";
 
 interface ProductionDayNavProps {
   date: string;
@@ -16,9 +13,6 @@ interface ProductionDayNavProps {
   /** Підпис навігації для екранних читалок. */
   label?: string;
 }
-
-const arrowClassName =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-field border border-grey-field bg-grey-light text-navy transition active:scale-[98%] lg:hover:bg-grey-border";
 
 const hrefFor = (path: string, date: string, today: string) =>
   date === today ? path : `${path}?${PRODUCTION_PARAMS.date}=${date}`;
@@ -35,33 +29,28 @@ export default function ProductionDayNav({
 }: ProductionDayNavProps) {
   const label = dayLabel(date, today);
   return (
-    <nav aria-label={navLabel} className="flex items-center justify-between gap-3">
-      <Link
-        href={hrefFor(path, addDays(date, -1), today)}
-        className={arrowClassName}
-        aria-label="Попередній день"
-      >
-        <ChevronIcon className="size-6 rotate-90" />
-      </Link>
-      <div className="flex min-w-0 flex-col items-center text-center">
-        <p className="text-h2 text-navy">{label}</p>
-        {label !== formatIsoDate(date) ? <Text variant="muted">{formatIsoDate(date)}</Text> : null}
-        {date !== today ? (
-          <Link
-            href={path}
-            className={cn("text-body font-semibold text-blue underline underline-offset-4")}
-          >
-            До сьогодні
-          </Link>
-        ) : null}
-      </div>
-      <Link
-        href={hrefFor(path, addDays(date, 1), today)}
-        className={arrowClassName}
-        aria-label="Наступний день"
-      >
-        <ChevronIcon className="size-6 -rotate-90" />
-      </Link>
-    </nav>
+    <PeriodNav
+      label={navLabel}
+      title={label}
+      subtitle={
+        label !== formatIsoDate(date) || date !== today ? (
+          <>
+            {label !== formatIsoDate(date) ? <span>{formatIsoDate(date)}</span> : null}
+            {date !== today ? (
+              <Link
+                href={path}
+                className="ml-2 inline-flex min-h-11 items-center font-semibold text-blue underline underline-offset-4"
+              >
+                До сьогодні
+              </Link>
+            ) : null}
+          </>
+        ) : null
+      }
+      prevHref={hrefFor(path, addDays(date, -1), today)}
+      nextHref={hrefFor(path, addDays(date, 1), today)}
+      prevLabel="Попередній день"
+      nextLabel="Наступний день"
+    />
   );
 }

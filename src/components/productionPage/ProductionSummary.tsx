@@ -1,6 +1,8 @@
 import type { ProductionSummary as Summary } from "@/server/production-rules";
 import { pluralUk } from "@/utils/plural";
 import { formatKgPlain } from "@/utils/productionView";
+import KpiCard from "../shared/cards/KpiCard";
+import KpiGrid from "../shared/cards/KpiGrid";
 import Text from "../shared/texts/Text";
 
 interface ProductionSummaryProps {
@@ -16,21 +18,17 @@ export default function ProductionSummary({ summary }: ProductionSummaryProps) {
   return (
     <section aria-label="Підсумок за типами льоду" className="flex flex-col gap-3">
       {summary.byIce.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <KpiGrid>
           {summary.byIce.map((ice) => (
-            <div
+            <KpiCard
               key={ice.iceTypeId ?? "none"}
-              className="flex flex-col gap-0.5 rounded-card border border-grey-border bg-grey-light p-4"
-            >
-              <Text variant="muted">{ice.iceTypeName}</Text>
-              <p className="text-kpi text-navy">{formatKgPlain(ice.kgPlanned)} кг</p>
-              <Text variant="muted">
-                ще не запаковано {formatKgPlain(ice.kgLeft)} кг, {ice.orders}{" "}
-                {pluralUk(ice.orders, ["замовлення", "замовлення", "замовлень"])}
-              </Text>
-            </div>
+              label={ice.iceTypeName}
+              value={formatKgPlain(ice.kgPlanned)}
+              unit="кг"
+              sub={`ще не запаковано ${formatKgPlain(ice.kgLeft)} кг, ${ice.orders} ${pluralUk(ice.orders, ["замовлення", "замовлення", "замовлень"])}`}
+            />
           ))}
-        </div>
+        </KpiGrid>
       ) : null}
       {summary.notStarted > 0 ? (
         <Text variant="muted">Ще не розпочато: {summary.notStarted}</Text>

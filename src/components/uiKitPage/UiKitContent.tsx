@@ -27,6 +27,11 @@ import Logo from "../shared/logo/Logo";
 import Notification from "../shared/notification/Notification";
 import TabLinks from "../shared/tabs/TabLinks";
 import SearchDemo from "./SearchDemo";
+import ControlsDemo from "./ControlsDemo";
+import KpiCard from "../shared/cards/KpiCard";
+import KpiGrid from "../shared/cards/KpiGrid";
+import PeriodNav from "../shared/navigation/PeriodNav";
+import Timeline from "../shared/timeline/Timeline";
 import LocationSelectDemo from "./LocationSelectDemo";
 import PopupDemo from "./PopupDemo";
 import Text from "../shared/texts/Text";
@@ -274,6 +279,56 @@ export default function UiKitContent() {
         <div className="flex flex-wrap gap-2">
           <LocationSelectDemo />
         </div>
+      </Block>
+
+      <Block title="Перемикач, лічильник, сегменти">
+        <Text variant="muted">
+          Перемикач для налаштувань «так / ні», прапорець для вибору рядків зі списку. Сегменти для
+          режиму екрана (порядок, валюта), плашки для фільтрів.
+        </Text>
+        <ControlsDemo />
+      </Block>
+
+      <Block title="KPI-картки">
+        <KpiGrid label="Каса за день">
+          <KpiCard accent label="Мало надійти" value="12 450 ₴" sub="за 6 замовлень" />
+          <KpiCard label="Внесено" value="9 800 ₴" />
+          <KpiCard label="Різниця" value="2 650 ₴" />
+        </KpiGrid>
+        <KpiGrid>
+          <KpiCard label="Гранули · план" value="320" unit="кг" sub="ще не запаковано 80 кг" />
+          <KpiCard label="Блоки · план" value="140" unit="кг" />
+        </KpiGrid>
+      </Block>
+
+      <Block title="Перемикач періоду">
+        <div className="max-w-xl">
+          <PeriodNav
+            label="Місяць"
+            title="Грудень 2026"
+            subtitle="поточний"
+            prevHref="/ui-kit"
+            prevLabel="Попередній місяць"
+            nextLabel="Наступний місяць"
+          />
+        </div>
+      </Block>
+
+      <Block title="Таймлайн">
+        <Timeline
+          className="max-w-xl"
+          items={[
+            { id: "1", title: "Створено: чернетка", meta: "01.12.2026, 09:10 · Діана" },
+            {
+              id: "2",
+              title: "Чернетка → Підтверджено",
+              meta: "01.12.2026, 09:40 · Діана",
+              body: "Клієнт підтвердив по телефону.",
+            },
+            { id: "3", title: "У виробництві", meta: "зараз", state: "now" },
+            { id: "4", title: "Відправлено", state: "todo" },
+          ]}
+        />
       </Block>
 
       <Block title="Пошук, фільтри, «Показати ще»">

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ClientOwnBoxOption } from "@/server/order-form";
 import MainButton from "../shared/buttons/MainButton";
-import CustomizedInput from "../shared/customizedInput/CustomizedInput";
+import Stepper from "../shared/customizedInput/Stepper";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Text from "../shared/texts/Text";
 import type { BoxLineDraft } from "./orderFormTypes";
@@ -134,10 +134,9 @@ export default function OrderBoxesField({
             {isUntyped(line) ? (
               <Text variant="muted">У заявці вид бокса не названо: оберіть його.</Text>
             ) : null}
-            <CustomizedInput
+            <Stepper
               name=""
               label="Кількість"
-              inputMode="numeric"
               autoComplete="off"
               value={line.count}
               disabled={disabled}

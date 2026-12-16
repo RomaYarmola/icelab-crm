@@ -4,7 +4,7 @@ import { useActionState, useCallback, useState } from "react";
 import { ADDRESS_KIND_LABELS, type AddressKindValue } from "@/constants/clients";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import MainButton from "../shared/buttons/MainButton";
-import Checkbox from "../shared/customizedInput/Checkbox";
+import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Form from "../shared/form/Form";
@@ -196,7 +196,7 @@ export default function AddressForm({
           hint="Необов'язково: наприклад, 10:00-14:00."
         />
       ) : null}
-      <Checkbox
+      <Switch
         name="isDefault"
         label="Адреса за замовчуванням"
         defaultChecked={defaults.isDefault}

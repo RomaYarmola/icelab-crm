@@ -2,11 +2,9 @@ import type { MonthPageData } from "@/server/finance/month";
 import { formatDateTime } from "@/utils/formatDate";
 import { formatKg, formatMoney } from "@/utils/formatNumber";
 import type { FormAction } from "../clientsPage/clientActions";
-import Card from "../shared/cards/Card";
 import Disclosure from "../shared/disclosure/Disclosure";
 import MainLink from "../shared/links/MainLink";
 import Notification from "../shared/notification/Notification";
-import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import FinanceTabs from "./FinanceTabs";
 import {
@@ -18,6 +16,7 @@ import {
   UsdRateForm,
 } from "./MonthForms";
 import MonthNav from "./MonthNav";
+import KpiCard from "../shared/cards/KpiCard";
 
 export interface MonthActions {
   saveEntries: FormAction;
@@ -74,17 +73,15 @@ export default function MonthPageContent({ data, actions }: MonthPageContentProp
 
       <section aria-labelledby="month-result" className="flex flex-col gap-3">
         <SectionTitle id="month-result">Результат</SectionTitle>
-        <Card className="flex flex-col gap-1">
-          <Text variant="label">Разом</Text>
-          <Text variant="kpi" className="font-extrabold">
-            {formatMoney(report.total.result / 100)}
-          </Text>
-          <Text variant="muted">
-            Доходи {formatMoney(report.total.income / 100)}, витрати{" "}
-            {formatMoney(report.total.costs / 100)}.
-          </Text>
-          <MainLink href={`/finance/report?month=${month}`}>Докладний звіт</MainLink>
-        </Card>
+        <KpiCard
+          accent
+          label="Разом"
+          value={formatMoney(report.total.result / 100)}
+          sub={`Доходи ${formatMoney(report.total.income / 100)}, витрати ${formatMoney(report.total.costs / 100)}.`}
+        />
+        <MainLink href={`/finance/report?month=${month}`} className="w-fit">
+          Докладний звіт
+        </MainLink>
       </section>
 
       {closedAt ? (
