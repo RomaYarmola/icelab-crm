@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
+import RefreshIcon from "../shared/icons/RefreshIcon";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 
@@ -24,9 +25,10 @@ export default function ConnectionCheck({ action, disabled }: ConnectionCheckPro
         variant="outline"
         disabled={disabled}
         isLoading={isPending}
+        icon={<RefreshIcon className="size-5" />}
         loadingText="Перевіряємо…"
       >
-        Перевірити з’єднання
+        Перевірити
       </MainButton>
     </Form>
   );

@@ -673,4 +673,14 @@ describe("курсор і фокус", () => {
     expect(directories).toContain("titleAside=");
     expect(directories).toContain("<PencilIcon");
   });
+
+  it("«Нова Пошта» й «Прийом заявок» як у прототипі (D338, D339)", () => {
+    const np = read("src/components/npPage/NpSettingsContent.tsx");
+    expect(np).toContain("StatusValue");
+    expect(np).toContain("<DetailList");
+    expect(read("src/components/npPage/EmptyWeightForm.tsx")).toContain('unit="кг"');
+    const intake = read("src/components/intakePage/IntakeContent.tsx");
+    expect(intake.indexOf('id="intake-users"')).toBeLessThan(intake.indexOf('id="intake-bot"'));
+    expect(intake).toContain('trigger="icon"');
+  });
 });

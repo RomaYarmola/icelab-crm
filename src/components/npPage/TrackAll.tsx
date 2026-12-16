@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import MainButton from "../shared/buttons/MainButton";
+import RefreshIcon from "../shared/icons/RefreshIcon";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import type { NpActions } from "./npTypes";
@@ -24,9 +25,10 @@ export default function TrackAll({
         variant="outline"
         disabled={disabled}
         isLoading={isPending}
+        icon={<RefreshIcon className="size-5" />}
         loadingText="Оновлюємо…"
       >
-        Оновити статуси зараз
+        Оновити
       </MainButton>
     </Form>
   );
