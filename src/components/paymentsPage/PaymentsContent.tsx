@@ -10,6 +10,7 @@ import TabLinks from "../shared/tabs/TabLinks";
 import DebtsTab from "./DebtsTab";
 import PaymentLinkSettings from "./PaymentLinkSettings";
 import ImportTab from "./ImportTab";
+import { PAYMENTS_CONTROLS_ID } from "./paymentsControls";
 import QueueTab from "./QueueTab";
 import RequisitesForm from "./RequisitesForm";
 import SummaryTab from "./SummaryTab";
@@ -63,8 +64,8 @@ export default function PaymentsContent({
   actions,
 }: PaymentsContentProps) {
   const syncAction: FormAction = actions.sync;
-  const tabs: { id: PaymentTab; label: string }[] = [
-    { id: "queue", label: queueCount > 0 ? `Нерозпізнані · ${queueCount}` : "Нерозпізнані" },
+  const tabs: { id: PaymentTab; label: string; count?: number }[] = [
+    { id: "queue", label: "Нерозпізнані", count: queueCount },
     { id: "statement", label: "Виписка" },
     { id: "debts", label: "Борги" },
     { id: "summary", label: "Зведення" },
@@ -73,11 +74,15 @@ export default function PaymentsContent({
   ];
   return (
     <div className="flex flex-col gap-6">
-      <TabLinks
-        label="Розділи оплат"
-        activeId={params.tab}
-        items={tabs.map((tab) => ({ ...tab, href: `/payments?tab=${tab.id}` }))}
-      />
+      {/* Вкладки й перемикач вигляду списку в одному рядку, як у прототипі (D326). */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <TabLinks
+          label="Розділи оплат"
+          activeId={params.tab}
+          items={tabs.map((tab) => ({ ...tab, href: `/payments?tab=${tab.id}` }))}
+        />
+        <div id={PAYMENTS_CONTROLS_ID} className="flex shrink-0 items-center empty:hidden" />
+      </div>
       {params.tab === "queue" && queue ? <QueueTab items={queue} actions={actions} /> : null}
       {params.tab === "statement" && statement ? (
         <StatementTab

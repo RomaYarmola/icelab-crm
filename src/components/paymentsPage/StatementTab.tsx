@@ -5,6 +5,7 @@ import { PAYMENT_PARAMS, type PaymentParams } from "@/utils/paymentParams";
 import EmptyState from "../shared/emptyState/EmptyState";
 import Text from "../shared/texts/Text";
 import { RestoreForm, ReasonForm } from "./MatchForms";
+import { PAYMENTS_CONTROLS_ID } from "./paymentsControls";
 import RowList from "../shared/rowList/RowList";
 import PaymentCard from "./PaymentCard";
 import type { PaymentActions } from "./paymentTypes";
@@ -58,7 +59,7 @@ export default function StatementTab({
           description={activeFilters > 0 ? "Змініть фільтри." : "Виписка ще порожня."}
         />
       ) : (
-        <RowList label="Виписка" storageKey="pay">
+        <RowList label="Виписка" storageKey="pay" switchSlotId={PAYMENTS_CONTROLS_ID}>
           {statement.rows.map((payment) =>
             payment.matchStatus !== "ignored" && !(canUnmatch && payment.matches.length > 0) ? (
               <PaymentCard key={payment.id} payment={payment} />

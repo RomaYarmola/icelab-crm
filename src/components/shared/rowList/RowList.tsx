@@ -2,6 +2,7 @@
 
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
+import SlotPortal from "../slot/SlotPortal";
 import ViewSwitch, { useListView } from "../table/ViewSwitch";
 
 type RowListView = "list" | "cards";
@@ -17,6 +18,11 @@ interface RowListProps {
   toolbar?: ReactNode;
   /** Без перемикача: коли він уже є в спільному рядку над кількома списками. */
   isSwitchHidden?: boolean;
+  /**
+   * Місце для перемикача вище на сторінці (рядок вкладок, як у прототипі, D326): перемикач
+   * переноситься туди, а власного рядка над списком немає.
+   */
+  switchSlotId?: string;
   /** Рядки `RowItem`. */
   children: ReactNode;
 }
@@ -32,14 +38,24 @@ export default function RowList({
   fallback = "list",
   toolbar,
   isSwitchHidden = false,
+  switchSlotId,
   children,
 }: RowListProps) {
   const [stored, setView] = useListView(storageKey, fallback);
   const view: RowListView = stored === "cards" ? "cards" : "list";
 
+  const switchInSlot = switchSlotId && !isSwitchHidden && !toolbar;
+
   return (
     <div className="flex flex-col gap-3">
-      {toolbar || !isSwitchHidden ? (
+      {switchInSlot ? (
+        <SlotPortal id={switchSlotId}>
+          <span className="hidden md:flex">
+            <ViewSwitch views={["list", "cards"]} value={view} onChange={setView} />
+          </span>
+        </SlotPortal>
+      ) : null}
+      {!switchInSlot && (toolbar || !isSwitchHidden) ? (
         <div
           className={cn("items-center justify-between gap-3", toolbar ? "flex" : "hidden md:flex")}
         >
