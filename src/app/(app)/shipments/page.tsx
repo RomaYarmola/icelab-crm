@@ -9,7 +9,7 @@ import { listShipmentDay } from "@/server/np/shipment-day";
 import { todayIso } from "@/utils/isoDate";
 import { parseDayParam } from "@/utils/productionParams";
 
-export const metadata: Metadata = { title: "ТТН на день" };
+export const metadata: Metadata = { title: "Накладні" };
 
 /**
  * «ТТН на день» (ТЗ 6.8): замовлення Нової Пошти на дату з адресою, вагою й тим, чого бракує.
