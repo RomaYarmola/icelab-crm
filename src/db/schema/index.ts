@@ -14,3 +14,4 @@ export * from "./np";
 export * from "./orders";
 export * from "./reference";
 export * from "./reminders";
+export * from "./sales-plans";

@@ -288,6 +288,19 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       ...SYSTEM_FIELDS,
     },
   },
+  sales_plans: {
+    label: "План продажів",
+    section: "settings",
+    noun: "план продажів",
+    fields: {
+      id: hidden("Ідентифікатор"),
+      month: date("Місяць"),
+      location_id: ref("Локація", "location"),
+      kg: kg("План, кг"),
+      created_by: hidden("Автор"),
+      ...SYSTEM_FIELDS,
+    },
+  },
   commission_rates: {
     label: "Ставка комісійних",
     section: "finance",

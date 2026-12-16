@@ -56,6 +56,7 @@ const EXPECTED_TABLE_NAMES = [
   "profiles",
   "regions",
   "reminders",
+  "sales_plans",
   "settings",
   "shipment_returns",
   "shipments",

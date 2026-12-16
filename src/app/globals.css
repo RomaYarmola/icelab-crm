@@ -128,6 +128,13 @@
   --color-green-soft: #e8f6ee;
   --color-amber-soft: #fff4e0;
 
+  /* Графік «План і факт» (D322), як у прототипі аналітики: план стовпчиками, поточний місяць
+     темніше, факт червоною лінією, минулий рік сірою пунктирною. */
+  --color-chart-plan: #a7dbbc;
+  --color-chart-plan-current: #5fb884;
+  --color-chart-fact: #d9443a;
+  --color-chart-last-year: #9aa8bc;
+
   /* Колір фокуса: кільце навколо елемента і рамка поля мають один колір. */
   --color-blue-focus: rgb(18 86 163 / 0.28);
 

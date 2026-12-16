@@ -5,6 +5,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { readText, runFormAction } from "@/server/form-state";
 import { setClientOneTime, setInactiveDays } from "@/server/inactive";
+import { saveSalesPlan } from "@/server/sales-plan";
 import { dismissReminder, setBoxReminderDays, setReturnReminderDays } from "@/server/reminders";
 import type { FormState } from "@/utils/formState";
 
@@ -88,5 +89,26 @@ export async function saveReturnDaysAction(
       refresh();
     },
     { success: "Поріг збережено.", values },
+  );
+}
+
+/** План продажів локації на рік (D322, лише власник: перевіряє сервер). */
+export async function saveSalesPlanAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  const kg = Array.from({ length: 12 }, (_, index) => readText(formData, `kg${index}`));
+  const values = Object.fromEntries(kg.map((value, index) => [`kg${index}`, value]));
+  return runFormAction(
+    async () => {
+      await saveSalesPlan(getDb(), actor, {
+        year: Number(readText(formData, "year")),
+        locationId: readText(formData, "locationId"),
+        kg,
+      });
+      refresh();
+    },
+    { success: "План збережено.", values },
   );
 }

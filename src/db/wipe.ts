@@ -68,6 +68,7 @@ export const STAGING_KEEP_TABLES = [
   "products",
   "profiles",
   "regions",
+  "sales_plans",
   "settings",
   "telegram_link_codes",
   "telegram_sessions",

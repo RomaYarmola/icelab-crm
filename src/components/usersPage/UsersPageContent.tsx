@@ -2,6 +2,7 @@ import Fab from "../shared/buttons/Fab";
 import ButtonLink from "../shared/buttons/ButtonLink";
 import FilterChips from "../shared/chips/FilterChips";
 import type { UserListItem } from "@/server/users";
+import RolesOverview, { type RoleOverview } from "./RolesOverview";
 import UsersList from "./UsersList";
 
 interface UsersPageContentProps {
@@ -10,10 +11,12 @@ interface UsersPageContentProps {
   roles: { value: string; label: string; count: number }[];
   /** Скільки користувачів усього, для «Усі». */
   total: number;
+  /** «Ролі й доступ» під списком (D322); у каталозі `/ui-kit` немає. */
+  overview?: RoleOverview[];
 }
 
-/** Екран «Користувачі»: «Новий користувач», фільтр за роллю і список. */
-export default function UsersPageContent({ users, roles, total }: UsersPageContentProps) {
+/** Екран «Користувачі»: «Новий користувач», фільтр за роллю, список і «Ролі й доступ». */
+export default function UsersPageContent({ users, roles, total, overview }: UsersPageContentProps) {
   return (
     <div className="flex flex-col gap-4">
       {/* На телефоні нового користувача відкриває кругла кнопка «+» (D320). */}
@@ -31,6 +34,7 @@ export default function UsersPageContent({ users, roles, total }: UsersPageConte
         options={roles}
       />
       <UsersList users={users} />
+      {overview ? <RolesOverview roles={overview} /> : null}
     </div>
   );
 }
