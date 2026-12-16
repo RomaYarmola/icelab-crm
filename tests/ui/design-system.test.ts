@@ -392,4 +392,40 @@ describe("курсор і фокус", () => {
     expect(view).toContain("icelab-view-");
     expect(view).toContain("hidden md:inline-flex");
   });
+
+  it("списки рядками з перемикачем «список / картки» (D318)", () => {
+    // Як у прототипі: той самий рядок і в списку, і в картці, вибір пам'ятає пристрій.
+    for (const [file, key] of [
+      ["src/components/clientsPage/ClientsList.tsx", "clients"],
+      ["src/components/usersPage/UsersList.tsx", "users"],
+      ["src/components/auditPage/AuditList.tsx", "journal"],
+      ["src/components/intakePage/IntakeContent.tsx", "intake"],
+      ["src/components/cashPage/CashPageContent.tsx", "cash"],
+      ["src/components/paymentsPage/QueueTab.tsx", "pay"],
+      ["src/components/paymentsPage/StatementTab.tsx", "pay"],
+      ["src/components/paymentsPage/SummaryTab.tsx", "pay"],
+      ["src/components/boxesPage/BoxesPageContent.tsx", "box"],
+      ["src/components/boxesPage/BoxReturnsContent.tsx", "box"],
+      ["src/components/shipmentsPage/ShipmentDayList.tsx", "ttn"],
+    ] as const) {
+      expect(read(file), file).toContain(`storageKey="${key}"`);
+    }
+    for (const file of [
+      "src/components/clientsPage/ClientListRow.tsx",
+      "src/components/auditPage/AuditEntryCard.tsx",
+      "src/components/cashPage/CashOrderCard.tsx",
+      "src/components/paymentsPage/PaymentCard.tsx",
+      "src/components/boxesPage/DebtRows.tsx",
+      "src/components/productionPage/ProductionRow.tsx",
+      "src/components/draftsPage/DraftsContent.tsx",
+    ]) {
+      expect(read(file), file).toContain("<RowItem");
+    }
+    // Цех: вигляд «список» лише на комп'ютері й не на стіні.
+    const board = read("src/components/productionPage/ProductionBoard.tsx");
+    expect(board).toContain('useListView("production", "cards")');
+    expect(board).toContain('view === "list" && !wall');
+    // На телефоні завжди картки: вигляд «список» вмикається лише від md.
+    expect(read("src/components/shared/rowList/RowList.tsx")).toContain("md:data-[view=list]:flex");
+  });
 });

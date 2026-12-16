@@ -24,6 +24,8 @@ interface OrderTransitionFormProps {
   variant?: "fill" | "outline";
   /** Розмір кнопки: на екрані виробництва `lg` (від 56 px). */
   size?: "lg" | "md" | "sm";
+  /** Кнопка на всю ширину (типово); `false` для рядка списку. */
+  fullWidth?: boolean;
 }
 
 /**
@@ -39,6 +41,7 @@ export default function OrderTransitionForm({
   noteLabel = "Причина",
   variant = "outline",
   size = "md",
+  fullWidth = true,
 }: OrderTransitionFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
 
@@ -60,6 +63,7 @@ export default function OrderTransitionForm({
         type="submit"
         variant={variant}
         size={size}
+        fullWidth={fullWidth}
         isLoading={isPending}
         loadingText="Зберігаємо…"
       >

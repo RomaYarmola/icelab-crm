@@ -6,6 +6,7 @@ import ScreenHint from "../shared/hint/ScreenHint";
 import Notification from "../shared/notification/Notification";
 import SubTitle from "../shared/titles/SubTitle";
 import ProductionDayNav from "../productionPage/ProductionDayNav";
+import RowList from "../shared/rowList/RowList";
 import CashOrderCard from "./CashOrderCard";
 import type { CashActions } from "./cashTypes";
 import CashSummary from "./CashSummary";
@@ -63,7 +64,7 @@ export default function CashPageContent({
             description="Тут з'являються підтверджені замовлення зі способом оплати «Готівка»."
           />
         ) : (
-          <ul className="flex flex-col gap-4">
+          <RowList label="Замовлення з готівкою" storageKey="cash">
             {day.orders.map((order) => (
               <CashOrderCard
                 key={order.id}
@@ -74,7 +75,7 @@ export default function CashPageContent({
                 actions={actions}
               />
             ))}
-          </ul>
+          </RowList>
         )}
       </section>
     </div>

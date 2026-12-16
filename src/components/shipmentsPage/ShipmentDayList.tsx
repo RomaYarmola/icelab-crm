@@ -7,8 +7,11 @@ import type { ShipmentStepResult } from "@/app/(app)/shipments/actions";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/constants/constants";
 import type { ShipmentDayRow } from "@/server/np/shipment-day";
 import MainButton from "../shared/buttons/MainButton";
+import CheckboxMark from "../shared/customizedInput/CheckboxMark";
+import ParcelIcon from "../shared/icons/ParcelIcon";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import Tag from "../shared/chips/Tag";
-import Checkbox from "../shared/customizedInput/Checkbox";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
@@ -224,68 +227,90 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
         </section>
       ) : null}
 
-      <ul className="grid gap-3 lg:grid-cols-2">
-        {rows.map((row) => (
-          <li key={row.orderId} className={getCardClassName({ className: "flex flex-col gap-2" })}>
-            <div className="flex items-start justify-between gap-3">
-              <Link
-                href={`/orders/${row.orderId}`}
-                className="min-w-0 text-h2 break-words text-navy underline-offset-2 lg:hover:underline"
-              >
-                {row.clientName}
-                {row.number ? ` · № ${row.number}` : ""}
-              </Link>
-              <Tag className="shrink-0">
-                {row.shipment
-                  ? row.shipment.statusLabel
-                  : ORDER_STATUS_LABELS[row.status as OrderStatus]}
-              </Tag>
-            </div>
-            <Text variant="muted">{row.addressText}</Text>
-            {row.recipient ? <Text variant="muted">{row.recipient}</Text> : null}
-            <Text variant="muted">
-              {row.weightKg.toLocaleString("uk-UA")} кг, місць {row.seats}
-            </Text>
-            {row.shipment?.ttnNumber ? (
-              <Text variant="label">ТТН {row.shipment.ttnNumber}</Text>
-            ) : null}
-            {row.shipment?.errorText && !row.shipment.ttnNumber ? (
-              <Notification variant="error">{row.shipment.errorText}</Notification>
-            ) : null}
-            {row.shipment && ["refused", "returning", "returned"].includes(row.shipment.status) ? (
-              <Notification variant="warning">
-                Посилка повертається або одержувач відмовився. Зв’яжіться з клієнтом.
-              </Notification>
-            ) : null}
-            {row.blockers.length > 0 ? (
-              <Notification variant={row.needsAddress ? "warning" : "info"}>
-                <ul className="flex list-disc flex-col gap-1 pl-5">
-                  {row.blockers.map((blocker) => (
-                    <li key={blocker}>{blocker}</li>
-                  ))}
-                </ul>
-                {row.needsAddress ? (
-                  <Link
-                    href={`/clients/${row.clientId}?tab=addresses`}
-                    className="mt-2 inline-block font-semibold underline"
-                  >
-                    Підібрати адресу
-                  </Link>
-                ) : null}
-              </Notification>
-            ) : null}
-            {row.selectable ? (
-              <Checkbox
-                name={`order-${row.orderId}`}
-                label="Створити ТТН"
-                checked={selected.has(row.orderId)}
-                disabled={isRunning}
-                onChange={(event) => toggle(row.orderId, event.target.checked)}
-              />
-            ) : null}
-          </li>
-        ))}
-      </ul>
+      <RowList label="Відправки Новою Поштою" storageKey="ttn">
+        {rows.map((row) => {
+          const status = row.shipment
+            ? row.shipment.statusLabel
+            : ORDER_STATUS_LABELS[row.status as OrderStatus];
+          const isReturning =
+            row.shipment && ["refused", "returning", "returned"].includes(row.shipment.status);
+          const hasError = Boolean(row.shipment?.errorText && !row.shipment.ttnNumber);
+          return (
+            <RowItem
+              key={row.orderId}
+              href={`/orders/${row.orderId}`}
+              isPicked={selected.has(row.orderId)}
+              control={
+                row.selectable ? (
+                  <CheckboxMark
+                    name={`order-${row.orderId}`}
+                    aria-label={`Створити ТТН: ${row.clientName}`}
+                    checked={selected.has(row.orderId)}
+                    disabled={isRunning}
+                    onChange={(event) => toggle(row.orderId, event.target.checked)}
+                  />
+                ) : undefined
+              }
+              avatar={row.selectable ? undefined : <ParcelIcon className="size-4.5" />}
+              title={row.clientName}
+              code={row.number ? `№ ${row.number}` : undefined}
+              lines={[
+                row.addressText,
+                [row.recipient, `${row.weightKg.toLocaleString("uk-UA")} кг, місць ${row.seats}`]
+                  .filter(Boolean)
+                  .join(" · "),
+                ...(row.shipment?.ttnNumber
+                  ? [
+                      <b key="ttn" className="font-semibold text-navy">
+                        ТТН {row.shipment.ttnNumber}
+                      </b>,
+                    ]
+                  : []),
+              ]}
+              side={
+                <Tag
+                  variant={
+                    hasError || isReturning ? "red" : row.shipment?.ttnNumber ? "green" : "amber"
+                  }
+                >
+                  {status}
+                </Tag>
+              }
+              below={
+                hasError || isReturning || row.blockers.length > 0 ? (
+                  <div className="flex flex-col gap-2">
+                    {hasError ? (
+                      <Notification variant="error">{row.shipment!.errorText}</Notification>
+                    ) : null}
+                    {isReturning ? (
+                      <Notification variant="warning">
+                        Посилка повертається або одержувач відмовився. Зв’яжіться з клієнтом.
+                      </Notification>
+                    ) : null}
+                    {row.blockers.length > 0 ? (
+                      <Notification variant={row.needsAddress ? "warning" : "info"}>
+                        <ul className="flex list-disc flex-col gap-1 pl-5">
+                          {row.blockers.map((blocker) => (
+                            <li key={blocker}>{blocker}</li>
+                          ))}
+                        </ul>
+                        {row.needsAddress ? (
+                          <Link
+                            href={`/clients/${row.clientId}?tab=addresses`}
+                            className="mt-2 inline-block font-semibold underline"
+                          >
+                            Підібрати адресу
+                          </Link>
+                        ) : null}
+                      </Notification>
+                    ) : null}
+                  </div>
+                ) : null
+              }
+            />
+          );
+        })}
+      </RowList>
     </div>
   );
 }

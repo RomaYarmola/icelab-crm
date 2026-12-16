@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { BOX_STATUS_LABELS } from "@/server/box-rules";
 import type { BoxListItem } from "@/server/boxes";
 import {
@@ -19,9 +18,10 @@ import EmptyState from "../shared/emptyState/EmptyState";
 import Disclosure from "../shared/disclosure/Disclosure";
 import FilterSelect from "../shared/search/FilterSelect";
 import SearchField from "../shared/search/SearchField";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
+import { BOX_STATUS_VARIANTS } from "./boxStatusVariants";
 import Tag from "../shared/chips/Tag";
-import Text from "../shared/texts/Text";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxesPageContentProps {
   items: BoxListItem[];
@@ -94,34 +94,25 @@ export default function BoxesPageContent({
           }
         />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <RowList label="Реєстр боксів" storageKey="box">
           {items.map((box) => (
-            <li key={box.id}>
-              <Link
-                href={`/boxes/${box.code}`}
-                className={getCardClassName({
-                  interactive: true,
-                  className: "flex flex-col gap-1",
-                })}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-h2 text-navy">{box.code}</span>
-                  <Tag>{box.statusLabel}</Tag>
-                </div>
-                <Text variant="muted">
-                  {box.boxTypeName}
-                  {showLocation ? ` · ${box.locationName}` : ""}
-                </Text>
-                {box.clientName ? (
-                  <Text>
-                    {box.clientName}
-                    {box.issuedAt ? `, з ${formatIsoDate(box.issuedAt.slice(0, 10))}` : ""}
-                  </Text>
-                ) : null}
-              </Link>
-            </li>
+            <RowItem
+              key={box.id}
+              href={`/boxes/${box.code}`}
+              avatar={<BoxIcon className="size-4.5" />}
+              title={box.code}
+              lines={[
+                `${box.boxTypeName}${showLocation ? ` · ${box.locationName}` : ""}`,
+                ...(box.clientName
+                  ? [
+                      `${box.clientName}${box.issuedAt ? `, з ${formatIsoDate(box.issuedAt.slice(0, 10))}` : ""}`,
+                    ]
+                  : []),
+              ]}
+              side={<Tag variant={BOX_STATUS_VARIANTS[box.status]}>{box.statusLabel}</Tag>}
+            />
           ))}
-        </ul>
+        </RowList>
       )}
       {hasMore ? (
         <ButtonLink href={boxListHref(filters, filters.shown + BOX_PAGE_STEP)} variant="outline">

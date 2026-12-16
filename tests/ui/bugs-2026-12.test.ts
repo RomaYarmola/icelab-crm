@@ -95,12 +95,14 @@ describe("ручне тестування 12.2026: екрани", () => {
   });
 
   it("Н3: посилання мають область натискання від 44 px (Chip.tsx не змінюємо, D257)", () => {
-    for (const file of [
-      "src/components/ordersPage/ClientPicker.tsx",
-      "src/components/auditPage/AuditEntryCard.tsx",
-    ]) {
-      expect(read(file), file).toMatch(/<MainLink[^>]*className="[^"]*min-h-11/);
-    }
+    expect(read("src/components/ordersPage/ClientPicker.tsx")).toMatch(
+      /<MainLink[^>]*className="[^"]*min-h-11/,
+    );
+    // Запис журналу веде на замовлення всім рядком (D318): посилання розтягнуте на рядок від 64 px.
+    expect(read("src/components/auditPage/AuditEntryCard.tsx")).toContain("href={showSubject");
+    expect(read("src/components/shared/rowList/RowItem.tsx")).toContain(
+      "after:absolute after:inset-0",
+    );
     // Місяці перемикають круглі стрілки 44 px спільного PeriodNav (D313).
     expect(read("src/components/financePage/MonthNav.tsx")).toContain("<PeriodNav");
     expect(read("src/components/shared/navigation/PeriodNav.tsx")).toContain(

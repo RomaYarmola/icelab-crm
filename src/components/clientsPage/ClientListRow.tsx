@@ -1,30 +1,35 @@
-import Link from "next/link";
 import type { ClientListItem } from "@/server/client-views";
 import { formatPhone } from "@/utils/phone";
 import Tag from "../shared/chips/Tag";
-import Text from "../shared/texts/Text";
-import SubTitle from "../shared/titles/SubTitle";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
+import RowItem from "../shared/rowList/RowItem";
 
-/** Рядок списку клієнтів: код, назва, статус, менеджер і основний телефон. Веде на картку. */
+/** Рядок списку клієнтів (D318): назва з кодом, статус, менеджер і основний телефон. Веде на картку. */
 export default function ClientListRow({ client }: { client: ClientListItem }) {
-  const details = [client.statusName, client.managerName].filter(Boolean).join(" · ");
+  const details = [client.statusName, client.managerName, formatPhoneOrNull(client.primaryPhone)]
+    .filter(Boolean)
+    .join(" · ");
+  const tags = [
+    client.isOneTime ? <Tag key="once">Разовий</Tag> : null,
+    client.isDeleted ? (
+      <Tag key="deleted" variant="red">
+        Видалено
+      </Tag>
+    ) : null,
+  ].filter(Boolean);
 
   return (
-    <li>
-      <Link
-        href={`/clients/${client.id}`}
-        className={getCardClassName({ interactive: true, className: "flex flex-col gap-1" })}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <SubTitle className="min-w-0 break-words">{client.name}</SubTitle>
-          <Tag className="shrink-0">{client.code}</Tag>
-        </div>
-        {details ? <Text variant="muted">{details}</Text> : null}
-        {client.primaryPhone ? <Text>{formatPhone(client.primaryPhone)}</Text> : null}
-        {client.isOneTime ? <Tag className="w-fit">Разовий</Tag> : null}
-        {client.isDeleted ? <Tag className="w-fit">Видалено</Tag> : null}
-      </Link>
-    </li>
+    <RowItem
+      href={`/clients/${client.id}`}
+      avatar={client.name.slice(0, 1)}
+      title={client.name}
+      code={client.code}
+      lines={details ? [details] : []}
+      side={tags.length > 0 ? tags : null}
+      isMuted={client.isDeleted}
+    />
   );
+}
+
+function formatPhoneOrNull(phone: string | null) {
+  return phone ? formatPhone(phone) : null;
 }

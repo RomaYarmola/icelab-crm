@@ -17,6 +17,10 @@ import { useDeviceFlag, useProductionSort, writeDeviceFlag } from "./deviceSetti
 import DeviceToggles from "./DeviceToggles";
 import MarkAllSeenForm from "./MarkAllSeenForm";
 import ProductionCard from "./ProductionCard";
+import { cn } from "@/utils/cn";
+import ProductionRow from "./ProductionRow";
+import { rowListClassName } from "../shared/rowList/RowList";
+import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
 import ProductionSortControl from "./ProductionSortControl";
 import type { ProductionActions } from "./productionTypes";
 import { useProductionLive } from "./useProductionLive";
@@ -65,6 +69,9 @@ export default function ProductionBoard({
   // Сервер віддає порядок за ТЗ (нові зверху); вибраний на пристрої порядок застосовуємо тут.
   const orderedCards = useMemo(() => sortProductionQueue(cards, sortMode), [cards, sortMode]);
   const wake = useWakeLock(wall);
+  // Вигляд «список» лише на комп'ютері й не на стіні (D318): планшет у цеху завжди з картками.
+  const [view, setView] = useListView("production", "cards");
+  const isList = view === "list" && !wall;
 
   // Підсвічені «нові»: усе, що було новим при будь-якому показі, поки екран відкритий.
   const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(
@@ -153,6 +160,13 @@ export default function ProductionBoard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <ProductionSortControl mode={sortMode} onChange={setSortMode} />
+          {wall ? null : (
+            <ViewSwitch
+              views={["cards", "list"]}
+              value={view === "list" ? "list" : "cards"}
+              onChange={setView}
+            />
+          )}
           <DeviceToggles />
         </div>
         {canWork && !wall && newCount > 0 ? (
@@ -165,26 +179,50 @@ export default function ProductionBoard({
           title={isToday ? "На сьогодні замовлень немає" : "На цей день замовлень немає"}
         />
       ) : (
-        <ul
-          className={
-            wall
-              ? "grid gap-4 lg:grid-cols-2 2xl:grid-cols-3"
-              : "flex flex-col gap-3 lg:grid lg:grid-cols-2"
-          }
-        >
-          {orderedCards.map((card) => (
-            <ProductionCard
-              key={card.id}
-              card={card}
-              highlighted={card.isNew || highlighted.has(card.id)}
-              wall={wall}
-              canWork={canWork}
-              canEdit={canEdit}
-              showLocation={showLocation}
-              actions={actions}
-            />
-          ))}
-        </ul>
+        <>
+          {isList ? (
+            <ul
+              aria-label="Замовлення цеху"
+              data-view="list"
+              className={cn(rowListClassName, "hidden md:flex")}
+            >
+              {orderedCards.map((card) => (
+                <ProductionRow
+                  key={card.id}
+                  card={card}
+                  highlighted={card.isNew || highlighted.has(card.id)}
+                  canWork={canWork}
+                  canEdit={canEdit}
+                  showLocation={showLocation}
+                  actions={actions}
+                />
+              ))}
+            </ul>
+          ) : null}
+          <ul
+            className={
+              wall
+                ? "grid gap-4 lg:grid-cols-2 2xl:grid-cols-3"
+                : // У вигляді «список» картки лишаються лише на телефоні.
+                  isList
+                  ? "flex flex-col gap-3 md:hidden"
+                  : "flex flex-col gap-3 lg:grid lg:grid-cols-2"
+            }
+          >
+            {orderedCards.map((card) => (
+              <ProductionCard
+                key={card.id}
+                card={card}
+                highlighted={card.isNew || highlighted.has(card.id)}
+                wall={wall}
+                canWork={canWork}
+                canEdit={canEdit}
+                showLocation={showLocation}
+                actions={actions}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

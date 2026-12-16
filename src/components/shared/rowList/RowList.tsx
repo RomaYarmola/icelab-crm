@@ -1,0 +1,69 @@
+"use client";
+
+import { ReactNode } from "react";
+import { cn } from "@/utils/cn";
+import ViewSwitch, { useListView } from "../table/ViewSwitch";
+
+type RowListView = "list" | "cards";
+
+interface RowListProps {
+  /** Назва списку для екранних читалок. */
+  label: string;
+  /** Ключ збереженого вигляду на пристрої: «clients», «users». */
+  storageKey: string;
+  /** Типовий вигляд на комп'ютері, поки людина не обрала свій (як у прототипі). */
+  fallback?: RowListView;
+  /** Що стоїть ліворуч від перемикача: заголовок, лічильник, кнопка. */
+  toolbar?: ReactNode;
+  /** Без перемикача: коли він уже є в спільному рядку над кількома списками. */
+  isSwitchHidden?: boolean;
+  /** Рядки `RowItem`. */
+  children: ReactNode;
+}
+
+/**
+ * Список рядками в одній білій панелі або тими самими рядками картками (D318), як `.list` і
+ * `.list.as-cards` у прототипі: один вміст, два вигляди. Вибір пам'ятає пристрій окремо для
+ * кожного списку; на телефоні завжди картки.
+ */
+export default function RowList({
+  label,
+  storageKey,
+  fallback = "list",
+  toolbar,
+  isSwitchHidden = false,
+  children,
+}: RowListProps) {
+  const [stored, setView] = useListView(storageKey, fallback);
+  const view: RowListView = stored === "cards" ? "cards" : "list";
+
+  return (
+    <div className="flex flex-col gap-3">
+      {toolbar || !isSwitchHidden ? (
+        <div
+          className={cn("items-center justify-between gap-3", toolbar ? "flex" : "hidden md:flex")}
+        >
+          <div className="min-w-0">{toolbar}</div>
+          {isSwitchHidden ? null : (
+            <ViewSwitch views={["list", "cards"]} value={view} onChange={setView} />
+          )}
+        </div>
+      ) : null}
+      <ul aria-label={label} data-view={view} className={rowListClassName}>
+        {children}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Панель списку: на телефоні й у вигляді «картки» сітка карток, у вигляді «список» від md одна
+ * біла картка з рядками через тонку лінію.
+ */
+export const rowListClassName = cn(
+  "group/rows grid gap-3 md:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(21.25rem,1fr))]",
+  "md:data-[view=list]:flex md:data-[view=list]:flex-col md:data-[view=list]:gap-0",
+  "md:data-[view=list]:divide-y md:data-[view=list]:divide-grey-border",
+  "md:data-[view=list]:overflow-hidden md:data-[view=list]:rounded-card",
+  "md:data-[view=list]:border md:data-[view=list]:border-grey-border md:data-[view=list]:bg-white",
+);

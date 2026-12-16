@@ -62,7 +62,8 @@ describe("екран виробництва: правила оформлення
   it("головні кнопки цеху 60 px (як «на стіні» в дизайні), решта від 44 px", () => {
     expect(read("src/components/shared/buttons/buttonStyles.ts")).toContain('lg: "min-h-15');
     const actions = read("src/components/productionPage/ProductionCardActions.tsx");
-    expect(actions).toContain('size="lg"');
+    // У картці 60 px; у рядку вигляду «список» на комп'ютері невеликі (D318), область натискання 44 px.
+    expect(actions).toContain('size={compact ? "sm" : "lg"}');
     // Стрілки днів теж не менші за 44 px: спільний PeriodNav з круглими кнопками size-11.
     expect(read("src/components/productionPage/ProductionDayNav.tsx")).toContain("<PeriodNav");
     expect(read("src/components/shared/buttons/buttonStyles.ts")).toContain(

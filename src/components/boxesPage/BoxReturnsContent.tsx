@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { SCREEN_HINTS } from "@/constants/hints";
 import type { PostReturn, PostReturnGroup } from "@/server/np/return-list";
 import { formatIsoDate } from "@/utils/isoDate";
@@ -6,11 +5,11 @@ import Tag from "../shared/chips/Tag";
 import EmptyState from "../shared/emptyState/EmptyState";
 import ScreenHint from "../shared/hint/ScreenHint";
 import BoxIcon from "../shared/icons/BoxIcon";
-import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import BoxesTabs from "./BoxesTabs";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import CopyTextButton from "./CopyTextButton";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxReturnsContentProps {
   groups: PostReturnGroup[];
@@ -44,20 +43,26 @@ export default function BoxReturnsContent({
           description="Тут з'являться «легкі повернення» за накладними, створеними в CRM. Бокси, повернені звичайною відправкою, сюди не потрапляють."
         />
       ) : (
-        groups.map((group) => (
+        groups.map((group, index) => (
           <section
             key={group.locationId}
             aria-labelledby={`returns-${group.locationId}`}
             className="flex flex-col gap-3"
           >
-            <SectionTitle id={`returns-${group.locationId}`}>
-              {group.locationName} · {group.items.length}
-            </SectionTitle>
-            <ul className="flex flex-col gap-3">
+            <RowList
+              label={`На пошті: ${group.locationName}`}
+              storageKey="box"
+              isSwitchHidden={index > 0}
+              toolbar={
+                <SectionTitle id={`returns-${group.locationId}`}>
+                  {group.locationName} · {group.items.length}
+                </SectionTitle>
+              }
+            >
               {group.items.map((item) => (
                 <ReturnRow key={item.id} item={item} canOpenClient={canOpenClient} />
               ))}
-            </ul>
+            </RowList>
           </section>
         ))
       )}
@@ -69,47 +74,32 @@ function ReturnRow({ item, canOpenClient }: { item: PostReturn; canOpenClient: b
   const warehouse =
     item.warehouseName ?? (item.warehouseNumber ? `Відділення №${item.warehouseNumber}` : null);
   return (
-    <li className={getCardClassName({ className: "flex flex-col gap-2" })}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {canOpenClient ? (
-            <Link
-              href={`/clients/${item.clientId}?tab=boxes`}
-              className="text-h2 break-words text-navy underline-offset-2 lg:hover:underline"
-            >
-              {item.clientName}
-            </Link>
-          ) : (
-            <span className="text-h2 break-words text-navy">{item.clientName}</span>
-          )}
-          <Text variant="muted">
-            Замовлення № {item.orderNumber}
-            {item.boxSummary ? ` · ${item.boxSummary}` : ""}
-          </Text>
-          {item.boxCodes.length > 0 ? (
-            <Text variant="muted">{item.boxCodes.join(", ")}</Text>
-          ) : null}
-        </div>
-        {item.waitingDays !== null ? <Tag>{item.waitingDays} дн.</Tag> : null}
-      </div>
-      <Text>
-        <span className="font-semibold">{STATE_LABELS[item.state]}</span>
-        {item.state === "transit" && item.statusText ? `: ${item.statusText}` : ""}
-      </Text>
-      {item.city || warehouse ? (
-        <Text>{[item.city, warehouse].filter(Boolean).join(", ")}</Text>
-      ) : null}
-      {item.paidStorageDay ? (
-        <p
-          className={item.urgent ? "text-body font-semibold text-red-error" : "text-body text-navy"}
-        >
-          Платне зберігання з {formatIsoDate(item.paidStorageDay)}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-body font-semibold text-navy">ТТН {item.ttnNumber}</span>
-        <CopyTextButton text={item.ttnNumber}>Копіювати номер</CopyTextButton>
-      </div>
-    </li>
+    <RowItem
+      avatar={<BoxIcon className="size-4.5" />}
+      title={item.clientName}
+      href={canOpenClient ? `/clients/${item.clientId}?tab=boxes` : undefined}
+      lines={[
+        `Замовлення № ${item.orderNumber}${item.boxSummary ? ` · ${item.boxSummary}` : ""}${item.boxCodes.length > 0 ? ` · ${item.boxCodes.join(", ")}` : ""}`,
+        <>
+          <b className="font-semibold text-navy">{STATE_LABELS[item.state]}</b>
+          {item.state === "transit" && item.statusText ? `: ${item.statusText}` : ""}
+          {item.city || warehouse ? ` · ${[item.city, warehouse].filter(Boolean).join(", ")}` : ""}
+        </>,
+        ...(item.paidStorageDay
+          ? [
+              <span key="storage" className={item.urgent ? "font-semibold text-red-error" : ""}>
+                Платне зберігання з {formatIsoDate(item.paidStorageDay)}
+              </span>,
+            ]
+          : []),
+        `ТТН ${item.ttnNumber}`,
+      ]}
+      side={
+        <>
+          {item.waitingDays !== null ? <Tag>{item.waitingDays} дн.</Tag> : null}
+          <CopyTextButton text={item.ttnNumber}>Копіювати номер</CopyTextButton>
+        </>
+      }
+    />
   );
 }

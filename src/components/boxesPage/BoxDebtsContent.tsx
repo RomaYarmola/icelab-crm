@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { BoxDebtRow, LegacyDebtItem } from "@/server/box-debts";
 import { formatIsoDate } from "@/utils/isoDate";
 import { INLINE_HINTS, SCREEN_HINTS } from "@/constants/hints";
@@ -11,9 +10,10 @@ import EmptyState from "../shared/emptyState/EmptyState";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import BoxesTabs from "./BoxesTabs";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import DebtRows from "./DebtRows";
 import { ResolveLegacyForm } from "./LegacyDebtForms";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxDebtsContentProps {
   rows: BoxDebtRow[];
@@ -64,32 +64,31 @@ export default function BoxDebtsContent({
           <Text variant="muted">
             Бокси без наклейок, які ще в клієнтів. Коли клієнт їх повернув, закрийте борг.
           </Text>
-          <ul className="flex flex-col gap-3">
+          <RowList label="Борги за таблицею" storageKey="box" isSwitchHidden>
             {legacy.map((item) => (
-              <li key={item.id} className={getCardClassName({ className: "flex flex-col gap-2" })}>
-                <Link
-                  href={`/clients/${item.clientId}?tab=boxes`}
-                  className="text-h2 break-words text-navy"
-                >
-                  {item.clientName}
-                </Link>
-                <Text variant="muted">
-                  {item.boxTypeName} · лишилось {item.openCount} з {item.count}
-                  {item.sinceDate ? ` · з ${formatIsoDate(item.sinceDate)}` : ""}
-                </Text>
-                {item.sourceRow ? <Text>{item.sourceRow}</Text> : null}
-                {canResolve ? (
-                  <Disclosure summary={`Закрити ${item.openCount} шт.`}>
-                    <ResolveLegacyForm
-                      action={resolveAction}
-                      id={item.id}
-                      openCount={item.openCount}
-                    />
-                  </Disclosure>
-                ) : null}
-              </li>
+              <RowItem
+                key={item.id}
+                avatar={<BoxIcon className="size-4.5" />}
+                href={`/clients/${item.clientId}?tab=boxes`}
+                title={item.clientName}
+                lines={[
+                  `${item.boxTypeName} · лишилось ${item.openCount} з ${item.count}${item.sinceDate ? ` · з ${formatIsoDate(item.sinceDate)}` : ""}`,
+                  ...(item.sourceRow ? [item.sourceRow] : []),
+                ]}
+                below={
+                  canResolve ? (
+                    <Disclosure variant="plain" summary={`Закрити ${item.openCount} шт.`}>
+                      <ResolveLegacyForm
+                        action={resolveAction}
+                        id={item.id}
+                        openCount={item.openCount}
+                      />
+                    </Disclosure>
+                  ) : null
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         </section>
       ) : null}
     </div>
