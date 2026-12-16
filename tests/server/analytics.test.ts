@@ -55,10 +55,10 @@ describe("панель аналітики (B14, ТЗ 6.11, D204, D205)", () => {
     expect(() => monthRange("x", "2026-01")).toThrow(ValidationError);
   });
 
-  it("параметри адреси: типово 6 місяців; некоректне й задовгий період виправляються", () => {
-    expect(parseAnalyticsParams({}, "2026-11-25")).toEqual({ from: "2026-06", to: "2026-11" });
+  it("параметри адреси: типово з січня року (D331); некоректне й задовгий період виправляються", () => {
+    expect(parseAnalyticsParams({}, "2026-11-25")).toEqual({ from: "2026-01", to: "2026-11" });
     expect(parseAnalyticsParams({ from: "x", to: "y" }, "2026-11-25")).toEqual({
-      from: "2026-06",
+      from: "2026-01",
       to: "2026-11",
     });
     expect(parseAnalyticsParams({ from: "2026-12", to: "2026-03" }, "2026-11-25")).toEqual({

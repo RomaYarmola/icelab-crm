@@ -1,7 +1,7 @@
 /**
  * Стан панелі аналітики в адресі (B14): період «від місяця» й «до місяця». Некоректні значення
- * замінюються на типові (останні 6 місяців), задовгий період обрізається до 24 місяців, тож ручна
- * правка адреси не ламає екран.
+ * замінюються на типові (з січня року до поточного місяця, як у прототипі, D331), задовгий період
+ * обрізається до 24 місяців, тож ручна правка адреси не ламає екран.
  */
 
 export const ANALYTICS_PARAMS = { tab: "tab", from: "from", to: "to" } as const;
@@ -17,7 +17,6 @@ export function parseAnalyticsTab(value: string | string[] | undefined): Analyti
 }
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const DEFAULT_SPAN = 6;
 const MAX_SPAN = 24;
 
 const shift = (month: string, delta: number): string => {
@@ -34,7 +33,7 @@ export function parseAnalyticsParams(raw: RawParams, today: string): { from: str
   const rawTo = first(raw[ANALYTICS_PARAMS.to]);
   const to = rawTo && MONTH.test(rawTo) ? rawTo : current;
   const rawFrom = first(raw[ANALYTICS_PARAMS.from]);
-  let from = rawFrom && MONTH.test(rawFrom) ? rawFrom : shift(to, -(DEFAULT_SPAN - 1));
+  let from = rawFrom && MONTH.test(rawFrom) ? rawFrom : `${to.slice(0, 4)}-01`;
   if (from > to) from = to;
   if (from < shift(to, -(MAX_SPAN - 1))) from = shift(to, -(MAX_SPAN - 1));
   return { from, to };

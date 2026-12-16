@@ -105,7 +105,7 @@ export default function FinancePageContent({ data, actions }: FinancePageContent
         items={data.locations.map((item) => ({
           id: item.code,
           label: item.name,
-          href: `/finance?location=${item.code}`,
+          href: `/finance/co2?location=${item.code}`,
         }))}
       />
 

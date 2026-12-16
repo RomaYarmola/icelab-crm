@@ -32,7 +32,7 @@ export async function addCo2ReceiptAction(
   return runFormAction(
     async () => {
       await addCo2Receipt(getDb(), actor, values);
-      revalidatePath("/finance");
+      revalidatePath("/finance/co2");
     },
     { success: "Прихід збережено.", values },
   );
@@ -53,7 +53,7 @@ export async function addIceWriteoffAction(
   return runFormAction(
     async () => {
       await addIceWriteoff(getDb(), actor, values);
-      revalidatePath("/finance");
+      revalidatePath("/finance/co2");
     },
     { success: "Списання збережено.", values },
   );
@@ -73,7 +73,7 @@ export async function setCo2StockAction(
   return runFormAction(
     async () => {
       await setCo2Stock(getDb(), actor, values);
-      revalidatePath("/finance");
+      revalidatePath("/finance/co2");
     },
     { success: "Залишок виправлено.", values },
   );
@@ -93,7 +93,7 @@ export async function setCo2NormAction(
   return runFormAction(
     async () => {
       await setCo2Norm(getDb(), actor, values);
-      revalidatePath("/finance");
+      revalidatePath("/finance/co2");
     },
     { success: "Норму збережено.", values },
   );
@@ -104,7 +104,7 @@ async function remove(kind: Co2EntryKind, formData: FormData): Promise<FormState
   return runFormAction(
     async () => {
       await deleteCo2Entry(getDb(), actor, kind, readText(formData, "id"));
-      revalidatePath("/finance");
+      revalidatePath("/finance/co2");
     },
     { success: "Запис видалено." },
   );
