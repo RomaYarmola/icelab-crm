@@ -1,5 +1,6 @@
 "use client";
 
+import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import type { ProductionCard as ProductionCardData } from "@/server/production";
@@ -11,7 +12,13 @@ import ButtonLink from "../shared/buttons/ButtonLink";
 import { getButtonClassName } from "../shared/buttons/buttonStyles";
 import StatusChip from "../shared/chips/StatusChip";
 import Tag from "../shared/chips/Tag";
-import DetailList from "../shared/detailList/DetailList";
+import BoxIcon from "../shared/icons/BoxIcon";
+import PersonIcon from "../shared/icons/PersonIcon";
+import PhoneIcon from "../shared/icons/PhoneIcon";
+import PinIcon from "../shared/icons/PinIcon";
+import ScanIcon from "../shared/icons/ScanIcon";
+import TruckIcon from "../shared/icons/TruckIcon";
+import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import ProductionCardActions from "./ProductionCardActions";
 import ProductionEditForm from "./ProductionEditForm";
@@ -35,9 +42,10 @@ interface ProductionCardProps {
 }
 
 /**
- * Картка замовлення на екрані цеху (D63, ТЗ 6.4): клієнт і «виготовити» крупно, тип льоду, тара,
- * куди й коли, коментар. Цін і сум немає. Нове замовлення має кольорову смужку й слово «Нове»,
- * запаковане стоїть внизу сірим; статус завжди підписано словом, не лише кольором.
+ * Картка замовлення на екрані цеху (D63, ТЗ 6.4), як у прототипі (D325): клієнт, код і номер,
+ * «виготовити» крупно з видом льоду, рядки зі значками (як і куди, тара, отримувач), коментар
+ * жовтою плашкою, кнопки дзвінка й маршруту, внизу статус і «Розпочати» / «Готово». Цін і сум
+ * немає. Нове замовлення має зелену рамку й слово «Нове»; статус завжди підписано словом.
  */
 export default function ProductionCard({
   card,
@@ -57,35 +65,48 @@ export default function ProductionCard({
   // Кілька видів льоду (D269): кожен окремим великим рядком, щоб нічого не загубили.
   const several = card.iceLines.length > 1;
   const method = DELIVERY_METHOD_LABELS[card.deliveryMethod];
-  const place = [method, withoutMethodName(method, card.deliveryPlace)].filter(Boolean).join(": ");
+  // Самовивіз: місце (склад); доставка: адреса без повтору назви способу.
+  const where =
+    card.deliveryMethod === "pickup"
+      ? card.deliveryPlace
+      : withoutMethodName(method, card.deliveryPlace);
   const callHref = telHref(card.recipientPhone);
 
-  const details = [
-    ...(!several && (card.iceTypeName || toProduce > 0)
-      ? [{ label: "Лід", value: card.iceTypeName }]
-      : []),
+  // Рядки зі значками, як у прототипі (D325): спосіб і час, куди, тара, отримувач, бокси на продаж.
+  const rows: { key: string; icon: ReactNode; content: ReactNode }[] = [
+    {
+      key: "method",
+      icon: card.deliveryMethod === "pickup" ? <PersonIcon /> : <TruckIcon />,
+      content: (
+        <>
+          <span className="font-semibold text-navy">{method}</span>
+          {card.timeWindow ? ` · ${card.timeWindow}` : ""}
+        </>
+      ),
+    },
+    // Самовивіз без окремого місця дав би той самий підпис двічі.
+    ...(where && where !== method ? [{ key: "where", icon: <PinIcon />, content: where }] : []),
+    ...(boxes ? [{ key: "boxes", icon: <BoxIcon />, content: boxes }] : []),
     ...(card.boxSales.length > 0
       ? [
           {
-            label: "Бокси на продаж",
-            value: card.boxSales.map((sale) => `${sale.name} × ${sale.count}`).join(", "),
+            key: "sales",
+            icon: <BoxIcon />,
+            content: `На продаж: ${card.boxSales.map((sale) => `${sale.name} × ${sale.count}`).join(", ")}`,
           },
         ]
       : []),
     ...card.workshopProducts.map((product) => ({
-      label: product.name,
-      value: `${parseDecimal(String(product.qty))} ${product.unit}`,
+      key: `product-${product.name}`,
+      icon: <BoxIcon />,
+      content: `${product.name}: ${parseDecimal(String(product.qty))} ${product.unit}`,
     })),
-    ...(boxes ? [{ label: "Тара", value: boxes }] : []),
-    {
-      label: "Куди",
-      value: card.deliveryMethod === "pickup" ? card.deliveryPlace : place,
-    },
     ...(card.recipientPhone || card.recipientName
       ? [
           {
-            label: "Отримувач",
-            value: [
+            key: "recipient",
+            icon: <PersonIcon />,
+            content: [
               card.recipientName,
               card.recipientPhone ? formatPhone(card.recipientPhone) : null,
             ]
@@ -94,9 +115,8 @@ export default function ProductionCard({
           },
         ]
       : []),
-    ...(card.timeWindow ? [{ label: "Коли", value: card.timeWindow }] : []),
-    ...(card.comment ? [{ label: "Коментар", value: card.comment }] : []),
   ];
+  const outline = cn(getButtonClassName({ variant: "outline", size: "sm" }), "w-full");
 
   return (
     <li
@@ -104,46 +124,42 @@ export default function ProductionCard({
         tone: packed ? "muted" : "default",
         className: cn(
           "flex flex-col",
-          wall ? "gap-5 p-6" : "gap-4",
-          highlighted && "border-l-8 border-l-blue",
+          wall ? "gap-5 p-6" : "gap-3.5",
+          // Нове замовлення: зелена рамка й мітка «Нове», як у прототипі.
+          highlighted && "border-green",
         ),
       })}
     >
-      <div className="flex items-start justify-between gap-3">
-        <h3 className={cn("min-w-0 break-words text-navy", wall ? "text-wall-title" : "text-h2")}>
-          {card.clientName}
-        </h3>
-        <Tag className="shrink-0">{card.clientCode}</Tag>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusChip status={card.status} />
-        {highlighted ? <Tag variant="blue">Нове</Tag> : null}
+      <div className="flex flex-col gap-0.5">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className={cn("min-w-0 break-words text-navy", wall ? "text-wall-title" : "text-h3")}>
+            {card.clientName}
+          </h3>
+          {highlighted ? <Tag variant="green">Нове</Tag> : null}
+        </div>
         <Text as="span" variant="muted">
-          № {card.number ?? "—"}
+          {[card.clientCode, `№ ${card.number ?? "—"}`, showLocation ? card.locationName : null]
+            .filter(Boolean)
+            .join(" · ")}
         </Text>
-        {showLocation ? (
-          <Text as="span" variant="muted">
-            {card.locationName}
-          </Text>
-        ) : null}
       </div>
 
       {several ? (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Text variant="muted">Виготовити, {card.iceLines.length} види льоду</Text>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1.5">
             {card.iceLines.map((line) => (
-              <li key={line.iceTypeId} className="flex flex-col">
+              <li key={line.iceTypeId} className="flex flex-wrap items-center gap-2">
                 <p className={cn("text-navy", wall ? "text-wall" : "text-hero")}>
-                  {formatKgPlain(parseDecimal(line.kgToProduce))} кг
+                  {formatKgPlain(parseDecimal(line.kgToProduce))}
+                  <small className="ml-1 text-unit font-semibold text-grey-text">кг</small>
                 </p>
-                <Text variant="label">
-                  {line.iceTypeName}
-                  {parseDecimal(line.kgSold) !== parseDecimal(line.kgToProduce)
-                    ? ` · продано ${formatKgPlain(parseDecimal(line.kgSold))} кг`
-                    : ""}
-                </Text>
+                {line.iceTypeName ? <Tag variant="blue">{line.iceTypeName}</Tag> : null}
+                {parseDecimal(line.kgSold) !== parseDecimal(line.kgToProduce) ? (
+                  <Text as="span" variant="muted">
+                    продано {formatKgPlain(parseDecimal(line.kgSold))} кг
+                  </Text>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -151,55 +167,86 @@ export default function ProductionCard({
       ) : hasIce ? (
         <div className="flex flex-col gap-0.5">
           <Text variant="muted">Виготовити</Text>
-          <p className={cn("text-navy", wall ? "text-wall" : "text-hero")}>
-            {formatKgPlain(toProduce)} кг
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={cn("text-navy", wall ? "text-wall" : "text-hero")}>
+              {formatKgPlain(toProduce)}
+              <small className="ml-1 text-unit font-semibold text-grey-text">кг</small>
+            </p>
+            {card.iceTypeName ? <Tag variant="blue">{card.iceTypeName}</Tag> : null}
+          </div>
           {sold !== toProduce ? (
             <Text variant="muted">Продано {formatKgPlain(sold)} кг</Text>
           ) : null}
         </div>
       ) : null}
 
-      <DetailList items={details} />
+      <ul className="flex flex-col gap-2 border-t border-grey-border pt-3.5">
+        {rows.map((row) => (
+          <li
+            key={row.key}
+            className={cn(
+              "flex items-start gap-2.5 text-grey-text",
+              wall ? "text-lead" : "text-body",
+            )}
+          >
+            <span className="mt-0.5 shrink-0 text-grey-muted *:size-4.5">{row.icon}</span>
+            <span className="min-w-0 break-words">{row.content}</span>
+          </li>
+        ))}
+      </ul>
+
+      {card.comment ? (
+        <Notification variant="warning" title="Коментар" live={false}>
+          {card.comment}
+        </Notification>
+      ) : null}
 
       {card.boxesNeeded > 0 ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col gap-2">
           <Text variant="label">
             Бокси: {card.boxesIssued} з {card.boxesNeeded}
           </Text>
           {!wall && canWork && !packed ? (
-            <ButtonLink href={`/scan?order=${card.id}`} variant="outline" size="sm">
-              Сканувати
+            <ButtonLink
+              href={`/scan?order=${card.id}`}
+              variant="outline"
+              size="sm"
+              fullWidth
+              icon={<ScanIcon className="size-4" />}
+            >
+              Сканувати бокси
             </ButtonLink>
           ) : null}
         </div>
       ) : null}
 
       {!wall && (callHref || card.mapQuery) ? (
-        <div className="flex flex-wrap gap-3">
+        <div className="grid grid-cols-2 gap-2">
           {callHref ? (
-            <a href={callHref} className={getButtonClassName({ variant: "outline", size: "sm" })}>
+            <a href={callHref} className={outline}>
+              <PhoneIcon className="size-4" />
               Подзвонити
             </a>
           ) : null}
           {card.mapQuery ? (
             <>
-              <a
-                href={mapSearchUrl(card.mapQuery)}
-                className={getButtonClassName({ variant: "outline", size: "sm" })}
-              >
-                Карта
-              </a>
-              <a
-                href={mapRouteUrl(card.mapQuery)}
-                className={getButtonClassName({ variant: "outline", size: "sm" })}
-              >
+              <a href={mapRouteUrl(card.mapQuery)} className={outline}>
+                <TruckIcon className="size-4" />
                 Маршрут
+              </a>
+              <a href={mapSearchUrl(card.mapQuery)} className={outline}>
+                <PinIcon className="size-4" />
+                Карта
               </a>
             </>
           ) : null}
         </div>
       ) : null}
+
+      {/* Статус і дії внизу картки, як у прототипі; картки в ряду вирівняні по низу. */}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
+        <StatusChip status={card.status} />
+      </div>
 
       {!wall && canWork ? (
         <div className="flex flex-col gap-3">

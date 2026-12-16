@@ -12,6 +12,11 @@ interface NotificationProps {
   title?: string;
   /** Кнопка або посилання справа (наприклад, «Повторити»). */
   action?: ReactNode;
+  /**
+   * `false`: звичайна плашка без озвучування (коментар у картці цеху, D325). Інакше помилки й
+   * попередження озвучуються одразу.
+   */
+  live?: boolean;
   className?: string;
 }
 
@@ -48,6 +53,7 @@ export default function Notification({
   variant = "info",
   title,
   action,
+  live = true,
   className = "",
 }: NotificationProps) {
   const Icon = icons[variant];
@@ -55,7 +61,7 @@ export default function Notification({
 
   return (
     <div
-      role={role}
+      role={live ? role : undefined}
       className={cn(
         "flex w-full items-center gap-3 rounded-card px-4 py-3.5 text-body leading-snug",
         variants[variant],
