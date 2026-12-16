@@ -9,7 +9,7 @@ export default function FinanceTabs({ active }: { active: "report" | "month" | "
       items={[
         { id: "report", label: "Звіт", href: "/finance/report" },
         { id: "month", label: "Місяць", href: "/finance/month" },
-        { id: "co2", label: "Сировина CO2", href: "/finance" },
+        { id: "co2", label: "Сировина CO2", href: "/finance/co2" },
       ]}
     />
   );

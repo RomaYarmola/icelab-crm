@@ -641,4 +641,15 @@ describe("курсор і фокус", () => {
     expect(content).toContain("controlsId={BOXES_CONTROLS_ID}");
     expect(content).toContain("switchSlotId={BOXES_CONTROLS_ID}");
   });
+
+  it("«Аналітика» й «Фінрезультат» як у прототипі (D331, D332)", () => {
+    const plan = read("src/components/analyticsPage/PlanFactSection.tsx");
+    expect(plan).toContain("isRowHighlighted=");
+    expect(plan).toContain('month: "Разом"');
+    expect(read("src/components/shared/table/DataTable.tsx")).toContain("<tfoot>");
+    expect(read("src/app/(app)/finance/page.tsx")).toContain('redirect("/finance/report")');
+    const report = read("src/components/financePage/ReportContent.tsx");
+    expect(report).toContain('"Доходи"');
+    expect(report).toContain("<Card");
+  });
 });

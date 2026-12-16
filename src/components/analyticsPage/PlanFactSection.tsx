@@ -187,16 +187,16 @@ export default function PlanFactSection({
             <SubTitle>Продажі сухого льоду</SubTitle>
             <Text variant="muted">{`${locationLabel} · кг по місяцях`}</Text>
           </div>
-          <ul aria-label="Позначення" className="flex flex-wrap gap-x-4 gap-y-1 text-caption">
-            <li className="flex items-center gap-1.5">
+          <ul aria-label="Позначення" className="flex flex-wrap gap-2 text-caption text-grey-text">
+            <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
               <Swatch className="bg-chart-plan" />
               {`План ${year}`}
             </li>
-            <li className="flex items-center gap-1.5">
+            <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
               <Swatch className="h-1 bg-chart-fact" />
               {`Факт ${year}`}
             </li>
-            <li className="flex items-center gap-1.5">
+            <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
               <Swatch className="h-1 bg-chart-last-year" />
               {`Факт ${year - 1}`}
             </li>
@@ -221,78 +221,91 @@ export default function PlanFactSection({
         </div>
       </Card>
 
-      <div className="flex flex-col gap-2">
-        {best && best.fact > 0 ? (
-          <Text variant="muted">
-            {`Найкращий місяць: ${MONTH_NAMES[Number(best.month.slice(5, 7)) - 1]!.toLowerCase()}, ${kgText(best.fact)}`}
-          </Text>
-        ) : null}
-        <div className="overflow-x-auto">
-          <DataTable<Row>
-            label={`План і факт ${year} по місяцях`}
-            getRowKey={(row) => row.month}
-            groups={[{ key: String(year), title: String(year), rows }]}
-            columns={[
-              {
-                key: "month",
-                header: "Місяць",
-                cell: (row) => (
-                  <span className={row.index === currentIndex ? "font-bold" : undefined}>
-                    {MONTH_NAMES[row.index]}
-                    {row.index === currentIndex ? (
-                      <Text
-                        as="span"
-                        variant="muted"
-                      >{` · до ${today.slice(8, 10)}.${today.slice(5, 7)}`}</Text>
-                    ) : null}
-                  </span>
+      {/* Таблиця в картці з заголовком, як у прототипі (D331): без рядка року, поточний місяць
+          зеленою смугою, унизу «Разом». */}
+      <div className="overflow-x-auto">
+        <DataTable<Row>
+          label={`План і факт ${year} по місяцях`}
+          heading={
+            <div className="flex flex-col gap-0.5">
+              <SubTitle>По місяцях</SubTitle>
+              {best && best.fact > 0 ? (
+                <Text variant="muted">
+                  {`Найкращий місяць — ${MONTH_NAMES[Number(best.month.slice(5, 7)) - 1]!.toLowerCase()}, ${kgText(best.fact)}`}
+                </Text>
+              ) : null}
+            </div>
+          }
+          isRowHighlighted={(row) => row.index === currentIndex}
+          totals={{
+            month: "Разом",
+            plan: hasPlan ? kgText(planYear) : "—",
+            fact: kgText(factYear),
+            percent: hasPlan ? <PercentTag value={percentOf(factYear, planYear)} /> : "—",
+            lastYear: kgText(lastYear),
+            delta: <DeltaTag value={deltaOf(factYear, lastYear)} />,
+          }}
+          getRowKey={(row) => row.month}
+          groups={[{ key: String(year), rows }]}
+          columns={[
+            {
+              key: "month",
+              header: "Місяць",
+              cell: (row) => (
+                <span className="flex flex-col font-semibold">
+                  {MONTH_NAMES[row.index]}
+                  {row.index === currentIndex ? (
+                    <Text as="span" variant="muted" className="text-small font-normal">
+                      {`до ${today.slice(8, 10)}.${today.slice(5, 7)}`}
+                    </Text>
+                  ) : null}
+                </span>
+              ),
+            },
+            {
+              key: "plan",
+              header: "План",
+              align: "end",
+              cell: (row) => (row.plan === null ? "—" : kgText(row.plan)),
+            },
+            {
+              key: "fact",
+              header: `Факт ${year}`,
+              align: "end",
+              cell: (row) => (isFuture(row.index) ? "—" : <b>{kgText(row.fact)}</b>),
+            },
+            {
+              key: "percent",
+              header: "Виконання",
+              align: "end",
+              cell: (row) =>
+                row.index === currentIndex ? (
+                  <Tag variant="blue">триває</Tag>
+                ) : isFuture(row.index) ? (
+                  "—"
+                ) : (
+                  <PercentTag value={percentOf(row.fact, row.plan)} />
                 ),
-              },
-              {
-                key: "plan",
-                header: "План",
-                align: "end",
-                cell: (row) => (row.plan === null ? "—" : kgText(row.plan)),
-              },
-              {
-                key: "fact",
-                header: `Факт ${year}`,
-                align: "end",
-                cell: (row) => (isFuture(row.index) ? "—" : <b>{kgText(row.fact)}</b>),
-              },
-              {
-                key: "percent",
-                header: "Виконання",
-                align: "end",
-                cell: (row) =>
-                  row.index === currentIndex ? (
-                    <Tag variant="blue">триває</Tag>
-                  ) : isFuture(row.index) ? (
-                    "—"
-                  ) : (
-                    <PercentTag value={percentOf(row.fact, row.plan)} />
-                  ),
-              },
-              {
-                key: "lastYear",
-                header: `Факт ${year - 1}`,
-                align: "end",
-                cell: (row) => kgText(row.lastYear),
-              },
-              {
-                key: "delta",
-                header: `До ${year - 1}`,
-                align: "end",
-                cell: (row) =>
-                  row.index === currentIndex || isFuture(row.index) ? (
-                    "—"
-                  ) : (
-                    <DeltaTag value={deltaOf(row.fact, row.lastYear)} />
-                  ),
-              },
-            ]}
-          />
-        </div>
+            },
+            {
+              key: "lastYear",
+              header: `Факт ${year - 1}`,
+              align: "end",
+              cell: (row) => kgText(row.lastYear),
+            },
+            {
+              key: "delta",
+              header: `До ${year - 1}`,
+              align: "end",
+              cell: (row) =>
+                row.index === currentIndex || isFuture(row.index) ? (
+                  "—"
+                ) : (
+                  <DeltaTag value={deltaOf(row.fact, row.lastYear)} />
+                ),
+            },
+          ]}
+        />
       </div>
     </section>
   );

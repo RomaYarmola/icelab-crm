@@ -20,8 +20,8 @@ export interface TableColumn<T> {
 
 export interface TableGroup<T> {
   key: string;
-  /** Рядок групи: «Сьогодні, 16 грудня». */
-  title: ReactNode;
+  /** Рядок групи: «Сьогодні, 16 грудня». Без назви рядка групи немає (одна група, D331). */
+  title?: ReactNode;
   /** Сірим поруч із назвою: «4 замовлення» (D324). */
   note?: ReactNode;
   /** Праворуч у рядку групи: «3 замовлення · 120 кг». */
@@ -48,6 +48,12 @@ interface DataTableProps<T> {
     /** Підпис прапорця для читалок: «Обрати замовлення № 12». */
     label: (row: T) => string;
   };
+  /** Заголовок у картці над таблицею: назва й підпис (D331). */
+  heading?: ReactNode;
+  /** Виділений рядок: зелена смуга ліворуч і світле тло (поточний місяць, D331). */
+  isRowHighlighted?: (row: T) => boolean;
+  /** Підсумковий рядок унизу жирним: значення за ключами колонок («Разом», D331). */
+  totals?: Partial<Record<string, ReactNode>>;
 }
 
 /**
@@ -63,6 +69,9 @@ export default function DataTable<T>({
   getRowKey,
   getRowHref,
   selection,
+  heading,
+  isRowHighlighted,
+  totals,
 }: DataTableProps<T>) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const sortColumn = columns.find((column) => column.key === sortKey);
@@ -89,6 +98,7 @@ export default function DataTable<T>({
 
   return (
     <div className={getCardClassName({ className: "overflow-x-auto p-0" })}>
+      {heading ? <div className="px-5 pt-4.5 pb-2">{heading}</div> : null}
       <table aria-label={label} className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-grey-border">
@@ -133,25 +143,27 @@ export default function DataTable<T>({
         </thead>
         {groups.map((group) => (
           <tbody key={group.key}>
-            <tr className="border-b border-grey-border bg-ice">
-              <th
-                scope="colgroup"
-                colSpan={columnCount}
-                className="h-11 px-5 text-left text-body font-normal"
-              >
-                <span className="flex items-baseline gap-2.5">
-                  <span className="font-bold text-navy">{group.title}</span>
-                  {group.note ? (
-                    <span className="text-small text-grey-muted">{group.note}</span>
-                  ) : null}
-                  {group.summary ? (
-                    <span className="ml-auto font-bold text-navy tabular-nums">
-                      {group.summary}
-                    </span>
-                  ) : null}
-                </span>
-              </th>
-            </tr>
+            {group.title === undefined ? null : (
+              <tr className="border-b border-grey-border bg-ice">
+                <th
+                  scope="colgroup"
+                  colSpan={columnCount}
+                  className="h-11 px-5 text-left text-body font-normal"
+                >
+                  <span className="flex items-baseline gap-2.5">
+                    <span className="font-bold text-navy">{group.title}</span>
+                    {group.note ? (
+                      <span className="text-small text-grey-muted">{group.note}</span>
+                    ) : null}
+                    {group.summary ? (
+                      <span className="ml-auto font-bold text-navy tabular-nums">
+                        {group.summary}
+                      </span>
+                    ) : null}
+                  </span>
+                </th>
+              </tr>
+            )}
             {sorted(group.rows).map((row) => {
               const href = getRowHref?.(row);
               const isDisabled = selection?.isDisabled(row) ?? false;
@@ -174,6 +186,8 @@ export default function DataTable<T>({
                     "border-b border-grey-border transition last:border-b-0",
                     (href || selection) && !isDisabled && "cursor-pointer hover:bg-ice",
                     selection?.isChecked(row) && "bg-blue-soft hover:bg-blue-soft",
+                    isRowHighlighted?.(row) &&
+                      "bg-green-soft shadow-[inset_4px_0_0_var(--color-green)]",
                     isDisabled && "opacity-60",
                   )}
                 >
@@ -200,6 +214,21 @@ export default function DataTable<T>({
             })}
           </tbody>
         ))}
+        {totals ? (
+          <tfoot>
+            <tr className="border-t border-grey-border">
+              {selection ? <td /> : null}
+              {columns.map((column) => (
+                <td
+                  key={column.key}
+                  className={cn(cellClassName(column), "h-14 text-body font-bold text-navy")}
+                >
+                  {totals[column.key] ?? null}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        ) : null}
       </table>
     </div>
   );
