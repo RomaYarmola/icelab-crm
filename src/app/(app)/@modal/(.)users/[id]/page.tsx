@@ -4,7 +4,7 @@ import RouteModal from "@/components/shared/modal/RouteModal";
 import { requirePageUser } from "@/server/page-access";
 
 /**
- * Користувач і новий користувач у вікні поверх списку (D320). Напряму за адресою це звичайні
+ * Користувач бічною панеллю, новий користувач вікном поверх списку (D320, D321). Напряму за адресою це звичайні
  * сторінки. `/users/new` теж потрапляє сюди: Next перехоплює його правилом `/users/:id`.
  */
 export default async function UserModal(props: Parameters<typeof UserPage>[0]) {
@@ -18,7 +18,7 @@ export default async function UserModal(props: Parameters<typeof UserPage>[0]) {
     );
   }
   return (
-    <RouteModal title="Користувач">
+    <RouteModal title="Користувач" variant="side">
       <UserPage {...props} />
     </RouteModal>
   );

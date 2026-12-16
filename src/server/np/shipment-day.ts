@@ -16,7 +16,13 @@ import { parseInput, ValidationError } from "../errors";
 import { type AppUser, locationScope, requirePermission } from "../guards";
 import { loadSender } from "./shipments";
 import { loadBoxLineViews } from "../order-boxes";
-import { boxLinesForShipment, boxSpec, shipmentBlockers, shipmentParams } from "./shipment-rules";
+import {
+  boxLinesForShipment,
+  boxSpec,
+  normalizeNpPhone,
+  shipmentBlockers,
+  shipmentParams,
+} from "./shipment-rules";
 import { getDefaultEmptyBoxKg } from "./settings";
 
 /**
@@ -32,6 +38,11 @@ export type ShipmentDayRow = {
   locationName: string;
   status: string;
   recipient: string;
+  /** Окремо для вікна «Дані отримувача» (D321). */
+  recipientName: string | null;
+  recipientPhone: string | null;
+  /** Телефону одержувача немає чи він не у форматі +380: ТТН не створити. */
+  needsPhone: boolean;
   addressText: string;
   weightKg: number;
   seats: number;
@@ -173,6 +184,9 @@ export async function listShipmentDay(
         locationName,
         status: order.status,
         recipient: [order.recipientName, order.recipientPhone].filter(Boolean).join(", "),
+        recipientName: order.recipientName,
+        recipientPhone: order.recipientPhone,
+        needsPhone: !hasTtn && !normalizeNpPhone(order.recipientPhone),
         addressText:
           [
             address?.cityText,

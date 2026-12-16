@@ -4,16 +4,19 @@ import type { UserListItem } from "@/server/users";
 import EmptyState from "../shared/emptyState/EmptyState";
 import Tag from "../shared/chips/Tag";
 import UsersIcon from "../shared/icons/UsersIcon";
+import ModalButton from "../shared/modal/ModalButton";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
+import ResetPasswordForm from "./ResetPasswordForm";
 
 interface UsersListProps {
   users: UserListItem[];
 }
 
 /**
- * Список користувачів рядками чи картками (D318, типово картки, як у прототипі): рядок веде на
- * екран користувача. Вимкнені бліді, позначені й стоять у кінці.
+ * Список користувачів рядками чи картками (D318, типово картки, як у прототипі): рядок відкриває
+ * користувача бічною панеллю, «Новий пароль» вікном просто з рядка (D321). Вимкнені бліді,
+ * позначені й стоять у кінці.
  */
 export default function UsersList({ users }: UsersListProps) {
   if (users.length === 0) {
@@ -33,7 +36,20 @@ export default function UsersList({ users }: UsersListProps) {
             `${roleLabelOf(user)} · ${user.locationName ?? ALL_LOCATIONS_LABEL}`,
           ]}
           isMuted={!user.isActive}
-          side={user.isActive ? null : <Tag variant="red">Вимкнено</Tag>}
+          side={
+            <>
+              {user.isActive ? null : <Tag variant="red">Вимкнено</Tag>}
+              <ModalButton
+                label="Новий пароль"
+                title="Новий пароль"
+                subtitle={user.email ? `${user.fullName} · ${user.email}` : user.fullName}
+                buttonVariant="ghost"
+                buttonSize="sm"
+              >
+                <ResetPasswordForm userId={user.id} />
+              </ModalButton>
+            </>
+          }
         />
       ))}
     </RowList>

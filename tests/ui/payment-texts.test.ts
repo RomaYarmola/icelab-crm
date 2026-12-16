@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import OrderPaymentKindForm from "@/components/ordersPage/OrderPaymentKindForm";
-import DebtsTab from "@/components/paymentsPage/DebtsTab";
+import DebtsTab, { DebtDetails } from "@/components/paymentsPage/DebtsTab";
 import { editPolicy } from "@/server/order-rules";
 import type { ClientDebt, DebtOrder } from "@/server/payment-views";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
@@ -31,18 +31,20 @@ describe("тексти про спосіб оплати", () => {
         debtOrder(4, "unknown"),
       ],
     };
+    // Замовлення з підписом способу оплати у вікні «Борг: клієнт» (D321).
     const html = renderToStaticMarkup(
-      createElement(DebtsTab, {
-        debts: [debt],
-        requisites: null,
-        debtDays: 1,
-        createLinks: null,
-      }),
+      createElement(DebtDetails, { debt, requisites: null, createLinks: null }),
     ).replaceAll("<!-- -->", "");
 
     for (const label of ["ФОП", "ТОВ", "готівка", "не вказано"]) {
       expect(html).toContain(`оплата: ${label}</span>`);
     }
+    // На самій вкладці підсумок і картка боржника з номерами замовлень.
+    const tab = renderToStaticMarkup(
+      createElement(DebtsTab, { debts: [debt], requisites: null, debtDays: 1, createLinks: null }),
+    ).replaceAll("<!-- -->", "");
+    expect(tab).toContain("Боржників");
+    expect(tab).toContain("№ 4");
   });
 
   it("підказка «Вказати спосіб оплати» каже правду: після відправки його не змінити (D58)", () => {

@@ -8,6 +8,10 @@ import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
 import { NpError } from "@/server/np/client";
 import { createShipment } from "@/server/np/shipments";
+import { readOptionalText, readText, runFormAction } from "@/server/form-state";
+import { updateOrder } from "@/server/orders";
+import { notifyOrderChange } from "@/server/production-signal";
+import type { FormState } from "@/utils/formState";
 
 /** Результат створення ТТН для одного замовлення в черзі масового створення. */
 export type ShipmentStepResult =
@@ -42,4 +46,41 @@ export async function createShipmentStepAction(orderId: string): Promise<Shipmen
     await reportError({ source: "form_action", error });
     return { ok: false, orderId, message: "Щось пішло не так. Спробуйте ще раз." };
   }
+}
+
+/**
+ * «Дані отримувача» з екрана накладних (D321): лише ім'я й телефон одержувача замовлення, тими ж
+ * правилами, що й форма замовлення. Без переходу на картку: рядок оновлюється на місці.
+ */
+export async function saveRecipientAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  return runFormAction(
+    async () => {
+      const id = readText(formData, "id");
+      await updateOrder(
+        getDb(),
+        actor,
+        id,
+        {
+          recipientName: readOptionalText(formData, "recipientName"),
+          recipientPhone: readOptionalText(formData, "recipientPhone"),
+        },
+        { manual: true },
+      );
+      revalidatePath("/shipments");
+      revalidatePath(`/orders/${id}`);
+      notifyOrderChange(getDb(), id);
+    },
+    {
+      success: "Дані отримувача збережено.",
+      // Після помилки введене лишається в полях.
+      values: {
+        recipientName: String(formData.get("recipientName") ?? ""),
+        recipientPhone: String(formData.get("recipientPhone") ?? ""),
+      },
+    },
+  );
 }

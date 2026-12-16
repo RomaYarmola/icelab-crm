@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { createShipmentStepAction } from "@/app/(app)/shipments/actions";
+import { createShipmentStepAction, saveRecipientAction } from "@/app/(app)/shipments/actions";
 import ShipmentDayContent from "@/components/shipmentsPage/ShipmentDayContent";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
@@ -32,7 +32,7 @@ export default async function ShipmentsPage({
     <ShipmentDayContent
       day={day}
       today={today}
-      actions={{ createStep: createShipmentStepAction }}
+      actions={{ createStep: createShipmentStepAction, saveRecipient: saveRecipientAction }}
       canExport={can(user.role, "excel_export", "write")}
     />
   );

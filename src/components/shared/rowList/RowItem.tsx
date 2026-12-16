@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
+import Avatar from "../avatar/Avatar";
 import { getCardClassName } from "../cards/cardStyles";
 
 interface RowItemProps {
@@ -82,11 +83,7 @@ export default function RowItem({
       {/* Прапорець, дії й розкривне вище за розтягнуте посилання рядка: натискаються окремо. */}
       {control ? <span className="relative z-10 flex shrink-0 self-center">{control}</span> : null}
       {lead ? <span className="shrink-0 text-h3 tabular-nums">{lead}</span> : null}
-      {avatar ? (
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-soft text-small font-bold text-blue">
-          {avatar}
-        </span>
-      ) : null}
+      {avatar ? <Avatar>{avatar}</Avatar> : null}
       <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
         <p className="font-semibold break-words text-navy md:group-data-[view=list]/rows:truncate">
           {href ? (

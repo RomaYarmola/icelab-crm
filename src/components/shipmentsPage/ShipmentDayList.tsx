@@ -20,9 +20,10 @@ import { pluralUk } from "@/utils/plural";
 import Tag from "../shared/chips/Tag";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
-import SectionTitle from "../shared/titles/SectionTitle";
+import Modal from "../shared/modal/Modal";
+import ModalButton from "../shared/modal/ModalButton";
+import RecipientForm from "./RecipientForm";
 import type { ShipmentDayActions } from "./shipmentTypes";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 /** Скільки замовлень створюємо одночасно (ТЗ 8.4: не більше двох). */
 const CONCURRENCY = 2;
@@ -35,7 +36,9 @@ interface ShipmentDayListProps {
 /**
  * Список замовлень Нової Пошти на день з галочками. «Створити ТТН для обраних» веде чергу сам: по
  * одному замовленню на запит, двоє одночасно, зі смугою прогресу; помилка одного не зупиняє решту.
- * Після цього видно таблицю результатів і «Завантажити стікери одним PDF» для всіх накладних дня.
+ * Підтвердження «Створити N ТТН» і результат «Готово: створено N ТТН» вікнами, як у прототипі
+ * (D321); у вікні результату «Стікери одним PDF». Рядок без телефону одержувача має «Дані
+ * отримувача» вікном.
  */
 export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps) {
   const router = useRouter();
@@ -43,6 +46,8 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<ShipmentStepResult[]>([]);
+  // Підтвердження «Створити N ТТН» і результат «Готово: створено N ТТН» вікнами (D321).
+  const [dialog, setDialog] = useState<"none" | "confirm" | "result">("none");
   const [stickerState, setStickerState] = useState<
     | { status: "idle" }
     | { status: "loading"; done: number; total: number }
@@ -93,6 +98,7 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
     setSelected(new Set());
     setIsRunning(false);
+    setDialog("result");
     router.refresh();
   }
 
@@ -139,6 +145,8 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
     }
   }
 
+  const createdCount = results.filter((result) => result.ok).length;
+  const failedCount = results.length - createdCount;
   const madeCount = rows.filter((row) => row.shipment?.ttnNumber).length;
   const blockedCount = rows.filter(
     (row) => !row.shipment?.ttnNumber && (row.blockers.length > 0 || row.shipment?.errorText),
@@ -187,16 +195,13 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <MainButton
-          onClick={run}
-          disabled={selected.size === 0}
-          isLoading={isRunning}
-          loadingText={`Створюємо ${progress.done} з ${progress.total}…`}
+          onClick={() => setDialog("confirm")}
+          disabled={selected.size === 0 || isRunning}
+          icon={<ParcelIcon className="size-5" />}
           className="lg:w-auto"
           fullWidth={false}
         >
-          {selected.size > 0
-            ? `Створити ТТН для обраних (${selected.size})`
-            : "Створити ТТН для обраних"}
+          {selected.size > 0 ? `Створити ${selected.size} ТТН` : "Створити ТТН для обраних"}
         </MainButton>
         {selectable.length > 0 ? (
           <MainButton
@@ -237,49 +242,137 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
         <Notification variant="error">{stickerState.message}</Notification>
       ) : null}
 
-      {isRunning ? (
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={progress.total}
-          aria-valuenow={progress.done}
-          aria-label="Прогрес створення накладних"
-          className="h-3 w-full overflow-hidden rounded-full bg-grey-light"
-        >
-          <div
-            className="h-full bg-navy transition-all"
-            style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
-          />
+      <Modal
+        isOpen={dialog === "confirm"}
+        // Закриття вікна підтвердження не скидає вже відкрите вікно результату.
+        onClose={() =>
+          isRunning ? undefined : setDialog((open) => (open === "confirm" ? "none" : open))
+        }
+        title={`Створити ${selected.size || progress.total} ТТН`}
+        subtitle="Нова Пошта · платник доставки отримувач"
+        footer={
+          <>
+            <MainButton variant="outline" disabled={isRunning} onClick={() => setDialog("none")}>
+              Назад
+            </MainButton>
+            <MainButton
+              icon={<ParcelIcon className="size-5" />}
+              onClick={run}
+              isLoading={isRunning}
+              loadingText={`Створюємо ${progress.done} з ${progress.total}…`}
+            >
+              {`Створити ${selected.size} ТТН`}
+            </MainButton>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Text variant="muted">
+            Перевірте дані. Після підтвердження CRM створить накладні в Новій Пошті й підставить
+            номери ТТН у замовлення.
+          </Text>
+          {isRunning ? (
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.done}
+              aria-label="Прогрес створення накладних"
+              className="h-3 w-full overflow-hidden rounded-full bg-grey-light"
+            >
+              <div
+                className="h-full bg-navy transition-all"
+                style={{
+                  width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`,
+                }}
+              />
+            </div>
+          ) : null}
+          <RowList label="Обрані замовлення" storageKey="ttn-confirm" isSwitchHidden>
+            {rows
+              .filter((row) => selected.has(row.orderId))
+              .map((row) => (
+                <RowItem
+                  key={row.orderId}
+                  avatar={<ParcelIcon className="size-4.5" />}
+                  title={row.clientName}
+                  code={row.number ? `№ ${row.number}` : undefined}
+                  lines={[
+                    row.addressText,
+                    `${row.weightKg.toLocaleString("uk-UA")} кг, місць ${row.seats}`,
+                  ]}
+                />
+              ))}
+          </RowList>
         </div>
-      ) : null}
+      </Modal>
 
-      {results.length > 0 ? (
-        <section aria-labelledby="shipment-results" className="flex flex-col gap-2">
-          <SectionTitle id="shipment-results">Результат</SectionTitle>
-          <ul className="flex flex-col gap-2">
+      <Modal
+        isOpen={dialog === "result"}
+        onClose={() => setDialog((open) => (open === "result" ? "none" : open))}
+        title={`Готово: створено ${createdCount} ТТН`}
+        subtitle={
+          failedCount > 0
+            ? `${failedCount} ${pluralUk(failedCount, ["помилка", "помилки", "помилок"])}`
+            : undefined
+        }
+        footer={
+          <>
+            <MainButton variant="outline" onClick={() => setDialog("none")}>
+              Готово
+            </MainButton>
+            {stickerIds.length > 0 ? (
+              <MainButton
+                icon={<DownloadIcon className="size-5" />}
+                disabled={stickerState.status === "loading"}
+                isLoading={stickerState.status === "loading"}
+                loadingText={
+                  stickerState.status === "loading"
+                    ? `Стікери ${stickerState.done} з ${stickerState.total}…`
+                    : undefined
+                }
+                onClick={downloadStickers}
+              >
+                Стікери одним PDF
+              </MainButton>
+            ) : null}
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <RowList label="Результат" storageKey="ttn-result" isSwitchHidden>
             {results.map((result) => {
               const row = byId.get(result.orderId);
               return (
-                <li
+                <RowItem
                   key={result.orderId}
-                  className={getCardClassName({ className: "flex flex-col gap-1" })}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <Text variant="label" className="min-w-0 break-words">
-                      {row?.clientName ?? "Замовлення"}
-                      {row?.number ? ` · № ${row.number}` : ""}
-                    </Text>
-                    <Tag className="shrink-0">{result.ok ? "Створено" : "Помилка"}</Tag>
-                  </div>
-                  <Text variant={result.ok ? undefined : "muted"}>
-                    {result.ok ? `ТТН ${result.ttnNumber}` : result.message}
-                  </Text>
-                </li>
+                  avatar={result.ok ? <TickIcon className="size-4.5" /> : "!"}
+                  title={row?.clientName ?? "Замовлення"}
+                  code={row?.number ? `№ ${row.number}` : undefined}
+                  lines={[
+                    result.ok ? (
+                      <b key="ttn" className="font-semibold text-navy">
+                        ТТН {result.ttnNumber}
+                      </b>
+                    ) : (
+                      result.message
+                    ),
+                  ]}
+                  side={
+                    <Tag variant={result.ok ? "green" : "red"}>
+                      {result.ok ? "Створено" : "Помилка"}
+                    </Tag>
+                  }
+                />
               );
             })}
-          </ul>
-        </section>
-      ) : null}
+          </RowList>
+          {stickerState.status === "error" ? (
+            <Notification variant="error">{stickerState.message}</Notification>
+          ) : null}
+          <Text variant="muted">Наступний крок: роздрукувати стікери й наклеїти на коробки.</Text>
+        </div>
+      </Modal>
 
       <RowList label="Відправки Новою Поштою" storageKey="ttn">
         {rows.map((row) => {
@@ -340,6 +433,17 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
                       <Notification variant="warning">
                         Посилка повертається або одержувач відмовився. Зв’яжіться з клієнтом.
                       </Notification>
+                    ) : null}
+                    {row.needsPhone && actions.saveRecipient ? (
+                      <ModalButton
+                        label="Дані отримувача"
+                        title="Дані отримувача"
+                        subtitle={`${row.clientName}${row.number ? ` · № ${row.number}` : ""}`}
+                        buttonSize="sm"
+                        className="self-start"
+                      >
+                        <RecipientForm action={actions.saveRecipient} row={row} />
+                      </ModalButton>
                     ) : null}
                     {row.blockers.length > 0 ? (
                       <Notification variant={row.needsAddress ? "warning" : "info"}>
