@@ -580,4 +580,15 @@ describe("курсор і фокус", () => {
     // Темна головна картка й «таблетки» на ній лише токенами.
     expect(read("src/components/ordersPage/OrdersSummary.tsx")).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
   });
+
+  it("екран «Виробництво» як у прототипі (D325)", () => {
+    const summary = read("src/components/productionPage/ProductionSummary.tsx");
+    expect(summary).toContain('label="Разом за день"');
+    expect(summary).toContain('tone="onDark"');
+    const card = read("src/components/productionPage/ProductionCard.tsx");
+    expect(card).toContain("<TruckIcon");
+    expect(card).toContain('title="Коментар"');
+    expect(card).toContain("border-green");
+    expect(read("src/components/productionPage/ProductionBoard.tsx")).toContain("xl:grid-cols-4");
+  });
 });

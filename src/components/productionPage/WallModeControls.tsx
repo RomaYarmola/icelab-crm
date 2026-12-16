@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { PRODUCTION_PATH, WALL_MODE_VALUE } from "@/constants/production";
 import { PRODUCTION_PARAMS } from "@/utils/productionParams";
 import MainButton from "../shared/buttons/MainButton";
+import GridIcon from "../shared/icons/GridIcon";
 import { useDeviceFlag, writeDeviceFlag } from "./deviceSettings";
 
 const WALL_HREF = `${PRODUCTION_PATH}?${PRODUCTION_PARAMS.mode}=${WALL_MODE_VALUE}`;
@@ -24,8 +25,9 @@ export function WallModeButton() {
         writeDeviceFlag("wall", true);
         router.push(WALL_HREF);
       }}
+      icon={<GridIcon className="size-4" />}
     >
-      На стіну
+      Екран для цеху
     </MainButton>
   );
 }

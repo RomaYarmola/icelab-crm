@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PRODUCTION_REFRESH } from "@/constants/production";
 import type { ProductionCard as ProductionCardData } from "@/server/production";
 import type { ProductionRealtimeConfig } from "@/server/production-signal";
 import { sortProductionQueue } from "@/server/production-rules";
 import { formatClock } from "@/utils/productionView";
 import MainButton from "../shared/buttons/MainButton";
+import Tag from "../shared/chips/Tag";
 import EmptyState from "../shared/emptyState/EmptyState";
 import RefreshIcon from "../shared/icons/RefreshIcon";
 import Notification from "../shared/notification/Notification";
@@ -41,6 +42,8 @@ interface ProductionBoardProps {
   showLocation: boolean;
   realtime: ProductionRealtimeConfig | null;
   actions: ProductionActions;
+  /** Додаткові кнопки в рядку дій перед перемикачем вигляду: «Екран для цеху», «Готівка». */
+  toolbarExtra?: ReactNode;
 }
 
 /**
@@ -60,6 +63,7 @@ export default function ProductionBoard({
   showLocation,
   realtime,
   actions,
+  toolbarExtra,
 }: ProductionBoardProps) {
   const router = useRouter();
   const { status, refresh } = useProductionLive(realtime);
@@ -139,39 +143,36 @@ export default function ProductionBoard({
         </Notification>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <Text variant="lead" className="font-semibold">
-          нових: {newCount}
-        </Text>
+      {/* Один рядок, як у прототипі (D325): ліворуч нові й час, праворуч дії й вигляд. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-center gap-3">
+          <Tag variant={newCount > 0 ? "green" : "neutral"}>нових: {newCount}</Tag>
           <Text variant="muted">Оновлено о {formatClock(generatedAt)}</Text>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
           <MainButton
-            variant="ghost"
+            variant="outline"
             size="sm"
             fullWidth={false}
-            icon={<RefreshIcon className="size-5" />}
+            icon={<RefreshIcon className="size-4" />}
             onClick={refresh}
           >
             Оновити
           </MainButton>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {canWork && !wall && newCount > 0 ? (
+            <MarkAllSeenForm date={date} action={actions.markAllSeen} />
+          ) : null}
           <ProductionSortControl mode={sortMode} onChange={setSortMode} />
+          <DeviceToggles />
+          {wall ? null : toolbarExtra}
           {wall ? null : (
             <ViewSwitch
-              views={["cards", "list"]}
+              views={["list", "cards"]}
               value={view === "list" ? "list" : "cards"}
               onChange={setView}
             />
           )}
-          <DeviceToggles />
         </div>
-        {canWork && !wall && newCount > 0 ? (
-          <MarkAllSeenForm date={date} action={actions.markAllSeen} />
-        ) : null}
       </div>
 
       {cards.length === 0 ? (
@@ -206,7 +207,7 @@ export default function ProductionBoard({
                 : // У вигляді «список» картки лишаються лише на телефоні.
                   isList
                   ? "flex flex-col gap-3 md:hidden"
-                  : "flex flex-col gap-3 lg:grid lg:grid-cols-2"
+                  : "flex flex-col gap-3 md:grid md:grid-cols-2 xl:grid-cols-4"
             }
           >
             {orderedCards.map((card) => (

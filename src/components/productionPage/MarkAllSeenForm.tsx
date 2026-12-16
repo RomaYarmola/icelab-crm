@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
+import TickIcon from "../shared/icons/TickIcon";
 import FormMessage from "../shared/form/FormMessage";
 
 interface MarkAllSeenFormProps {
@@ -15,7 +16,7 @@ interface MarkAllSeenFormProps {
 export default function MarkAllSeenForm({ date, action }: MarkAllSeenFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
   return (
-    <form action={formAction} className="flex flex-col gap-2">
+    <form action={formAction} className="flex items-center gap-2">
       <input type="hidden" name="date" value={date} />
       <FormMessage state={state} />
       <MainButton
@@ -25,8 +26,9 @@ export default function MarkAllSeenForm({ date, action }: MarkAllSeenFormProps) 
         fullWidth={false}
         isLoading={isPending}
         loadingText="Зберігаємо…"
+        icon={<TickIcon className="size-4" />}
       >
-        Позначити всі побаченими
+        Прибрати позначки «Нове»
       </MainButton>
     </form>
   );

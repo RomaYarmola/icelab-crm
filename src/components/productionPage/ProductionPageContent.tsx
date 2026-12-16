@@ -53,6 +53,16 @@ export default function ProductionPageContent({
       showLocation={queue.locationId === null}
       realtime={realtime}
       actions={actions}
+      toolbarExtra={
+        canEdit ? (
+          <>
+            <WallModeButton />
+            <ButtonLink href="/cash" variant="outline" size="sm">
+              Готівка
+            </ButtonLink>
+          </>
+        ) : null
+      }
     />
   );
 
@@ -81,14 +91,6 @@ export default function ProductionPageContent({
       {canEdit ? <WallModeRestore /> : null}
       <ProductionDayNav date={queue.date} today={today} />
       <ProductionSummary summary={queue.summary} />
-      {canEdit ? (
-        <div className="flex flex-wrap gap-3">
-          <WallModeButton />
-          <ButtonLink href="/cash" variant="outline" size="sm">
-            Готівка
-          </ButtonLink>
-        </div>
-      ) : null}
       <ScreenHint
         placement="header"
         hint={SCREEN_HINTS.production}
