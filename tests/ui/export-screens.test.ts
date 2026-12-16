@@ -97,7 +97,9 @@ describe("експорт: права", () => {
       ["src/app/(app)/cash/page.tsx", "src/components/cashPage/CashPageContent.tsx"],
     ] as const) {
       expect(read(page), page).toContain('canExport={can(user.role, "excel_export", "write")}');
-      expect(read(content), content).toMatch(/canExport \? \(?\s*<ExportButton\s+list="\w+"/);
+      expect(read(content), content).toMatch(
+        /canExport \? \(?\s*<ExportButton\s+(placement="header"\s+)?list="\w+"/,
+      );
     }
   });
 

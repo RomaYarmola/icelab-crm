@@ -8,8 +8,9 @@ import {
 } from "@/utils/auditParams";
 import EmptyState from "../shared/emptyState/EmptyState";
 import HistoryIcon from "../shared/icons/HistoryIcon";
+import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
-import Text from "../shared/texts/Text";
+import Notification from "../shared/notification/Notification";
 import AuditFilters from "./AuditFilters";
 import AuditList from "./AuditList";
 
@@ -36,17 +37,20 @@ export default function AuditPageContent({
   const isFiltered = hasActiveAuditSearch(filters);
   return (
     <div className="flex flex-col gap-4">
-      <Text variant="muted">
+      <Notification title="Журнал лише для читання">
         Усі зміни в системі: хто, коли й що змінив. Шукайте за номером замовлення чи кодом клієнта.
         Журнал веде сама база, його не можна ні змінити, ні стерти.
-      </Text>
-      <SearchField label="Пошук у журналі" placeholder="№ замовлення або код" />
-      <AuditFilters
-        actors={actors}
-        activeCount={countActiveAuditFilters(filters)}
-        dateFrom={filters.dateFrom}
-        dateTo={filters.dateTo}
-      />
+      </Notification>
+      <ListToolbar
+        search={<SearchField label="Пошук у журналі" placeholder="№ замовлення або код" />}
+      >
+        <AuditFilters
+          actors={actors}
+          activeCount={countActiveAuditFilters(filters)}
+          dateFrom={filters.dateFrom}
+          dateTo={filters.dateTo}
+        />
+      </ListToolbar>
       <AuditList
         // Новий пошук чи фільтр: список починається спочатку, довантажені раніше записи зникають.
         key={JSON.stringify(filters)}

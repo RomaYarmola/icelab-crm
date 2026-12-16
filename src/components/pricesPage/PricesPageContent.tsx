@@ -6,7 +6,6 @@ import type { FormAction } from "../clientsPage/clientActions";
 import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
 import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
-import Text from "../shared/texts/Text";
 import type { BoxPriceHistoryItem, ProductPriceHistoryItem } from "@/server/product-prices";
 import type { ProductView } from "@/server/products";
 import ProductPriceSection from "./ProductPriceSection";
@@ -58,10 +57,10 @@ export default function PricesPageContent({
 }: PricesPageContentProps) {
   return (
     <div className="flex flex-col gap-6">
-      <Text variant="muted" className="max-w-xl">
+      <Notification title="Одна ціна для всіх локацій">
         Ціна за кілограм для кожного типу льоду. Вона однакова для всіх клієнтів, поки в клієнта
         немає своєї ціни.
-      </Text>
+      </Notification>
       {canEdit ? null : <Notification variant="info">Прайс змінює власник.</Notification>}
 
       <ul aria-label="Ціни на лід" className={priceTileGridClassName}>

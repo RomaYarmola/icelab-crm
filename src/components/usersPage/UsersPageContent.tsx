@@ -1,5 +1,5 @@
 import Fab from "../shared/buttons/Fab";
-import ButtonLink from "../shared/buttons/ButtonLink";
+import HeaderAction from "../shared/header/HeaderAction";
 import FilterChips from "../shared/chips/FilterChips";
 import type { UserListItem } from "@/server/users";
 import RolesOverview, { type RoleOverview } from "./RolesOverview";
@@ -21,12 +21,7 @@ export default function UsersPageContent({ users, roles, total, overview }: User
     <div className="flex flex-col gap-4">
       {/* На телефоні нового користувача відкриває кругла кнопка «+» (D320). */}
       <Fab href="/users/new" label="Новий користувач" />
-      <ButtonLink
-        href="/users/new"
-        className="hidden w-full md:inline-flex lg:w-auto lg:self-start"
-      >
-        Новий користувач
-      </ButtonLink>
+      <HeaderAction href="/users/new">Новий користувач</HeaderAction>
       <FilterChips
         paramName="role"
         label="Роль"

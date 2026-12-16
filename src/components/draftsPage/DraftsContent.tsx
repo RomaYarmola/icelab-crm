@@ -67,7 +67,7 @@ export default function DraftsContent({ drafts, actions }: DraftsContentProps) {
   return (
     <div className="flex flex-col gap-4">
       <OrdersTabs active="drafts" draftsCount={drafts.length} />
-      <ScreenHint hint={SCREEN_HINTS.drafts} />
+      <ScreenHint placement="header" hint={SCREEN_HINTS.drafts} />
       {drafts.length === 0 ? (
         <EmptyState
           icon={<OrdersIcon className="size-10" />}

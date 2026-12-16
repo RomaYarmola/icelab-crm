@@ -5,6 +5,8 @@
 export interface ToastItem {
   id: number;
   message: string;
+  /** `error`: не вдалося (червоний значок), читалка озвучує одразу. За замовчуванням успіх. */
+  tone?: "success" | "error";
 }
 
 /** Скільки повідомлення висить на екрані, мс. */
@@ -39,10 +41,13 @@ export function dismissToast(id: number): void {
   emit();
 }
 
-/** Показує коротке повідомлення про успіх: «Зміни збережено.». Зникає саме. */
-export function showToast(message: string): void {
+/**
+ * Показує коротке повідомлення: «Зміни збережено.» або, з `tone: "error"`, що не вдалося (там, де
+ * поруч з кнопкою немає місця для блоку помилки, як у значка експорту в шапці). Зникає саме.
+ */
+export function showToast(message: string, tone: ToastItem["tone"] = "success"): void {
   const id = nextId++;
-  toasts = [...toasts, { id, message }].slice(-MAX_TOASTS);
+  toasts = [...toasts, { id, message, tone }].slice(-MAX_TOASTS);
   emit();
   setTimeout(() => dismissToast(id), TOAST_LIFETIME_MS);
 }

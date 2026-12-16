@@ -6,24 +6,31 @@ import { APP_NAME } from "@/constants/constants";
 import { NavItem } from "@/constants/navigation";
 import { isActivePath } from "@/utils/navigation";
 import Logo from "../logo/Logo";
+import { PAGE_ACTIONS_ID } from "./PageActions";
 
 interface HeaderProps {
   /** Усі розділи користувача: за ними підбираємо заголовок поточної сторінки. */
   items: NavItem[];
   /** Локація в шапці: підпис (`Tag`) або вибір (`LocationSelect`), залежно від ролі. */
   location: ReactNode;
+  /**
+   * Розділи, де дані ділить локація (D323): лише там у шапці вибір локації. На решті (клієнти,
+   * прайс, журнал…) вибір нічого не змінює, тому його немає, як у прототипі.
+   */
+  locationPaths: string[];
   /** Мітка користувача з меню (`UserMenu`): видно лише від `sm` до `lg`, де в нижній панелі немає «Ще». */
   userMenu?: ReactNode;
 }
 
 /**
- * Верхній рядок: назва розділу, справа локація і (на ширшому екрані) мітка користувача. На телефоні
+ * Верхній рядок: назва розділу, справа дії сторінки, локація і (на ширшому екрані) мітка користувача. На телефоні
  * й планшеті липкий, на напівпрозорому тлі сторінки; на комп'ютері (від lg) звичайний заголовок
  * сторінки без тла. Знак IceLab лише на планшеті (як у дизайні).
  */
-export default function Header({ items, location, userMenu }: HeaderProps) {
+export default function Header({ items, location, locationPaths, userMenu }: HeaderProps) {
   const pathname = usePathname();
   const current = items.find((item) => isActivePath(pathname, item.href));
+  const hasLocation = locationPaths.some((path) => isActivePath(pathname, path));
 
   return (
     <header className="sticky top-0 z-30 bg-ice/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:static lg:bg-transparent lg:backdrop-blur-none">
@@ -35,7 +42,9 @@ export default function Header({ items, location, userMenu }: HeaderProps) {
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
-          {location}
+          {hasLocation ? location : null}
+          {/* Дії сторінки (`PageActions`): «?», «Завантажити», головна кнопка, як у прототипі. */}
+          <div id={PAGE_ACTIONS_ID} className="flex items-center gap-2.5 empty:hidden" />
           {userMenu ? <div className="hidden sm:block lg:hidden">{userMenu}</div> : null}
         </div>
       </div>
