@@ -3,14 +3,22 @@ import type { UnresolvedAddress } from "@/server/np/addresses";
 import type { SyncStatus } from "@/server/np/directories";
 import type { TrackingStatus } from "@/server/np/tracking";
 import type { NpSettingsView } from "@/server/np/settings";
+import ButtonLink from "../shared/buttons/ButtonLink";
 import Card from "../shared/cards/Card";
+import DetailList from "../shared/detailList/DetailList";
+import BoxIcon from "../shared/icons/BoxIcon";
+import PencilIcon from "../shared/icons/PencilIcon";
+import PinIcon from "../shared/icons/PinIcon";
+import PlusIcon from "../shared/icons/PlusIcon";
+import TickIcon from "../shared/icons/TickIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
-import Link from "next/link";
+import { ReactNode } from "react";
+import { cn } from "@/utils/cn";
 import AutoResolve from "./AutoResolve";
 import ConnectionCheck from "./ConnectionCheck";
 import DirectorySync from "./DirectorySync";
@@ -18,6 +26,39 @@ import EmptyWeightForm from "./EmptyWeightForm";
 import type { NpActions } from "./npTypes";
 import SenderForm from "./SenderForm";
 import TrackAll from "./TrackAll";
+
+/** «посилка / посилки / посилок» для числа. */
+function parcelsWord(count: number) {
+  const tens = count % 100;
+  const ones = count % 10;
+  if (tens >= 11 && tens <= 14) return "посилок";
+  if (ones === 1) return "посилка";
+  if (ones >= 2 && ones <= 4) return "посилки";
+  return "посилок";
+}
+
+/** Підпис колонки стану: значок у кружечку й назва. */
+function StatusHead({ id, icon, children }: { id: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <h3 id={id} className="flex items-center gap-2 text-small font-semibold text-grey-text">
+      <span className="grid size-7 place-items-center rounded-full bg-ice text-blue">{icon}</span>
+      {children}
+    </h3>
+  );
+}
+
+/** Головний рядок колонки стану з зеленою чи червоною крапкою. */
+function StatusValue({ tone, children }: { tone: "ok" | "bad"; children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 text-lead font-bold text-navy">
+      <span
+        aria-hidden="true"
+        className={cn("size-2 shrink-0 rounded-full", tone === "ok" ? "bg-green" : "bg-red-error")}
+      />
+      {children}
+    </p>
+  );
+}
 
 interface NpSettingsContentProps {
   view: NpSettingsView;
@@ -55,11 +96,11 @@ export default function NpSettingsContent({
       })),
     ...view.boxTypes
       .filter((type) => !type.emptyWeightKg)
-      .map((type) => ({ href: "#np-weights", text: `Немає ваги бокса: ${type.name}` })),
+      .map((type) => ({ href: "#np-weights-anchor", text: `Немає ваги бокса: ${type.name}` })),
   ];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       {issues.length > 0 ? (
         <Notification variant="warning" title={`Потребує уваги: ${issues.length}`}>
           <ul className="flex flex-col gap-1">
@@ -76,103 +117,143 @@ export default function NpSettingsContent({
           </ul>
         </Notification>
       ) : null}
-      <section aria-labelledby="np-connection" className="flex max-w-xl flex-col gap-3">
-        <SectionTitle id="np-connection">З’єднання</SectionTitle>
-        {view.hasKey ? (
-          <Notification variant="success">Ключ Нової Пошти налаштовано.</Notification>
-        ) : (
-          <Notification variant="warning" title="Ключа немає">
-            Додайте ключ у змінну середовища сервера (NOVA_POSHTA_API_KEY) і перезапустіть
-            застосунок. У базі й на екрані ключ не зберігається.
-          </Notification>
-        )}
-        {view.lastCheck ? (
-          <Notification variant={view.lastCheck.ok ? "success" : "error"}>
-            {view.lastCheck.message}{" "}
-            <span className="whitespace-nowrap">
-              Перевірено {formatDateTime(new Date(view.lastCheck.at))}.
-            </span>
-          </Notification>
-        ) : view.hasKey ? (
-          <Text variant="muted">З’єднання ще не перевіряли.</Text>
-        ) : null}
-        <ConnectionCheck action={actions.check} disabled={!view.hasKey} />
-      </section>
+      {/* Три стани в одній картці колонками, як у прототипі (D338). */}
+      <Card className="grid gap-0 p-0 md:grid-cols-3 md:divide-x md:divide-grey-border">
+        <section
+          id="np-connection"
+          aria-labelledby="np-connection-title"
+          className="flex flex-col gap-2 border-b border-grey-border px-4.5 py-4 md:border-b-0"
+        >
+          <StatusHead id="np-connection-title" icon={<TickIcon className="size-4" />}>
+            З’єднання
+          </StatusHead>
+          <StatusValue tone={!view.hasKey || view.lastCheck?.ok === false ? "bad" : "ok"}>
+            {!view.hasKey
+              ? "Ключа немає"
+              : view.lastCheck
+                ? view.lastCheck.ok
+                  ? "Працює"
+                  : "Помилка"
+                : "Не перевіряли"}
+          </StatusValue>
+          <Text variant="muted" className="text-small">
+            {!view.hasKey
+              ? "Додайте NOVA_POSHTA_API_KEY у змінні сервера й перезапустіть застосунок."
+              : view.lastCheck
+                ? `${view.lastCheck.message} Перевірено ${formatDateTime(new Date(view.lastCheck.at))}.`
+                : "Ключ налаштовано, з’єднання ще не перевіряли."}
+          </Text>
+          <div className="mt-auto">
+            <ConnectionCheck action={actions.check} disabled={!view.hasKey} />
+          </div>
+        </section>
 
-      <section aria-labelledby="np-directories" className="flex max-w-xl flex-col gap-3">
-        <SectionTitle id="np-directories">Довідники міст і відділень</SectionTitle>
-        <Text variant="muted">
-          Копія списків Нової Пошти для швидкого вибору адреси. Оновлюється щодоби сама (на бойовій
-          базі), тут можна оновити вручну.
-        </Text>
-        <Text>
-          У копії: міст {sync.storedCities}, відділень {sync.storedWarehouses}.{" "}
-          {sync.lastFinishedAt
-            ? `Оновлено ${formatDateTime(new Date(sync.lastFinishedAt))}.`
-            : "Ще не завантажували."}
-        </Text>
-        {sync.phase !== "idle" ? (
-          <Notification variant="info">
-            Завантаження триває: {sync.phase === "cities" ? "міста" : "відділення"}, сторінка{" "}
-            {sync.page}. Натисніть «Оновити зараз», щоб продовжити.
-          </Notification>
-        ) : null}
-        <DirectorySync sync={actions.sync} />
-      </section>
+        <section
+          aria-labelledby="np-directories"
+          className="flex flex-col gap-2 border-b border-grey-border px-4.5 py-4 md:border-b-0"
+        >
+          <StatusHead id="np-directories" icon={<PinIcon className="size-4" />}>
+            Довідники міст і відділень
+          </StatusHead>
+          <StatusValue tone={sync.lastFinishedAt ? "ok" : "bad"}>
+            {`${sync.storedCities.toLocaleString("uk-UA")} міст · ${sync.storedWarehouses.toLocaleString("uk-UA")} відділень`}
+          </StatusValue>
+          <Text variant="muted" className="text-small">
+            {sync.lastFinishedAt
+              ? `Оновлено ${formatDateTime(new Date(sync.lastFinishedAt))} · щодоби на бойовій базі`
+              : "Ще не завантажували."}
+          </Text>
+          {sync.phase !== "idle" ? (
+            <Notification variant="info">
+              Завантаження триває: {sync.phase === "cities" ? "міста" : "відділення"}, сторінка{" "}
+              {sync.page}. Натисніть «Оновити», щоб продовжити.
+            </Notification>
+          ) : null}
+          <div className="mt-auto">
+            <DirectorySync sync={actions.sync} />
+          </div>
+        </section>
 
-      <section aria-labelledby="np-tracking" className="flex max-w-xl flex-col gap-3">
-        <SectionTitle id="np-tracking">Статуси накладних</SectionTitle>
-        <Text variant="muted">
-          Нова Пошта опитується кожні 15 хвилин (на бойовій базі): статус накладної оновлюється в
-          замовленні, а коли посилку відправлено, замовлення «Запаковано» саме стає «Відправлено».
-        </Text>
-        <Text>
-          Відстежується накладних: {tracking.active}.{" "}
-          {tracking.lastFinishedAt
-            ? `Востаннє перевірено ${formatDateTime(new Date(tracking.lastFinishedAt))}.`
-            : "Ще не перевіряли."}
-        </Text>
-        <TrackAll action={actions.trackAll} disabled={!view.hasKey} />
-      </section>
+        <section aria-labelledby="np-tracking" className="flex flex-col gap-2 px-4.5 py-4">
+          <StatusHead id="np-tracking" icon={<BoxIcon className="size-4" />}>
+            Статуси накладних
+          </StatusHead>
+          <StatusValue tone="ok">{`${tracking.active} ${parcelsWord(tracking.active)} у дорозі`}</StatusValue>
+          <Text variant="muted" className="text-small">
+            {tracking.lastFinishedAt
+              ? `Перевірено ${formatDateTime(new Date(tracking.lastFinishedAt))} · кожні 15 хв`
+              : "Ще не перевіряли · кожні 15 хв на бойовій базі"}
+          </Text>
+          <div className="mt-auto">
+            <TrackAll action={actions.trackAll} disabled={!view.hasKey} />
+          </div>
+        </section>
+      </Card>
 
-      <section aria-labelledby="np-addresses" className="flex flex-col gap-3">
-        <SectionTitle id="np-addresses">Адреси, що потребують уточнення</SectionTitle>
-        <Text variant="muted" className="max-w-xl">
-          Накладну можна створити лише для адреси, зіставленої з довідником. Однозначні адреси
-          система зіставить сама, решту вибирають на картці клієнта, вкладка «Адреси».
-        </Text>
-        <div className="max-w-xl">
-          <AutoResolve action={actions.autoResolve} />
-        </div>
-        {unresolved.total === 0 ? (
-          <Text variant="muted">Усі адреси Нової Пошти зіставлені.</Text>
-        ) : (
-          <>
-            <Text>Усього: {unresolved.total}.</Text>
-            <ul className="grid gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <Card as="section" aria-labelledby="np-addresses" className="flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <SubTitle id="np-addresses">Адреси, що потребують уточнення</SubTitle>
+              <Text variant="muted" className="text-small">
+                Без точного відділення ТТН не створиться
+              </Text>
+            </div>
+            {unresolved.total > 0 ? <Tag variant="navy">{unresolved.total}</Tag> : null}
+          </div>
+          {unresolved.total === 0 ? (
+            <Text variant="muted">Усі адреси Нової Пошти зіставлені.</Text>
+          ) : (
+            <ul className="flex flex-col divide-y divide-grey-border">
               {unresolved.items.map((item) => (
-                <Card as="li" key={item.id} className="flex flex-col gap-1">
-                  <Link
+                <li key={item.id} className="flex items-center gap-3 py-2.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ice text-blue">
+                    <PinIcon className="size-4" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-semibold break-words text-navy">{item.clientName}</span>
+                    <Text as="span" variant="muted" className="text-small break-words">
+                      {`${item.kindLabel} · ${item.text}`}
+                    </Text>
+                  </span>
+                  <ButtonLink
                     href={`/clients/${item.clientId}?tab=addresses`}
-                    className="text-h2 break-words text-navy underline-offset-2 lg:hover:underline"
+                    variant="outline"
+                    size="sm"
                   >
-                    {item.clientName}
-                  </Link>
-                  <Text variant="muted">{item.kindLabel}</Text>
-                  <Text className="break-words">{item.text}</Text>
-                </Card>
+                    Уточнити
+                  </ButtonLink>
+                </li>
               ))}
             </ul>
-          </>
-        )}
-      </section>
+          )}
+          <AutoResolve action={actions.autoResolve} />
+        </Card>
+
+        <Card as="section" aria-labelledby="np-weights" className="flex flex-col gap-3">
+          <div id="np-weights-anchor" className="flex flex-col gap-0.5">
+            <SubTitle id="np-weights">Вага порожніх боксів</SubTitle>
+            <Text variant="muted" className="text-small">
+              Додається до ваги льоду в ТТН. Порожнє поле: вага невідома, рахується лише лід.
+            </Text>
+          </div>
+          <ul className="flex flex-col divide-y divide-grey-border">
+            {view.boxTypes.map((type) => (
+              <li key={type.id} className="py-2.5">
+                <EmptyWeightForm
+                  action={actions.saveWeight}
+                  boxTypeId={type.id}
+                  name={type.name}
+                  weightKg={type.emptyWeightKg}
+                />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
 
       <section aria-labelledby="np-senders" className="flex flex-col gap-3">
         <SectionTitle id="np-senders">Відправник по локаціях</SectionTitle>
-        <Text variant="muted" className="max-w-xl">
-          Звідки відправляємо посилки: відправник, контактна особа, адреса й телефон. Список бере
-          Нова Пошта з вашого акаунта, вам лише обрати.
-        </Text>
         <ul className="grid gap-4 lg:grid-cols-2">
           {view.locations.map((location) => (
             <Card as="li" key={location.locationId} className="flex flex-col gap-3">
@@ -183,23 +264,31 @@ export default function NpSettingsContent({
                 </Tag>
               </div>
               {location.isConfigured ? (
-                <div className="flex flex-col gap-1">
-                  {location.senderName ? <Text>{location.senderName}</Text> : null}
-                  {location.contactName ? (
-                    <Text variant="muted">{location.contactName}</Text>
-                  ) : null}
-                  {location.addressName ? (
-                    <Text variant="muted">{location.addressName}</Text>
-                  ) : null}
-                  {location.phone ? <Text variant="muted">{location.phone}</Text> : null}
-                </div>
-              ) : null}
+                <DetailList
+                  items={[
+                    { label: "Відправник", value: location.senderName ?? "—" },
+                    { label: "Контактна особа", value: location.contactName ?? "—" },
+                    { label: "Телефон", value: location.phone ?? "—" },
+                    { label: "Відправляємо з", value: location.addressName ?? "—" },
+                  ]}
+                />
+              ) : (
+                <Text variant="muted">
+                  Поки відправника немає, ТТН для замовлень цієї локації не створюються.
+                </Text>
+              )}
               <ModalButton
                 label={location.isConfigured ? "Змінити відправника" : "Налаштувати відправника"}
                 title={`Відправник · ${location.name}`}
                 buttonVariant={location.isConfigured ? "outline" : "fill"}
-                buttonSize="sm"
-                className="self-start"
+                icon={
+                  location.isConfigured ? (
+                    <PencilIcon className="size-4" />
+                  ) : (
+                    <PlusIcon className="size-4" />
+                  )
+                }
+                className="mt-auto"
               >
                 <SenderForm
                   locationId={location.locationId}
@@ -207,25 +296,6 @@ export default function NpSettingsContent({
                   actions={actions}
                 />
               </ModalButton>
-            </Card>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="np-weights" className="flex flex-col gap-3">
-        <SectionTitle id="np-weights">Вага порожніх боксів</SectionTitle>
-        <Text variant="muted" className="max-w-xl">
-          Вага посилки в накладній = лід + порожні бокси. Без ваги бокса рахується лише лід.
-        </Text>
-        <ul className="grid gap-4 lg:grid-cols-2">
-          {view.boxTypes.map((type) => (
-            <Card as="li" key={type.id}>
-              <EmptyWeightForm
-                action={actions.saveWeight}
-                boxTypeId={type.id}
-                name={type.name}
-                weightKg={type.emptyWeightKg}
-              />
             </Card>
           ))}
         </ul>

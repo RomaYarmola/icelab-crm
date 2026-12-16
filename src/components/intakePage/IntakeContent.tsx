@@ -16,6 +16,8 @@ import ActionForm from "./ActionForm";
 import TelegramCodeButton from "./TelegramCodeButton";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
+import MoreIcon from "../shared/icons/MoreIcon";
+import ModalButton from "../shared/modal/ModalButton";
 import type { IntakeActions } from "./intakeTypes";
 
 interface IntakeContentProps {
@@ -36,7 +38,7 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
   ] as const;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <StepStrip
         label="Як заявка стає замовленням"
         steps={[
@@ -49,6 +51,98 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
           },
         ]}
       />
+      {/* Підключення користувачів першим, з перемикачем вигляду в рядку заголовка, як у прототипі
+          (D339). Рідкісні дії сховані в «⋯». Бот і група нижче: у прототипі їх немає, але без них
+          прийом заявок не налаштувати. */}
+      <section aria-labelledby="intake-users" className="flex flex-col gap-3">
+        <RowList
+          label="Підключення користувачів"
+          storageKey="intake"
+          toolbar={
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <SubTitle id="intake-users">Підключення користувачів</SubTitle>
+              <Text as="span" variant="muted" className="text-small">
+                щоб отримувати й підтверджувати заявки в Telegram
+              </Text>
+            </div>
+          }
+        >
+          {status.users.map((user) => {
+            const canConfirm = user.role === "owner" || user.role === "manager";
+            const hasMore = canConfirm || user.isLinked;
+            return (
+              <RowItem
+                key={user.id}
+                avatar={user.fullName.slice(0, 1)}
+                title={user.fullName}
+                lines={[
+                  `${ROLE_LABELS[user.role]}${user.locationName ? ` · ${user.locationName}` : ""}`,
+                ]}
+                side={
+                  <>
+                    <Tag variant={user.isLinked ? "green" : "neutral"}>
+                      {user.isLinked ? "Підключено" : "Не підключено"}
+                    </Tag>
+                    {user.isConfirmer ? <Tag variant="blue">Підтверджує заявки</Tag> : null}
+                    <TelegramCodeButton
+                      action={actions.createCode}
+                      profileId={user.id}
+                      userName={user.fullName}
+                      isLinked={user.isLinked}
+                      disabled={!status.hasToken}
+                    />
+                    {hasMore ? (
+                      <ModalButton
+                        label={`Ще дії: ${user.fullName}`}
+                        title={user.fullName}
+                        subtitle={ROLE_LABELS[user.role]}
+                        trigger="icon"
+                        icon={<MoreIcon className="size-5" />}
+                      >
+                        <div className="flex flex-col gap-3">
+                          {canConfirm ? (
+                            <ActionForm
+                              action={actions.setConfirmer}
+                              fields={{
+                                profileId: user.id,
+                                allowed: user.isConfirmer ? "no" : "yes",
+                              }}
+                              label={
+                                user.isConfirmer
+                                  ? "Забрати право підтверджувати"
+                                  : "Може підтверджувати заявки"
+                              }
+                              loadingText="Зачекайте…"
+                            />
+                          ) : null}
+                          {user.isLinked ? (
+                            <ActionForm
+                              action={actions.unlink}
+                              fields={{ profileId: user.id }}
+                              label="Відключити Telegram"
+                              loadingText="Відключаємо…"
+                            />
+                          ) : null}
+                        </div>
+                      </ModalButton>
+                    ) : null}
+                  </>
+                }
+              />
+            );
+          })}
+        </RowList>
+        <Text variant="muted" className="max-w-2xl">
+          Створіть код, користувач надсилає його боту в Telegram: /start КОД. Заявки приймаємо лише
+          від підключених менеджерів і власника; водіям підключення потрібне для своїх доставок,
+          бухгалтерам для нагадувань про платежі, старшим локації й виробництву для нагадувань про
+          посилки з боксами.{" "}
+          {status.anyoneConfirms
+            ? "Підтверджувати заявки зараз може кожен менеджер і власник; щоб обмежити, позначте потрібних людей у «⋯»."
+            : "Підтверджувати заявки можуть лише позначені люди. Відхиляти й виправляти чернетки можуть усі."}
+        </Text>
+      </section>
+
       <section aria-labelledby="intake-bot" className="flex max-w-xl flex-col gap-3">
         <SectionTitle id="intake-bot">Бот</SectionTitle>
         {status.hasToken && status.hasWebhookSecret ? (
@@ -117,70 +211,6 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
         <Text variant="muted">
           {settings.groupChatId !== null ? "Група запам’ятована." : "Групу ще не визначено."}
         </Text>
-      </section>
-
-      <section aria-labelledby="intake-users" className="flex flex-col gap-3">
-        <SectionTitle id="intake-users">Підключення користувачів</SectionTitle>
-        <Text variant="muted" className="max-w-xl">
-          Заявки приймаємо лише від підключених менеджерів і власника. Водіям підключення потрібне,
-          щоб бачити свої доставки в боті, бухгалтерам, щоб отримувати нагадування про платежі, а
-          старшим локації й виробництву, щоб отримувати нагадування про посилки з боксами. Створіть
-          код, користувач надсилає його боту в Telegram: /start КОД.
-        </Text>
-        <Text variant="muted" className="max-w-xl">
-          {status.anyoneConfirms
-            ? "Підтверджувати заявки зараз може кожен менеджер і власник. Щоб обмежити, позначте потрібних людей кнопкою «Може підтверджувати заявки»."
-            : "Підтверджувати заявки можуть лише позначені люди. Відхиляти й виправляти чернетки можуть усі."}
-        </Text>
-        <RowList label="Підключення користувачів" storageKey="intake">
-          {status.users.map((user) => (
-            <RowItem
-              key={user.id}
-              avatar={user.fullName.slice(0, 1)}
-              title={user.fullName}
-              lines={[
-                `${ROLE_LABELS[user.role]}${user.locationName ? ` · ${user.locationName}` : ""}`,
-              ]}
-              side={
-                <>
-                  <Tag variant={user.isLinked ? "green" : "neutral"}>
-                    {user.isLinked ? "Підключено" : "Не підключено"}
-                  </Tag>
-                  {user.isConfirmer ? <Tag variant="blue">Підтверджує заявки</Tag> : null}
-                  <TelegramCodeButton
-                    action={actions.createCode}
-                    profileId={user.id}
-                    userName={user.fullName}
-                    isLinked={user.isLinked}
-                    disabled={!status.hasToken}
-                  />
-                  {user.role !== "owner" && user.role !== "manager" ? null : (
-                    <ActionForm
-                      action={actions.setConfirmer}
-                      fields={{ profileId: user.id, allowed: user.isConfirmer ? "no" : "yes" }}
-                      label={
-                        user.isConfirmer
-                          ? "Забрати право підтверджувати"
-                          : "Може підтверджувати заявки"
-                      }
-                      loadingText="Зачекайте…"
-                      size="sm"
-                    />
-                  )}
-                  {user.isLinked ? (
-                    <ActionForm
-                      action={actions.unlink}
-                      fields={{ profileId: user.id }}
-                      label="Відключити Telegram"
-                      loadingText="Відключаємо…"
-                      size="sm"
-                    />
-                  ) : null}
-                </>
-              }
-            />
-          ))}
-        </RowList>
       </section>
     </div>
   );

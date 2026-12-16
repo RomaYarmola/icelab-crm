@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { runNpSyncLoop } from "@/utils/npSyncLoop";
 import MainButton from "../shared/buttons/MainButton";
+import RefreshIcon from "../shared/icons/RefreshIcon";
 import Notification from "../shared/notification/Notification";
 import type { NpActions } from "./npTypes";
 
@@ -48,8 +49,14 @@ export default function DirectorySync({ sync }: DirectorySyncProps) {
       {message ? (
         <Notification variant={message.ok ? "info" : "error"}>{message.text}</Notification>
       ) : null}
-      <MainButton variant="outline" onClick={run} isLoading={isRunning} loadingText="Оновлюємо…">
-        Оновити зараз
+      <MainButton
+        variant="outline"
+        onClick={run}
+        icon={<RefreshIcon className="size-5" />}
+        isLoading={isRunning}
+        loadingText="Оновлюємо…"
+      >
+        Оновити
       </MainButton>
     </div>
   );
