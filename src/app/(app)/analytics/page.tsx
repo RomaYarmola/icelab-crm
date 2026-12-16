@@ -3,6 +3,7 @@ import AnalyticsContent from "@/components/analyticsPage/AnalyticsContent";
 import AnalyticsShell from "@/components/analyticsPage/AnalyticsShell";
 import BoxesContent from "@/components/analyticsPage/BoxesContent";
 import DeliveryContent from "@/components/analyticsPage/DeliveryContent";
+import PlanFactSection from "@/components/analyticsPage/PlanFactSection";
 import InactiveContent from "@/components/analyticsPage/InactiveContent";
 import RemindersContent from "@/components/analyticsPage/RemindersContent";
 import { getDb } from "@/db/client";
@@ -11,6 +12,7 @@ import { getBoxAnalytics, getDeliveryAnalytics } from "@/server/analytics-sales"
 import { listInactiveClients, loadInactiveDays } from "@/server/inactive";
 import { getLocationFilter } from "@/server/location-filter";
 import { requirePageUser } from "@/server/page-access";
+import { getPlanFact } from "@/server/sales-plan";
 import { listReminders, loadBoxReminderDays, loadReturnReminderDays } from "@/server/reminders";
 import { can, seesOwnClientsOnly } from "@/server/permissions";
 import { parseAnalyticsParams, parseAnalyticsTab } from "@/utils/analyticsParams";
@@ -21,6 +23,7 @@ import {
   saveBoxDaysAction,
   saveReturnDaysAction,
   saveInactiveDaysAction,
+  saveSalesPlanAction,
 } from "./actions";
 
 export const metadata: Metadata = { title: "Аналітика" };
@@ -71,7 +74,18 @@ export default async function AnalyticsPage({
       ) : tab === "delivery" ? (
         <DeliveryContent data={await getDeliveryAnalytics(db, user, query)} />
       ) : (
-        <AnalyticsContent data={await getAnalytics(db, user, query)} />
+        <div className="flex flex-col gap-8">
+          <PlanFactSection
+            data={await getPlanFact(db, user, {
+              year: Number(period.to.slice(0, 4)),
+              locationId: location.selectedId,
+            })}
+            today={todayIso()}
+            locationLabel={location.label}
+            saveAction={can(user.role, "migration_settings", "write") ? saveSalesPlanAction : null}
+          />
+          <AnalyticsContent data={await getAnalytics(db, user, query)} />
+        </div>
       )}
     </AnalyticsShell>
   );

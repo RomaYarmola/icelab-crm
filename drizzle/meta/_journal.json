@@ -323,6 +323,13 @@
       "when": 1797361541221,
       "tag": "0045_client_price_location",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797443329401,
+      "tag": "0046_sales_plans",
+      "breakpoints": true
     }
   ]
 }

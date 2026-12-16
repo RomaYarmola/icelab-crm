@@ -530,4 +530,20 @@ describe("курсор і фокус", () => {
     // Кружечок з літерою один на всі екрани.
     expect(read("src/components/shared/rowList/RowItem.tsx")).toContain("<Avatar>");
   });
+
+  it("група 4: ролі й доступ, історія експорту, план/факт (D322)", () => {
+    expect(read("src/components/usersPage/UsersPageContent.tsx")).toContain("<RolesOverview");
+    expect(read("src/components/usersPage/RolesOverview.tsx")).toContain("<Avatar");
+    expect(read("src/components/exportPage/ExportAllContent.tsx")).toContain(
+      "Хто й коли вивантажував",
+    );
+    expect(read("src/app/(app)/analytics/page.tsx")).toContain("<PlanFactSection");
+    const section = read("src/components/analyticsPage/PlanFactSection.tsx");
+    expect(section).toContain("<PlanFactChart");
+    expect(section).toContain('label="План продажів"');
+    // Кольори графіка лише токенами.
+    const chart = read("src/components/shared/charts/PlanFactChart.tsx");
+    expect(chart).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+    expect(read("src/app/globals.css")).toMatch(/--color-chart-fact:/);
+  });
 });
