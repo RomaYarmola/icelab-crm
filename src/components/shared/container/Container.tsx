@@ -6,16 +6,7 @@ interface ContainerProps {
   className?: string;
 }
 
-/** Центрує вміст і обмежує ширину за тими самими брейкпоінтами, що в nbyg-front. */
+/** Поля вмісту сторінки, як у дизайні: 16 px на телефоні, 24 px з md, 32 px з xl. Вміст на всю ширину. */
 export default function Container({ children, className = "" }: ContainerProps) {
-  return (
-    <div
-      className={cn(
-        "xs:max-w-full sm:max-w-[640px] md:max-w-3xl lg:max-w-5xl xl:max-w-7xl px-4 lg:px-15 mx-auto",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
+  return <div className={cn("w-full px-4 md:px-6 xl:px-8", className)}>{children}</div>;
 }

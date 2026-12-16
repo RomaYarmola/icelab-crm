@@ -21,8 +21,8 @@ interface SearchFieldProps {
 
 /**
  * Рядок пошуку зі станом в адресі сторінки. Пошук запускається через 300 мс після останньої літери
- * або одразу за Enter, поки сервер готує список, у полі крутиться індикатор. Висота від 50 px,
- * шрифт від 16 px (як у всіх полів).
+ * або одразу за Enter, поки сервер готує список, у полі крутиться індикатор. Вигляд як у всіх полів
+ * (`getFieldClassName`): «таблетка» 44 px, лупа зліва.
  *
  * Поки користувач друкує, у полі його текст (`draft`), а не адреса: інакше повільна відповідь
  * сервера стерла б щойно набрані літери. Коли нічого не чекає, поле знову показує адресу, тож
@@ -59,7 +59,7 @@ export default function SearchField({ label, placeholder, paramName = "q" }: Sea
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-grey-text" />
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-grey-muted" />
       <input
         id={id}
         type="search"
@@ -76,7 +76,7 @@ export default function SearchField({ label, placeholder, paramName = "q" }: Sea
         }}
         className={getFieldClassName({
           className:
-            "pr-12 pl-11 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none",
+            "pr-12 pl-11.5 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none",
         })}
       />
       {isPending || isWaiting ? (
@@ -95,7 +95,8 @@ export default function SearchField({ label, placeholder, paramName = "q" }: Sea
             setDraft("");
             search("");
           }}
-          className="absolute top-1/2 right-1 -translate-y-1/2 text-grey-text lg:hover:text-navy"
+          size="sm"
+          className="absolute top-1/2 right-1 -translate-y-1/2 text-grey-text hover:text-navy"
         >
           <CloseIcon className="size-5" />
         </IconButton>

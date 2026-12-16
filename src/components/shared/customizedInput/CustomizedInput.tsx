@@ -6,7 +6,12 @@ import IconButton from "../buttons/IconButton";
 import EyeIcon from "../icons/EyeIcon";
 import EyeOffIcon from "../icons/EyeOffIcon";
 import IconSwitch from "../icons/IconSwitch";
-import { getFieldClassName } from "./fieldStyles";
+import {
+  fieldLabelClassName,
+  fieldMessageClassName,
+  fieldWrapperClassName,
+  getFieldClassName,
+} from "./fieldStyles";
 
 interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "className"> {
   name: string;
@@ -29,7 +34,7 @@ interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement
 }
 
 /**
- * Поле вводу з підписом, підказкою і помилкою під полем. Висота від 44 px, шрифт від 16 px.
+ * Поле вводу з підписом, підказкою і помилкою під полем. «Таблетка» 44 px, підпис над полем дрібний (D310).
  * Використовується в усіх формах: з нього складаються логін, користувачі, клієнти, замовлення.
  * Для `type="password"` усередині поля справа з'являється кнопка «показати / сховати пароль».
  *
@@ -71,11 +76,8 @@ export default function CustomizedInput({
   };
 
   return (
-    <div className={cn("flex w-full flex-col gap-1.5", labelClassName)}>
-      <label
-        htmlFor={id}
-        className={cn("text-body font-semibold text-navy", isLabelHidden && "sr-only")}
-      >
+    <div className={cn(fieldWrapperClassName, labelClassName)}>
+      <label htmlFor={id} className={cn(fieldLabelClassName, isLabelHidden && "sr-only")}>
         {label}
       </label>
       {as === "textarea" ? (
@@ -98,23 +100,23 @@ export default function CustomizedInput({
                 setOwnPasswordVisible(!isPasswordVisible);
                 onPasswordVisibleChange?.(!isPasswordVisible);
               }}
-              className="absolute top-1/2 right-1 -translate-y-1/2 text-grey-text lg:hover:text-navy"
+              className="absolute top-1/2 right-0 -translate-y-1/2 text-grey-muted hover:bg-transparent hover:text-navy"
             >
               <IconSwitch
                 isOn={isPasswordVisible}
-                on={<EyeOffIcon className="size-6" />}
-                off={<EyeIcon className="size-6" />}
+                on={<EyeOffIcon className="size-5" />}
+                off={<EyeIcon className="size-5" />}
               />
             </IconButton>
           ) : null}
         </div>
       )}
       {error ? (
-        <p id={messageId} role="alert" className="text-body text-red-error">
+        <p id={messageId} role="alert" className={fieldMessageClassName(true)}>
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-body text-grey-text">
+        <p id={messageId} className={fieldMessageClassName(false)}>
           {hint}
         </p>
       ) : null}

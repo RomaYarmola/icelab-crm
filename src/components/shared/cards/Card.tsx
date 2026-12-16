@@ -4,12 +4,12 @@ import { cn } from "@/utils/cn";
 interface CardProps {
   children: ReactNode;
   as?: "div" | "section" | "article" | "li";
-  /** Картка клікабельна: при наведенні (від lg) підсвічує рамку. */
+  /** Картка клікабельна: при наведенні підсвічує рамку й піднімається тінню. */
   interactive?: boolean;
   className?: string;
 }
 
-/** Картка зі світло-сірим тлом: елемент списку, блок зі статистикою, група полів. */
+/** Біла картка з тонкою рамкою: елемент списку, блок зі статистикою, група полів (D311). */
 export default function Card({
   children,
   as: Tag = "div",
@@ -19,8 +19,8 @@ export default function Card({
   return (
     <Tag
       className={cn(
-        "rounded-card border border-grey-border bg-grey-light p-4",
-        interactive && "cursor-pointer transition lg:hover:border-grey-field",
+        "min-w-0 rounded-card border border-grey-border bg-white px-4.5 py-4",
+        interactive && "cursor-pointer transition hover:border-blue-light hover:shadow-card-hover",
         className,
       )}
     >

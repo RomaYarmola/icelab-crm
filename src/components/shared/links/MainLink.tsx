@@ -12,7 +12,7 @@ interface MainLinkProps {
 /** Посилання в тексті: акцентний колір, підкреслення при наведенні й фокусі. */
 export default function MainLink({ href, children, isExternal = false, className }: MainLinkProps) {
   const classes = cn(
-    "text-body font-semibold text-blue underline-offset-4 transition focus-visible:underline lg:hover:underline",
+    "font-semibold text-blue underline-offset-4 transition focus-visible:underline hover:underline",
     className,
   );
 

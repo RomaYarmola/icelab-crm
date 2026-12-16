@@ -58,3 +58,30 @@ export const NAV_ITEMS: Record<NavItemId, NavItem> = {
   directories: { id: "directories", label: "Довідники", href: "/directories" },
   more: { id: "more", label: "Ще", title: "Профіль", href: "/profile" },
 };
+
+/**
+ * Групи бічної панелі комп'ютера, що згортаються (D313). Розділи поза групами стоять зверху без
+ * назви. Порядок усередині групи береться з меню ролі (`navItemsFor`, `accountNavItemsFor`).
+ */
+export interface NavGroup {
+  id: "reports" | "admin";
+  label: string;
+  items: readonly NavItemId[];
+  /** Розгорнута, поки користувач сам її не згорнув. */
+  isOpenByDefault: boolean;
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: "reports",
+    label: "Звіти",
+    items: ["analytics", "finance", "prices"],
+    isOpenByDefault: true,
+  },
+  {
+    id: "admin",
+    label: "Адміністрування",
+    items: ["audit", "export", "users", "directories", "np", "intake"],
+    isOpenByDefault: false,
+  },
+];

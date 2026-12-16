@@ -3,6 +3,7 @@ import AnalyticsIcon from "../icons/AnalyticsIcon";
 import BoxIcon from "../icons/BoxIcon";
 import CashIcon from "../icons/CashIcon";
 import DownloadIcon from "../icons/DownloadIcon";
+import FinanceIcon from "../icons/FinanceIcon";
 import HistoryIcon from "../icons/HistoryIcon";
 import ListIcon from "../icons/ListIcon";
 import ChatIcon from "../icons/ChatIcon";
@@ -27,7 +28,7 @@ const icons: Record<NavItemId, typeof OrdersIcon> = {
   boxes: BoxIcon,
   payments: PaymentsIcon,
   analytics: AnalyticsIcon,
-  finance: AnalyticsIcon,
+  finance: FinanceIcon,
   cash: CashIcon,
   audit: HistoryIcon,
   export: DownloadIcon,

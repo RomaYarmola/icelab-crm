@@ -1,10 +1,15 @@
 import { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/utils/cn";
+import { getIconButtonClassName } from "./buttonStyles";
 
 interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> {
   /** Підпис для екранних читалок. Кнопка без тексту без нього незрозуміла. */
   label: string;
   children: ReactNode;
+  /** `plain`: без рамки (типово), `outline`: з рамкою, `soft`: світле тло (закрити вікно). */
+  variant?: "plain" | "outline" | "soft";
+  /** `md`: 44 px, `sm`: 36 px з невидимою зоною натискання 44 px. */
+  size?: "md" | "sm";
   className?: string;
 }
 
@@ -13,6 +18,8 @@ export default function IconButton({
   label,
   children,
   type = "button",
+  variant = "plain",
+  size = "md",
   className = "",
   ...rest
 }: IconButtonProps) {
@@ -20,10 +27,7 @@ export default function IconButton({
     <button
       type={type}
       aria-label={label}
-      className={cn(
-        "inline-flex size-11 items-center justify-center rounded-full text-navy transition active:scale-[98%] disabled:pointer-events-none disabled:opacity-60 lg:hover:bg-grey-light",
-        className,
-      )}
+      className={cn(getIconButtonClassName({ variant, size }), className)}
       {...rest}
     >
       {children}

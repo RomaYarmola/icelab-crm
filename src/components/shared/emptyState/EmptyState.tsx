@@ -24,11 +24,11 @@ export default function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-4 rounded-card border border-dashed border-grey-field px-6 py-10 text-center",
+        "flex flex-col items-center gap-3 rounded-card border border-dashed border-grey-field bg-white px-4 py-11 text-center",
         className,
       )}
     >
-      {icon ? <div className="text-grey-text [&>svg]:size-10">{icon}</div> : null}
+      {icon ? <div className="text-grey-muted [&>svg]:size-10">{icon}</div> : null}
       <SubTitle>{title}</SubTitle>
       {description ? <Text variant="muted">{description}</Text> : null}
       {action ? <div className="mt-2 w-full max-w-xs">{action}</div> : null}

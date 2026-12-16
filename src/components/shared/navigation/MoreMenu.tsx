@@ -22,8 +22,8 @@ interface MoreMenuProps {
 }
 
 /**
- * Вміст меню «Ще»: хто увійшов, розділи, яких немає в нижній панелі, і вихід. Підписи пунктів
- * мають той самий розмір і кольори, що й нижня панель (NavItem, NavAction, `variant="popup"`).
+ * Вміст меню «Ще»: хто увійшов, розділи, яких немає в нижній панелі, і вихід. Пункти мають єдиний
+ * вигляд пункту меню (NavItem, NavAction, `variant="popup"`).
  * Показується в попапі «Ще» на телефоні (BottomNav), у попапі мітки користувача в шапці на ширшому
  * екрані (UserMenu, без розділів) і на сторінці `/profile` (прямий перехід).
  */
@@ -44,36 +44,35 @@ export default function MoreMenu({
         href={NAV_ITEMS.more.href}
         aria-label={`Профіль: ${fullName}`}
         className={cn(
-          "flex min-w-0 flex-col rounded-field px-4 py-2 transition",
-          pathname === NAV_ITEMS.more.href ? "bg-grey-light" : "lg:hover:bg-grey-light",
+          "flex min-w-0 flex-col rounded-field px-3.5 py-2.5 transition",
+          pathname === NAV_ITEMS.more.href ? "bg-blue-soft" : "hover:bg-ice",
         )}
       >
-        {/* На телефоні (до sm) текст профілю дрібніший, від sm звичайного розміру. */}
-        <Text variant="label" className="truncate text-nav sm:text-body">
+        <Text variant="label" className="truncate">
           {fullName}
         </Text>
-        <Text variant="muted" className="truncate text-nav sm:text-body">
+        <Text variant="small" className="truncate">
           {roleLabel} · {locationLabel}
         </Text>
         {email ? (
-          <Text variant="muted" className="truncate text-nav sm:text-body">
+          <Text variant="small" className="truncate">
             {email}
           </Text>
         ) : null}
       </Link>
 
-      <hr className="my-1 border-grey-border" />
+      <hr className="mx-1 my-1.5 border-grey-border" />
 
       {extraItems.map((item) => (
         <Fragment key={item.id}>
           {/* Перед «Журналом змін» починається службова частина меню: відділяємо її рискою, як у бічній панелі. */}
-          {item.id === "audit" ? <hr className="my-1 border-grey-border" /> : null}
+          {item.id === "audit" ? <hr className="mx-1 my-1.5 border-grey-border" /> : null}
           <NavItem item={item} variant="popup" isActive={isActivePath(pathname, item.href)} />
         </Fragment>
       ))}
 
       <form action={signOutAction}>
-        <NavAction type="submit" icon={<LogoutIcon className="size-6 shrink-0" />}>
+        <NavAction type="submit" icon={<LogoutIcon className="size-5" />}>
           Вийти
         </NavAction>
       </form>

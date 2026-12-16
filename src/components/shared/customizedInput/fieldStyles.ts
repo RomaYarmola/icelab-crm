@@ -9,10 +9,11 @@ interface FieldClassNameOptions {
 }
 
 /**
- * Вигляд поля форми: поле вводу, список (select) і багаторядкове поле виглядають однаково.
- * Висота від 50 px, шрифт від 16 px. Фокус: рамка змінює колір на акцентний (той самий, що й тінь,
- * `--color-blue-focus`) і з'являється м'яка тінь `shadow-focus`, товщина рамки не змінюється.
- * Усі значення беруться з токенів у globals.css.
+ * Вигляд поля форми: поле вводу, список (select), пошук і багаторядкове поле виглядають однаково.
+ * Однорядкове поле це «таблетка» 44 px, багаторядкове має закруглення `rounded-field`. Шрифт
+ * `text-field`: на телефоні 16 px (iOS не збільшує сторінку), від md 15 px. Фокус: рамка змінює
+ * колір на акцентний синій і з'являється м'яке кільце
+ * `shadow-focus`, товщина рамки не змінюється. Усі значення беруться з токенів у globals.css.
  */
 export function getFieldClassName({
   hasError = false,
@@ -20,11 +21,21 @@ export function getFieldClassName({
   className,
 }: FieldClassNameOptions = {}) {
   return cn(
-    "w-full rounded-field border bg-white px-4 text-body text-navy placeholder:text-grey-text transition disabled:opacity-60",
+    "w-full border bg-white px-4 text-field text-navy outline-none placeholder:text-grey-muted transition disabled:opacity-60",
     hasError
-      ? "border-red-error focus:shadow-focus-error"
-      : "border-grey-field focus:border-blue-focus focus:shadow-focus lg:hover:not-focus:border-navy",
-    isMultiline ? "min-h-32 resize-y py-3" : "min-h-12.5",
+      ? "border-red-border focus:shadow-focus-error"
+      : "border-grey-field focus:border-blue focus:shadow-focus",
+    isMultiline ? "min-h-22 resize-y rounded-field py-3" : "min-h-11 rounded-full",
     className,
   );
 }
+
+/** Обгортка поля: підпис, саме поле й повідомлення під ним з однаковими відступами. */
+export const fieldWrapperClassName = "flex w-full flex-col gap-1.5";
+
+/** Підпис над полем: дрібний, напівжирний, другорядного кольору (як у дизайні). */
+export const fieldLabelClassName = "text-small font-semibold text-grey-text";
+
+/** Повідомлення під полем: помилка червона, підказка третинного кольору. */
+export const fieldMessageClassName = (isError: boolean) =>
+  cn("text-small", isError ? "text-red-error" : "text-grey-muted");

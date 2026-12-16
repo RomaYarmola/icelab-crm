@@ -8,7 +8,7 @@ interface StatusChipProps {
 
 /** Класи записані повністю, щоб Tailwind їх знайшов. Кольори: --color-status-* у globals.css. */
 const statusClasses: Record<OrderStatus, string> = {
-  draft: "bg-status-draft text-status-draft-text",
+  draft: "bg-status-draft text-status-draft-text ring-1 ring-grey-field ring-inset",
   confirmed: "bg-status-confirmed text-status-confirmed-text",
   in_production: "bg-status-in-production text-status-in-production-text",
   packed: "bg-status-packed text-status-packed-text",
@@ -18,12 +18,12 @@ const statusClasses: Record<OrderStatus, string> = {
   cancelled: "bg-status-cancelled text-status-cancelled-text line-through",
 };
 
-/** Статус замовлення. Завжди підписаний словом, не лише кольором (вимога ТЗ). */
+/** Статус замовлення: «таблетка» з крапкою. Завжди підписаний словом, не лише кольором (вимога ТЗ). */
 export default function StatusChip({ status, className = "" }: StatusChipProps) {
   return (
     <span
       className={cn(
-        "inline-flex min-h-8 items-center rounded-full px-3 text-body font-semibold whitespace-nowrap",
+        "inline-flex h-6.5 items-center gap-1.75 rounded-full pr-2.75 pl-2.5 align-middle text-small font-semibold whitespace-nowrap before:size-1.5 before:shrink-0 before:rounded-full before:bg-current",
         statusClasses[status],
         className,
       )}
