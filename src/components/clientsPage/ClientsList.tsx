@@ -6,6 +6,7 @@ import type { ClientListItem } from "@/server/client-views";
 import type { ClientListFilters } from "@/utils/clientListParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import Notification from "../shared/notification/Notification";
+import RowList from "../shared/rowList/RowList";
 import ClientListRow from "./ClientListRow";
 
 interface ClientsListProps {
@@ -70,11 +71,11 @@ export default function ClientsList({
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="grid gap-3 lg:grid-cols-2">
+      <RowList label="Клієнти" storageKey="clients">
         {items.map((client) => (
           <ClientListRow key={client.id} client={client} />
         ))}
-      </ul>
+      </RowList>
       {error ? <Notification variant="error">{error}</Notification> : null}
       {hasMore ? <LoadMoreButton onClick={showMore} isLoading={isPending} /> : null}
     </div>

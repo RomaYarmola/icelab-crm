@@ -11,6 +11,8 @@ import {
   SelectOrdersForm,
   SuggestionForm,
 } from "./MatchForms";
+import Disclosure from "../shared/disclosure/Disclosure";
+import RowList from "../shared/rowList/RowList";
 import PaymentCard from "./PaymentCard";
 import type { PaymentActions } from "./paymentTypes";
 
@@ -35,101 +37,112 @@ export default function QueueTab({ items, actions }: QueueTabProps) {
     return <EmptyState title="Нерозпізнаних платежів немає" description="Усе зіставлено." />;
   }
   return (
-    <ul className="flex flex-col gap-4">
+    <RowList label="Нерозпізнані платежі" storageKey="pay">
       {items.map(({ payment, suggestions, named, clientOrders }) => (
         <PaymentCard key={payment.id} payment={payment}>
-          {named.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <Text variant="label">У призначенні названо замовлення:</Text>
-              <ul className="flex flex-col gap-1">
-                {named.map((item) => (
-                  <li key={item.number}>
-                    <Text>
-                      № {item.number}
-                      {item.clientName ? ` · ${item.clientName}` : ""}
-                      {item.problem
-                        ? `: ${item.problem}`
-                        : ` · залишок ${formatMoney(parseDecimal(item.remaining ?? "0"))}`}
+          <Disclosure
+            variant="plain"
+            summary={
+              named.length > 0 || suggestions.length > 0
+                ? "Зіставити: є підходящі замовлення"
+                : "Зіставити вручну"
+            }
+          >
+            <div className="flex flex-col gap-4">
+              {named.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <Text variant="label">У призначенні названо замовлення:</Text>
+                  <ul className="flex flex-col gap-1">
+                    {named.map((item) => (
+                      <li key={item.number}>
+                        <Text>
+                          № {item.number}
+                          {item.clientName ? ` · ${item.clientName}` : ""}
+                          {item.problem
+                            ? `: ${item.problem}`
+                            : ` · залишок ${formatMoney(parseDecimal(item.remaining ?? "0"))}`}
+                        </Text>
+                      </li>
+                    ))}
+                  </ul>
+                  {named.every((item) => item.problem === null) ? (
+                    <>
+                      <Text variant="muted">
+                        Сума платежу не збіглася із сумою названих замовлень. Кнопка гасить їх по
+                        порядку номерів, а те, що не вистачило чи лишилось, лишається на платежі.
+                      </Text>
+                      <ByNumbersForm
+                        paymentId={payment.id}
+                        action={actions.byNumbers}
+                        label="Погасити за номерами з призначення"
+                      />
+                    </>
+                  ) : (
+                    <Text variant="muted">
+                      Автоматично закрити не можна, поки з номерами щось не так. Виправте замовлення
+                      чи оберіть інші нижче.
                     </Text>
-                  </li>
-                ))}
-              </ul>
-              {named.every((item) => item.problem === null) ? (
-                <>
-                  <Text variant="muted">
-                    Сума платежу не збіглася із сумою названих замовлень. Кнопка гасить їх по
-                    порядку номерів, а те, що не вистачило чи лишилось, лишається на платежі.
-                  </Text>
-                  <ByNumbersForm
-                    paymentId={payment.id}
-                    action={actions.byNumbers}
-                    label="Погасити за номерами з призначення"
-                  />
-                </>
+                  )}
+                </div>
+              ) : null}
+              {suggestions.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  <Text variant="label">Може бути це замовлення:</Text>
+                  {suggestions.map((suggestion) => (
+                    <div key={suggestion.orderId} className="flex flex-col gap-2">
+                      <Text>
+                        № {suggestion.number ?? "—"} · {suggestion.clientName} ·{" "}
+                        {formatIsoDate(suggestion.orderDate)} · залишок{" "}
+                        {formatMoney(parseDecimal(suggestion.remaining))}{" "}
+                        <Text as="span" variant="muted">
+                          ({suggestion.reasons.map((reason) => REASON_LABELS[reason]).join(", ")})
+                        </Text>
+                      </Text>
+                      <SuggestionForm
+                        paymentId={payment.id}
+                        orderId={suggestion.orderId}
+                        amount={suggestion.apply}
+                        label={`Зіставити з № ${suggestion.number ?? "—"} на ${formatMoney(parseDecimal(suggestion.apply))}`}
+                        action={actions.match}
+                      />
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <Text variant="muted">
-                  Автоматично закрити не можна, поки з номерами щось не так. Виправте замовлення чи
-                  оберіть інші нижче.
+                  Підходящих замовлень не знайдено. Перевірте, що в замовленні вказано оплату ФОП чи
+                  компанії, або вкажіть номер замовлення нижче.
                 </Text>
               )}
+              {clientOrders.length > 0 ? (
+                <SelectOrdersForm
+                  paymentId={payment.id}
+                  action={actions.selected}
+                  options={clientOrders.map((order) => ({
+                    orderId: order.orderId,
+                    label: `№ ${order.number ?? "—"} · ${order.clientName} · ${formatIsoDate(order.orderDate)} · залишок ${formatMoney(parseDecimal(order.remaining))}`,
+                  }))}
+                />
+              ) : null}
+              <ManualMatchForm
+                paymentId={payment.id}
+                unallocated={payment.unallocated}
+                action={actions.match}
+              />
+              {payment.matches.length === 0 ? (
+                <ReasonForm
+                  paymentId={payment.id}
+                  action={actions.ignore}
+                  summary="Ігнорувати платіж"
+                  button="Ігнорувати"
+                  loadingText="Зберігаємо…"
+                  hint="Наприклад, переказ між своїми рахунками."
+                />
+              ) : null}
             </div>
-          ) : null}
-          {suggestions.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              <Text variant="label">Може бути це замовлення:</Text>
-              {suggestions.map((suggestion) => (
-                <div key={suggestion.orderId} className="flex flex-col gap-2">
-                  <Text>
-                    № {suggestion.number ?? "—"} · {suggestion.clientName} ·{" "}
-                    {formatIsoDate(suggestion.orderDate)} · залишок{" "}
-                    {formatMoney(parseDecimal(suggestion.remaining))}{" "}
-                    <Text as="span" variant="muted">
-                      ({suggestion.reasons.map((reason) => REASON_LABELS[reason]).join(", ")})
-                    </Text>
-                  </Text>
-                  <SuggestionForm
-                    paymentId={payment.id}
-                    orderId={suggestion.orderId}
-                    amount={suggestion.apply}
-                    label={`Зіставити з № ${suggestion.number ?? "—"} на ${formatMoney(parseDecimal(suggestion.apply))}`}
-                    action={actions.match}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <Text variant="muted">
-              Підходящих замовлень не знайдено. Перевірте, що в замовленні вказано оплату ФОП чи
-              компанії, або вкажіть номер замовлення нижче.
-            </Text>
-          )}
-          {clientOrders.length > 0 ? (
-            <SelectOrdersForm
-              paymentId={payment.id}
-              action={actions.selected}
-              options={clientOrders.map((order) => ({
-                orderId: order.orderId,
-                label: `№ ${order.number ?? "—"} · ${order.clientName} · ${formatIsoDate(order.orderDate)} · залишок ${formatMoney(parseDecimal(order.remaining))}`,
-              }))}
-            />
-          ) : null}
-          <ManualMatchForm
-            paymentId={payment.id}
-            unallocated={payment.unallocated}
-            action={actions.match}
-          />
-          {payment.matches.length === 0 ? (
-            <ReasonForm
-              paymentId={payment.id}
-              action={actions.ignore}
-              summary="Ігнорувати платіж"
-              button="Ігнорувати"
-              loadingText="Зберігаємо…"
-              hint="Наприклад, переказ між своїми рахунками."
-            />
-          ) : null}
+          </Disclosure>
         </PaymentCard>
       ))}
-    </ul>
+    </RowList>
   );
 }

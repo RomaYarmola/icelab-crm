@@ -9,6 +9,8 @@ import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
 import ActionForm from "./ActionForm";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import type { IntakeActions } from "./intakeTypes";
 
 interface IntakeContentProps {
@@ -113,50 +115,57 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
             ? "Підтверджувати заявки зараз може кожен менеджер і власник. Щоб обмежити, позначте потрібних людей кнопкою «Може підтверджувати заявки»."
             : "Підтверджувати заявки можуть лише позначені люди. Відхиляти й виправляти чернетки можуть усі."}
         </Text>
-        <ul className="grid gap-4 lg:grid-cols-2">
+        <RowList label="Підключення користувачів" storageKey="intake">
           {status.users.map((user) => (
-            <Card as="li" key={user.id} className="flex flex-col gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <SubTitle className="break-words">{user.fullName}</SubTitle>
-                  <Text variant="muted">
-                    {ROLE_LABELS[user.role]}
-                    {user.locationName ? ` · ${user.locationName}` : ""}
-                  </Text>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <Tag>{user.isLinked ? "Підключено" : "Не підключено"}</Tag>
-                  {user.isConfirmer ? <Tag>Підтверджує заявки</Tag> : null}
-                </div>
-              </div>
-              <ActionForm
-                action={actions.createCode}
-                fields={{ profileId: user.id }}
-                label={user.isLinked ? "Підключити заново (новий код)" : "Створити код"}
-                loadingText="Створюємо…"
-                disabled={!status.hasToken}
-              />
-              {user.role !== "owner" && user.role !== "manager" ? null : (
-                <ActionForm
-                  action={actions.setConfirmer}
-                  fields={{ profileId: user.id, allowed: user.isConfirmer ? "no" : "yes" }}
-                  label={
-                    user.isConfirmer ? "Забрати право підтверджувати" : "Може підтверджувати заявки"
-                  }
-                  loadingText="Зачекайте…"
-                />
-              )}
-              {user.isLinked ? (
-                <ActionForm
-                  action={actions.unlink}
-                  fields={{ profileId: user.id }}
-                  label="Відключити Telegram"
-                  loadingText="Відключаємо…"
-                />
-              ) : null}
-            </Card>
+            <RowItem
+              key={user.id}
+              avatar={user.fullName.slice(0, 1)}
+              title={user.fullName}
+              lines={[
+                `${ROLE_LABELS[user.role]}${user.locationName ? ` · ${user.locationName}` : ""}`,
+              ]}
+              side={
+                <>
+                  <Tag variant={user.isLinked ? "green" : "neutral"}>
+                    {user.isLinked ? "Підключено" : "Не підключено"}
+                  </Tag>
+                  {user.isConfirmer ? <Tag variant="blue">Підтверджує заявки</Tag> : null}
+                  <ActionForm
+                    action={actions.createCode}
+                    fields={{ profileId: user.id }}
+                    label={user.isLinked ? "Підключити заново" : "Створити код"}
+                    loadingText="Створюємо…"
+                    variant={user.isLinked ? "outline" : "fill"}
+                    size="sm"
+                    disabled={!status.hasToken}
+                  />
+                  {user.role !== "owner" && user.role !== "manager" ? null : (
+                    <ActionForm
+                      action={actions.setConfirmer}
+                      fields={{ profileId: user.id, allowed: user.isConfirmer ? "no" : "yes" }}
+                      label={
+                        user.isConfirmer
+                          ? "Забрати право підтверджувати"
+                          : "Може підтверджувати заявки"
+                      }
+                      loadingText="Зачекайте…"
+                      size="sm"
+                    />
+                  )}
+                  {user.isLinked ? (
+                    <ActionForm
+                      action={actions.unlink}
+                      fields={{ profileId: user.id }}
+                      label="Відключити Telegram"
+                      loadingText="Відключаємо…"
+                      size="sm"
+                    />
+                  ) : null}
+                </>
+              }
+            />
           ))}
-        </ul>
+        </RowList>
       </section>
     </div>
   );

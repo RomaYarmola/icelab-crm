@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import ListPanel, { listPanelRowClassName } from "../shared/cards/ListPanel";
+import Tag from "../shared/chips/Tag";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import ChoiceGroup from "../shared/customizedInput/ChoiceGroup";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import OptionList from "../shared/optionList/OptionList";
@@ -95,14 +97,19 @@ export default function PickersDemo() {
           },
         ]}
       />
-      <ListPanel label="Приклад компактного списку">
+      <RowList label="Приклад списку рядками" storageKey="ui-kit">
         {ROWS.map((row) => (
-          <li key={row.id} className={listPanelRowClassName}>
-            <span className="min-w-0 flex-1 truncate font-semibold text-navy">{row.client}</span>
-            <span className="text-caption text-grey-muted">№ {row.number}</span>
-          </li>
+          <RowItem
+            key={row.id}
+            avatar={row.client.slice(0, 1)}
+            title={row.client}
+            code={`№ ${row.number}`}
+            lines={["Самовивіз · Київ"]}
+            end={{ value: `${row.kg} кг`, caption: "продано" }}
+            side={<Tag variant="green">Запаковано</Tag>}
+          />
         ))}
-      </ListPanel>
+      </RowList>
     </div>
   );
 }

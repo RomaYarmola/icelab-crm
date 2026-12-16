@@ -11,6 +11,8 @@ interface ProductionCardActionsProps {
   /** Старший локації може ще й повернути запаковане в роботу (D73). */
   canReturn: boolean;
   action: FormAction;
+  /** Невеликі кнопки за шириною підпису: рядок у вигляді «список» (D318). */
+  compact?: boolean;
 }
 
 /**
@@ -23,6 +25,7 @@ export default function ProductionCardActions({
   status,
   canReturn,
   action,
+  compact = false,
 }: ProductionCardActionsProps) {
   if (status === "confirmed") {
     return (
@@ -33,7 +36,8 @@ export default function ProductionCardActions({
         label={PRODUCTION_BUTTON_LABELS.start}
         needsNote={false}
         variant="fill"
-        size="lg"
+        size={compact ? "sm" : "lg"}
+        fullWidth={!compact}
       />
     );
   }
@@ -46,7 +50,8 @@ export default function ProductionCardActions({
         label={PRODUCTION_BUTTON_LABELS.done}
         needsNote={false}
         variant="fill"
-        size="lg"
+        size={compact ? "sm" : "lg"}
+        fullWidth={!compact}
       />
     );
   }
@@ -60,7 +65,8 @@ export default function ProductionCardActions({
         needsNote
         noteLabel="Чому повертаєте в роботу"
         variant="outline"
-        size="md"
+        size={compact ? "sm" : "md"}
+        fullWidth={!compact}
       />
     );
   }

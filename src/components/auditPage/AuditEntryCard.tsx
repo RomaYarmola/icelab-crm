@@ -1,9 +1,7 @@
 import type { AuditEntryView } from "@/server/audit";
 import { formatDateTime } from "@/utils/formatDate";
 import Disclosure from "../shared/disclosure/Disclosure";
-import MainLink from "../shared/links/MainLink";
-import Text from "../shared/texts/Text";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
+import RowItem from "../shared/rowList/RowItem";
 
 interface AuditEntryCardProps {
   entry: AuditEntryView;
@@ -14,66 +12,57 @@ interface AuditEntryCardProps {
   showSubject: boolean;
 }
 
-/** До скількох змін показуємо список одразу, більше ховаємо в розкривний блок. */
-const INLINE_CHANGES = 3;
+type AuditChange = AuditEntryView["changes"][number];
+
+/** Одна зміна: «Статус: Чернетка → Підтверджено», або значення, коли поле створено чи видалено. */
+function ChangeText({ change }: { change: AuditChange }) {
+  return (
+    <>
+      <span className="text-grey-text">{change.label}:</span>{" "}
+      {change.before !== null && change.after !== null ? (
+        <>
+          <span className="text-grey-text">{change.before}</span> →{" "}
+          <span className="font-semibold text-navy">{change.after}</span>
+        </>
+      ) : (
+        <span className="font-semibold text-navy">{change.after ?? change.before}</span>
+      )}
+    </>
+  );
+}
 
 /**
- * Один запис журналу (D89–D90): хто й коли, речення про те, що зроблено, про що запис (з
- * посиланням) і «було → стало». Створення й видалення показують поля в розкривному блоці, щоб
- * список не розтягувався.
+ * Один запис журналу (D89–D90, D318) рядком, як у прототипі: про що запис (рядок веде туди), що
+ * зроблено, хто й коли, і перша зміна «було → стало». Решта полів у розкривному блоці.
  */
 export default function AuditEntryCard({ entry, showSubject }: AuditEntryCardProps) {
-  const changeList = (
-    <ul className="flex flex-col gap-1.5">
-      {entry.changes.map((change) => (
-        <li key={change.label} className="text-body break-words text-navy">
-          <span className="text-grey-text">{change.label}:</span>{" "}
-          {change.before !== null && change.after !== null ? (
-            <>
-              <span className="text-grey-text">{change.before}</span> →{" "}
-              <span className="font-semibold">{change.after}</span>
-            </>
-          ) : (
-            <span className="font-semibold">{change.after ?? change.before}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-
-  const showInline = entry.action === "update" && entry.changes.length <= INLINE_CHANGES;
+  const [first, ...rest] = entry.changes;
+  const showFirstInline = entry.action === "update" && first !== undefined;
+  const hidden = showFirstInline ? rest : entry.changes;
 
   return (
-    <li className={getCardClassName({ className: "flex flex-col gap-2" })}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <Text as="span" className="font-semibold">
-          {entry.actorName}
-        </Text>
-        <Text as="span" variant="muted">
-          {formatDateTime(entry.at)}
-        </Text>
-      </div>
-      <Text>{entry.summary}</Text>
-      {showSubject ? (
-        entry.href ? (
-          <MainLink href={entry.href} className="inline-flex min-h-11 items-center self-start">
-            {entry.subject}
-          </MainLink>
-        ) : (
-          <Text variant="muted">{entry.subject}</Text>
-        )
-      ) : (
-        <Text variant="muted">{entry.tableLabel}</Text>
-      )}
-      {entry.changes.length > 0 ? (
-        showInline ? (
-          changeList
-        ) : (
+    <RowItem
+      avatar={entry.actorName.slice(0, 1)}
+      title={showSubject ? entry.subject : entry.tableLabel}
+      href={showSubject ? (entry.href ?? undefined) : undefined}
+      lines={[
+        entry.summary,
+        `${entry.actorName} · ${formatDateTime(entry.at)}`,
+        ...(showFirstInline ? [<ChangeText key="first" change={first} />] : []),
+      ]}
+      below={
+        hidden.length > 0 ? (
           <Disclosure variant="plain" summary={`Показати поля (${entry.changes.length})`}>
-            {changeList}
+            <ul className="flex flex-col gap-1.5">
+              {entry.changes.map((change) => (
+                <li key={change.label} className="text-body break-words">
+                  <ChangeText change={change} />
+                </li>
+              ))}
+            </ul>
           </Disclosure>
-        )
-      ) : null}
-    </li>
+        ) : null
+      }
+    />
   );
 }

@@ -4,10 +4,9 @@ import type { PaymentView } from "@/server/payment-views";
 import { formatDateTime } from "@/utils/formatDate";
 import { formatMoney } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
-import Tag from "../shared/chips/Tag";
-import Text from "../shared/texts/Text";
-import SubTitle from "../shared/titles/SubTitle";
-import { getCardClassName } from "@/components/shared/cards/cardStyles";
+import Tag, { type TagVariant } from "../shared/chips/Tag";
+import PaymentsIcon from "../shared/icons/PaymentsIcon";
+import RowItem from "../shared/rowList/RowItem";
 
 interface PaymentCardProps {
   payment: PaymentView;
@@ -15,63 +14,57 @@ interface PaymentCardProps {
   children?: ReactNode;
 }
 
+const STATUS_VARIANTS: Record<PaymentView["matchStatus"], TagVariant> = {
+  unmatched: "amber",
+  auto: "green",
+  manual: "green",
+  ignored: "neutral",
+};
+
 /**
- * Платіж на екрані «Оплати»: сума, дата, платник, коментар, статус зіставлення словом і замовлення,
- * на які його розкладено. Використовують і «Виписка», і «Нерозпізнані».
+ * Платіж на екрані «Оплати» рядком спільного списку (D318): платник, дата, коментар, замовлення, на
+ * які його розкладено, сума праворуч і статус зіставлення словом. Використовують і «Виписка», і
+ * «Нерозпізнані».
  */
 export default function PaymentCard({ payment, children }: PaymentCardProps) {
   const unallocated = parseDecimal(payment.unallocated);
   const partial = payment.matches.length > 0 && unallocated > 0;
+  const lines: ReactNode[] = [
+    `${formatDateTime(payment.occurredAt)}${payment.importedVia === "file" ? " · з файла виписки" : ""}`,
+  ];
+  if (payment.comment) lines.push(payment.comment);
+  if (payment.description && payment.description !== payment.comment) {
+    lines.push(payment.description);
+  }
+  for (const match of payment.matches) {
+    lines.push(
+      <>
+        Замовлення № {match.orderNumber ?? "—"} · {match.clientName} ·{" "}
+        <b className="font-semibold text-navy">{formatMoney(parseDecimal(match.amount))}</b> (
+        {PAYMENT_RULE_LABELS[match.rule]})
+      </>,
+    );
+  }
+  if (payment.matchStatus === "ignored" && payment.ignoredReason) {
+    lines.push(`Ігноровано: ${payment.ignoredReason}`);
+  }
+
   return (
-    <li
+    <RowItem
       id={`payment-${payment.id}`}
-      className={getCardClassName({ className: "flex scroll-mt-24 flex-col gap-3" })}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <SubTitle>{formatMoney(parseDecimal(payment.amount))}</SubTitle>
-          <Text variant="muted">{formatDateTime(payment.occurredAt)}</Text>
-        </div>
-        <Tag className="shrink-0">{PAYMENT_MATCH_STATUS_LABELS[payment.matchStatus]}</Tag>
-      </div>
-
-      <div className="flex flex-col gap-0.5">
-        <Text className="break-words font-semibold">
-          {payment.counterName ?? "Платник невідомий"}
-        </Text>
-        {payment.comment ? <Text className="break-words">{payment.comment}</Text> : null}
-        {payment.description && payment.description !== payment.comment ? (
-          <Text variant="muted" className="break-words">
-            {payment.description}
-          </Text>
-        ) : null}
-        {payment.importedVia === "file" ? <Text variant="muted">З файла виписки</Text> : null}
-      </div>
-
-      {payment.matchStatus === "ignored" && payment.ignoredReason ? (
-        <Text variant="muted">Ігноровано: {payment.ignoredReason}</Text>
-      ) : null}
-
-      {payment.matches.length > 0 ? (
-        <ul className="flex flex-col gap-1">
-          {payment.matches.map((match) => (
-            <li key={match.orderId}>
-              <Text>
-                Замовлення № {match.orderNumber ?? "—"} · {match.clientName} ·{" "}
-                {formatMoney(parseDecimal(match.amount))}{" "}
-                <Text as="span" variant="muted">
-                  ({PAYMENT_RULE_LABELS[match.rule]})
-                </Text>
-              </Text>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {partial ? (
-        <Text className="font-semibold">Ще не розкладено: {formatMoney(unallocated)}</Text>
-      ) : null}
-
-      {children}
-    </li>
+      avatar={<PaymentsIcon className="size-4.5" />}
+      title={payment.counterName ?? "Платник невідомий"}
+      lines={lines}
+      end={{ value: formatMoney(parseDecimal(payment.amount)) }}
+      side={
+        <>
+          <Tag variant={STATUS_VARIANTS[payment.matchStatus]}>
+            {PAYMENT_MATCH_STATUS_LABELS[payment.matchStatus]}
+          </Tag>
+          {partial ? <Tag variant="amber">Ще не розкладено: {formatMoney(unallocated)}</Tag> : null}
+        </>
+      }
+      below={children}
+    />
   );
 }

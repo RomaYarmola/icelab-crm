@@ -6,6 +6,7 @@ import type { AuditEntryView } from "@/server/audit";
 import { type AuditListFilters, toAuditQuery } from "@/utils/auditParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import Notification from "../shared/notification/Notification";
+import RowList from "../shared/rowList/RowList";
 import AuditEntryCard from "./AuditEntryCard";
 
 interface AuditListProps {
@@ -57,11 +58,11 @@ export default function AuditList({
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-3">
+      <RowList label="Журнал змін" storageKey="journal">
         {items.map((entry) => (
           <AuditEntryCard key={entry.id} entry={entry} showSubject />
         ))}
-      </ul>
+      </RowList>
       {error ? <Notification variant="error">{error}</Notification> : null}
       {hasMore ? <LoadMoreButton onClick={showMore} isLoading={isPending} /> : null}
     </div>

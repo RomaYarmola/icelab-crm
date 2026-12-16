@@ -5,6 +5,8 @@ import { formatMoney } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
 import { PAYMENT_PARAMS } from "@/utils/paymentParams";
 import Card from "../shared/cards/Card";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import Tag from "../shared/chips/Tag";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Disclosure from "../shared/disclosure/Disclosure";
@@ -89,17 +91,26 @@ export default function SummaryTab({ summary, month }: { summary: MonthSummary; 
 
           <section aria-labelledby="summary-clients" className="flex flex-col gap-3">
             <SectionTitle id="summary-clients">По клієнтах</SectionTitle>
-            <ul className="flex flex-col gap-3">
+            <RowList label="По клієнтах" storageKey="pay">
               {summary.clients.map((row) => (
-                <Card as="li" key={row.clientId} className="flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <SubTitle className="min-w-0 break-words">{row.clientName}</SubTitle>
-                    <Tag className="shrink-0">{row.clientCode}</Tag>
-                  </div>
-                  <Figures row={row} />
-                </Card>
+                <RowItem
+                  key={row.clientId}
+                  avatar={row.clientName.slice(0, 1)}
+                  title={row.clientName}
+                  code={row.clientCode}
+                  lines={[
+                    `Замовлень ${row.orders} · ${row.kg} кг · лід ${money(row.ice)} · доставки ${money(row.delivery)} · бокси ${money(row.boxes)} · інші товари ${money(row.other)}`,
+                    `Оплачено ${money(row.paid)} · борг ${money(row.debt)}`,
+                  ]}
+                  end={{ value: money(row.total), caption: "разом" }}
+                  side={
+                    parseDecimal(row.debt) > 0 ? (
+                      <Tag variant="red">борг {money(row.debt)}</Tag>
+                    ) : null
+                  }
+                />
               ))}
-            </ul>
+            </RowList>
           </section>
           <Disclosure variant="plain" summary="Як рахуємо">
             <Text variant="muted">
