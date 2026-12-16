@@ -5,7 +5,8 @@ import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import type { OrderListItem } from "@/server/order-views";
 import { formatLongDate } from "@/utils/formatDate";
 import { formatKg, formatMoney, formatNumber } from "@/utils/formatNumber";
-import { todayIso } from "@/utils/isoDate";
+import { formatIsoDate, todayIso } from "@/utils/isoDate";
+import { dayLabel } from "@/utils/productionView";
 import { parseDecimal } from "@/utils/orderMath";
 import { pluralUk } from "@/utils/plural";
 import StatusChip from "../shared/chips/StatusChip";
@@ -30,11 +31,15 @@ function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[] {
     groups.set(order.orderDate, [...(groups.get(order.orderDate) ?? []), order]);
   }
   return [...groups].map(([date, rows]) => {
-    const kg = rows.reduce((sum, order) => sum + parseDecimal(order.kgSold), 0);
+    // Кг дня без скасованих, як у підсумку над списком.
+    const kg = rows
+      .filter((order) => order.status !== "cancelled")
+      .reduce((sum, order) => sum + parseDecimal(order.kgSold), 0);
     return {
       key: date,
-      title: `${date === today ? "Сьогодні, " : ""}${formatLongDate(date)}`,
-      summary: `${rows.length} ${pluralUk(rows.length, ["замовлення", "замовлення", "замовлень"])} · ${formatKg(kg)}`,
+      title: `${dayLabel(date, today) === formatIsoDate(date) ? "" : `${dayLabel(date, today)}, `}${formatLongDate(date)}`,
+      note: `${rows.length} ${pluralUk(rows.length, ["замовлення", "замовлення", "замовлень"])}`,
+      summary: formatKg(kg),
       rows,
     };
   });
@@ -54,7 +59,7 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
       // Шестизначний номер (100061) і стрілка сортування вміщуються без «100…» (D323).
       widthClassName: "w-28",
       sortValue: (order) => order.number ?? 0,
-      cell: (order) => <span className="tabular-nums">{order.number ?? "—"}</span>,
+      cell: (order) => <span className="text-grey-muted tabular-nums">{order.number ?? "—"}</span>,
     },
     {
       key: "client",
@@ -68,24 +73,26 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
           >
             {order.clientName}
           </Link>
-          <Tag variant="neutral">{order.clientCode}</Tag>
+          <Tag variant="plain">{order.clientCode}</Tag>
         </span>
       ),
     },
     {
       key: "kg",
       header: "Вага",
-      align: "end",
       widthClassName: "w-32",
       sortValue: (order) => parseDecimal(order.kgSold),
       cell: (order) => {
         const sold = parseDecimal(order.kgSold);
         const toProduce = parseDecimal(order.kgToProduce);
         return (
-          <span className="flex flex-col items-end tabular-nums">
-            <span className="font-semibold">{formatKg(sold)}</span>
+          <span className="flex flex-col tabular-nums">
+            <span className="text-h3 text-navy">
+              {formatNumber(sold)}
+              <small className="ml-0.5 text-small font-semibold text-grey-text">кг</small>
+            </span>
             {toProduce !== sold && toProduce > 0 ? (
-              <span className="text-small text-grey-muted">
+              <span className="text-small font-semibold text-status-in-production-text">
                 виготовити {formatNumber(toProduce)} кг
               </span>
             ) : null}
@@ -97,16 +104,20 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
       key: "ice",
       header: "Лід",
       widthClassName: "w-28",
-      cell: (order) => order.iceTypeName ?? "—",
+      cell: (order) => <span className="font-semibold text-blue">{order.iceTypeName ?? "—"}</span>,
     },
     {
       key: "delivery",
       header: "Доставка",
       cell: (order) => (
         <span className="text-grey-text">
-          {[DELIVERY_METHOD_LABELS[order.deliveryMethod], order.locationName]
-            .filter(Boolean)
-            .join(" · ")}
+          {order.locationName ? (
+            <>
+              <span className="font-semibold text-navy">{order.locationName}</span>
+              {" · "}
+            </>
+          ) : null}
+          {DELIVERY_METHOD_LABELS[order.deliveryMethod]}
         </span>
       ),
     },
@@ -126,7 +137,7 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
             widthClassName: "w-32",
             sortValue: (order: OrderListItem) => parseDecimal(order.total ?? "0"),
             cell: (order: OrderListItem) => (
-              <span className="font-bold tabular-nums">
+              <span className="text-grey-text tabular-nums">
                 {order.total !== undefined ? formatMoney(parseDecimal(order.total)) : "—"}
               </span>
             ),

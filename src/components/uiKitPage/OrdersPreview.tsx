@@ -321,6 +321,31 @@ export default function OrdersPreview({
           items: screen === "order-list" ? listItems(role) : [],
           hasMore: screen === "order-list",
         }}
+        summary={
+          screen === "order-list"
+            ? {
+                kg: 1148,
+                byIceType: [
+                  { name: "16 мм", kg: 972 },
+                  { name: "3 мм", kg: 146 },
+                  { name: "19 мм", kg: 30 },
+                ],
+                orders: 29,
+                cancelled: 1,
+                kgToProduce: 214,
+                inQueue: 5,
+                clients: 16,
+              }
+            : {
+                kg: 0,
+                byIceType: [],
+                orders: 0,
+                cancelled: 0,
+                kgToProduce: 0,
+                inQueue: 0,
+                clients: 0,
+              }
+        }
         filters={parseOrderListParams({ day: "week" }, TODAY)}
         managers={[{ id: "mgr-1", name: "Олена Коваль" }]}
         canCreate={can(role, "orders", "write") && role !== "location_lead"}

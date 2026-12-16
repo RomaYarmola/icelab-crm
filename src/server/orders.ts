@@ -1216,23 +1216,14 @@ export type OrderListQuery = {
 export type OrderListPage = { items: OrderListItem[]; hasMore: boolean };
 
 /**
- * Список замовлень частинами (по 30): нові дати першими. Видалені чернетки приховано. Для екрана
- * одна частина не більша за 100; експорт (B8) передає `maxLimit`, щоб забрати все одним запитом.
+ * Умови списку замовлень за фільтрами сторінки: ті самі для списку й для підсумку над ним.
+ * `null`: роль з локацією без локації не бачить нічого.
  */
-export async function listOrders(
-  db: AnyPgDatabase,
-  actor: AppUser,
-  query: OrderListQuery = {},
-  options: { maxLimit?: number } = {},
-): Promise<OrderListPage> {
-  requirePermission(actor, "orders", "read", { anyLocation: true });
-  const limit = Math.min(Math.max(query.limit ?? ORDERS_PAGE_SIZE, 1), options.maxLimit ?? 100);
-  const offset = Math.max(query.offset ?? 0, 0);
-
+function orderListConditions(actor: AppUser, query: OrderListQuery): (SQL | undefined)[] | null {
   const conditions: (SQL | undefined)[] = [isNull(orders.deletedAt)];
   if (isOwnLocationOnly(actor.role, "orders")) {
     // «св.»: роль з локацією бачить лише свою; без локації нічого.
-    if (!actor.locationId) return { items: [], hasMore: false };
+    if (!actor.locationId) return null;
     conditions.push(eq(orders.locationId, actor.locationId));
   } else if (query.locationId) {
     conditions.push(eq(orders.locationId, parseInput(uuid, query.locationId)));
@@ -1268,6 +1259,134 @@ export async function listOrders(
       : undefined;
     conditions.push(or(byNumber, clientSearchCondition(search)));
   }
+  return conditions;
+}
+
+/** Підсумок над списком замовлень (D324), як ряд карток у прототипі. */
+export interface OrderListSummary {
+  /** Кг льоду на продаж без скасованих. */
+  kg: number;
+  /** Ті самі кг за видами льоду, від більшого. */
+  byIceType: { name: string; kg: number }[];
+  orders: number;
+  cancelled: number;
+  /** Ще не виготовлено: кг до виготовлення в підтверджених і тих, що у виробництві. */
+  kgToProduce: number;
+  /** Скільки замовлень у черзі цеху (підтверджені й у виробництві). */
+  inQueue: number;
+  clients: number;
+}
+
+const QUEUE_STATUSES = ["confirmed", "in_production"] as const;
+
+/**
+ * Підсумок за тими самими фільтрами, що й список (`listOrders`), але за всі замовлення періоду, а
+ * не лише показані. Кг за видами льоду: у замовленні з кількома видами з позицій «Лід» (D269), в
+ * інших з самого замовлення.
+ */
+export async function summarizeOrders(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  query: OrderListQuery = {},
+): Promise<OrderListSummary> {
+  requirePermission(actor, "orders", "read", { anyLocation: true });
+  const empty: OrderListSummary = {
+    kg: 0,
+    byIceType: [],
+    orders: 0,
+    cancelled: 0,
+    kgToProduce: 0,
+    inQueue: 0,
+    clients: 0,
+  };
+  const conditions = orderListConditions(actor, query);
+  if (!conditions) return empty;
+
+  const rows = await db
+    .select({
+      id: orders.id,
+      status: orders.status,
+      clientId: orders.clientId,
+      kgSold: orders.kgSold,
+      kgToProduce: orders.kgToProduce,
+      iceTypeName: iceTypes.name,
+    })
+    .from(orders)
+    .innerJoin(clients, eq(clients.id, orders.clientId))
+    .leftJoin(iceTypes, eq(iceTypes.id, orders.iceTypeId))
+    .where(and(...conditions));
+  if (rows.length === 0) return empty;
+
+  const active = rows.filter((row) => row.status !== "cancelled");
+  const lines = active.length
+    ? await db
+        .select({ orderId: orderItems.orderId, qty: orderItems.qty, name: iceTypes.name })
+        .from(orderItems)
+        .leftJoin(iceTypes, eq(iceTypes.id, orderItems.iceTypeId))
+        .where(
+          and(
+            eq(orderItems.kind, "ice"),
+            inArray(
+              orderItems.orderId,
+              active.map((row) => row.id),
+            ),
+          ),
+        )
+    : [];
+  const linesByOrder = new Map<string, typeof lines>();
+  for (const line of lines) {
+    linesByOrder.set(line.orderId, [...(linesByOrder.get(line.orderId) ?? []), line]);
+  }
+
+  const byType = new Map<string, number>();
+  const add = (name: string | null, kg: number) => {
+    if (!name || kg <= 0) return;
+    byType.set(name, (byType.get(name) ?? 0) + kg);
+  };
+  let kg = 0;
+  let kgToProduce = 0;
+  let inQueue = 0;
+  for (const row of active) {
+    const sold = parseDecimal(row.kgSold);
+    kg += sold;
+    const own = linesByOrder.get(row.id) ?? [];
+    if (own.length > 1) for (const line of own) add(line.name, parseDecimal(line.qty));
+    else add(row.iceTypeName, sold);
+    if ((QUEUE_STATUSES as readonly string[]).includes(row.status)) {
+      inQueue += 1;
+      kgToProduce += parseDecimal(row.kgToProduce);
+    }
+  }
+
+  return {
+    kg,
+    byIceType: [...byType]
+      .map(([name, value]) => ({ name, kg: value }))
+      .sort((a, b) => b.kg - a.kg),
+    orders: rows.length,
+    cancelled: rows.length - active.length,
+    kgToProduce,
+    inQueue,
+    clients: new Set(rows.map((row) => row.clientId)).size,
+  };
+}
+
+/**
+ * Список замовлень частинами (по 30): нові дати першими. Видалені чернетки приховано. Для екрана
+ * одна частина не більша за 100; експорт (B8) передає `maxLimit`, щоб забрати все одним запитом.
+ */
+export async function listOrders(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  query: OrderListQuery = {},
+  options: { maxLimit?: number } = {},
+): Promise<OrderListPage> {
+  requirePermission(actor, "orders", "read", { anyLocation: true });
+  const limit = Math.min(Math.max(query.limit ?? ORDERS_PAGE_SIZE, 1), options.maxLimit ?? 100);
+  const offset = Math.max(query.offset ?? 0, 0);
+
+  const conditions = orderListConditions(actor, query);
+  if (!conditions) return { items: [], hasMore: false };
 
   const rows = await db
     .select({

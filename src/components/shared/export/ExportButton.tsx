@@ -129,6 +129,7 @@ export default function ExportButton({
           label={children}
           title={hint ? `${children}: ${hint}` : children}
           variant="outline"
+          className="order-2"
           disabled={state.status === "loading"}
           aria-busy={state.status === "loading"}
           onClick={download}

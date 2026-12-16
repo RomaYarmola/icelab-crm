@@ -9,6 +9,7 @@ import type { OrderListFilters } from "@/utils/orderListParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import MainButton from "../shared/buttons/MainButton";
 import Notification from "../shared/notification/Notification";
+import SlotPortal from "../shared/slot/SlotPortal";
 import Text from "../shared/texts/Text";
 import OrderListRow from "./OrderListRow";
 import OrdersBulkBar from "./OrdersBulkBar";
@@ -51,6 +52,17 @@ interface OrdersListProps {
  * «Показати ще». Сторінка ставить `key` за фільтрами, тож при новому пошуку список починається
  * спочатку.
  */
+/** Місце для вибору й перемикача вигляду в рядку вкладок (`OrdersPageContent`). */
+export const ORDERS_CONTROLS_ID = "orders-list-controls";
+
+/**
+ * Чи показувати «Обрати замовлення» (D299): роль має групові кроки і в списку є замовлення, яке
+ * вона може перевести далі. Сама кнопка стоїть у рядку вкладок (D324).
+ */
+export function canSelectOrders(items: OrderListItem[], bulk: OrdersBulk | undefined): boolean {
+  return Boolean(bulk) && items.some((order) => bulk!.targets[order.status] != null);
+}
+
 export default function OrdersList({
   initialItems,
   initialHasMore,
@@ -117,7 +129,7 @@ export default function OrdersList({
     }))
     .filter((action) => action.count > 0);
 
-  const hasBulkButton = Boolean(bulk) && (selectable.length > 0 || selecting);
+  const hasBulkButton = canSelectOrders(items, bulk) || (Boolean(bulk) && selecting);
 
   function toggleSelecting() {
     setSelecting((current) => !current);
@@ -180,34 +192,26 @@ export default function OrdersList({
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        className={cn(
-          "flex flex-col gap-2 md:flex-row md:items-center md:justify-between",
-          // На телефоні перемикача вигляду немає: без кнопки вибору рядок порожній.
-          !hasBulkButton && "hidden md:flex",
-        )}
-      >
-        {selecting ? (
-          <Text variant="muted">
-            Обрати можна замовлення, які ви можете перевести на наступний крок.
-          </Text>
+      {selecting ? (
+        <Text variant="muted">
+          Обрати можна замовлення, які ви можете перевести на наступний крок.
+        </Text>
+      ) : null}
+      {/* Вибір і перемикач вигляду в рядку вкладок над пошуком, як у прототипі (D324). */}
+      <SlotPortal id={ORDERS_CONTROLS_ID}>
+        {hasBulkButton ? (
+          <MainButton
+            variant="outline"
+            size="sm"
+            fullWidth={false}
+            onClick={toggleSelecting}
+            disabled={isRunning}
+          >
+            {selecting ? "Скасувати вибір" : "Обрати замовлення"}
+          </MainButton>
         ) : null}
-        <div className="flex items-center gap-2 md:ml-auto">
-          {hasBulkButton ? (
-            <MainButton
-              variant="outline"
-              size="sm"
-              fullWidth={false}
-              className="w-full md:w-auto"
-              onClick={toggleSelecting}
-              disabled={isRunning}
-            >
-              {selecting ? "Скасувати вибір" : "Обрати замовлення"}
-            </MainButton>
-          ) : null}
-          <ViewSwitch views={["table", "cards"]} value={view} onChange={setView} />
-        </div>
-      </div>
+        <ViewSwitch views={["table", "cards"]} value={view} onChange={setView} />
+      </SlotPortal>
       {isTable ? (
         <div className="hidden md:block">
           <OrdersTable

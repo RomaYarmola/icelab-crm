@@ -47,7 +47,7 @@ export default function ScreenHint({
           title={hint.title}
           trigger="icon"
           icon={<HelpIcon className="size-5" />}
-          className="order-first"
+          className="order-1"
         >
           {list}
         </ModalButton>

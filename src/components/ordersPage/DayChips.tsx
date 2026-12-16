@@ -7,23 +7,23 @@ import {
   type DayPreset,
   ORDER_LIST_PARAMS,
 } from "@/utils/orderListParams";
-import Chip from "../shared/chips/Chip";
+import SegmentedControl from "../shared/chips/SegmentedControl";
+import CalendarIcon from "../shared/icons/CalendarIcon";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
-import Disclosure from "../shared/disclosure/Disclosure";
+import Modal from "../shared/modal/Modal";
 import { useUrlParams } from "../shared/search/useUrlParams";
 
 interface DayChipsProps {
-  /** Вибраний день, або «range» (дати вказано вручну). */
-  day: DayPreset | "range";
   dateFrom: string;
   dateTo: string;
 }
 
 /**
- * Дні замовлень: плашки «Вчора», «Сьогодні», «Завтра», «Тиждень» і блок «Інший період» з двома
+ * Дні замовлень (D324): сегменти «Вчора», «Сьогодні», «Завтра», «Тиждень» і значок календаря, що
+ * відкриває вікно «Інший період» з двома
  * датами. Вибір пишеться в адресу сторінки (`?day=`, `?from=&to=`), тож стан не губиться.
  */
-export default function DayChips({ day, dateFrom, dateTo }: DayChipsProps) {
+export default function DayChips({ dateFrom, dateTo }: DayChipsProps) {
   const { params, update } = useUrlParams();
   // Показуємо те, що вибрано щойно (до відповіді сервера), а не те, з чим прийшла сторінка.
   // Без параметра `day` це «Сьогодні».
@@ -32,61 +32,69 @@ export default function DayChips({ day, dateFrom, dateTo }: DayChipsProps) {
   const current: DayPreset | "range" = hasRange
     ? "range"
     : (DAY_PRESETS.find((preset) => preset === requested) ?? "today");
-  const [isRangeOpen, setIsRangeOpen] = useState(day === "range");
+  const [isRangeOpen, setIsRangeOpen] = useState(false);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="День замовлень">
-        {DAY_PRESETS.map((preset) => (
-          <Chip
-            key={preset}
-            selected={current === preset}
-            onClick={() => {
-              setIsRangeOpen(false);
+      <SegmentedControl
+        label="День замовлень"
+        variant="soft"
+        value={current}
+        options={[
+          ...DAY_PRESETS.map((preset) => ({ value: preset, label: DAY_PRESET_LABELS[preset] })),
+          {
+            value: "range" as const,
+            label: <CalendarIcon className="size-5" />,
+            ariaLabel: "Інший період",
+          },
+        ]}
+        onChange={(value) => {
+          if (value === "range") {
+            setIsRangeOpen(true);
+            return;
+          }
+          setIsRangeOpen(false);
+          update({
+            [ORDER_LIST_PARAMS.day]: value === "today" ? null : value,
+            [ORDER_LIST_PARAMS.from]: null,
+            [ORDER_LIST_PARAMS.to]: null,
+          });
+        }}
+      />
+      {/* Інший період у вікні, як у прототипі (D324): поля в рядку пошуку розсували б його. */}
+      <Modal
+        isOpen={isRangeOpen}
+        onClose={() => setIsRangeOpen(false)}
+        title="Інший період"
+        subtitle="Список оновлюється одразу після вибору дати."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <CustomizedInput
+            name="from"
+            type="date"
+            label="Від"
+            defaultValue={dateFrom}
+            onChange={(event) =>
               update({
-                [ORDER_LIST_PARAMS.day]: preset === "today" ? null : preset,
-                [ORDER_LIST_PARAMS.from]: null,
-                [ORDER_LIST_PARAMS.to]: null,
-              });
-            }}
-          >
-            {DAY_PRESET_LABELS[preset]}
-          </Chip>
-        ))}
-        <Chip selected={current === "range"} onClick={() => setIsRangeOpen((open) => !open)}>
-          Інший період
-        </Chip>
-      </div>
-      {isRangeOpen || current === "range" ? (
-        <Disclosure summary="Діапазон дат" defaultOpen>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <CustomizedInput
-              name="from"
-              type="date"
-              label="Від"
-              defaultValue={dateFrom}
-              onChange={(event) =>
-                update({
-                  [ORDER_LIST_PARAMS.from]: event.target.value,
-                  [ORDER_LIST_PARAMS.day]: null,
-                })
-              }
-            />
-            <CustomizedInput
-              name="to"
-              type="date"
-              label="До"
-              defaultValue={dateTo}
-              onChange={(event) =>
-                update({
-                  [ORDER_LIST_PARAMS.to]: event.target.value,
-                  [ORDER_LIST_PARAMS.day]: null,
-                })
-              }
-            />
-          </div>
-        </Disclosure>
-      ) : null}
+                [ORDER_LIST_PARAMS.from]: event.target.value,
+                [ORDER_LIST_PARAMS.day]: null,
+              })
+            }
+          />
+          <CustomizedInput
+            name="to"
+            type="date"
+            label="До"
+            defaultValue={dateTo}
+            onChange={(event) =>
+              update({
+                [ORDER_LIST_PARAMS.to]: event.target.value,
+                [ORDER_LIST_PARAMS.day]: null,
+              })
+            }
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { LoadMoreOrdersResult } from "@/app/(app)/orders/actions";
-import type { OrderListPage } from "@/server/orders";
+import type { ReactNode } from "react";
+import type { OrderListPage, OrderListSummary } from "@/server/orders";
 import {
   countActiveFilters,
   emptyOrdersTitle,
@@ -18,10 +19,15 @@ import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import DayChips from "./DayChips";
 import OrderFilters from "./OrderFilters";
-import OrdersList, { type OrdersBulk } from "./OrdersList";
+import OrdersList, { ORDERS_CONTROLS_ID, type OrdersBulk } from "./OrdersList";
+import OrdersSummary from "./OrdersSummary";
 
 interface OrdersPageContentProps {
   page: OrderListPage;
+  /** Ряд карток над списком за тими самими фільтрами (D324). */
+  summary: OrderListSummary;
+  /** Вкладки «Замовлення / Чернетки / Регулярні» (власник і менеджер). */
+  tabs?: ReactNode;
   filters: OrderListFilters;
   managers: { id: string; name: string }[];
   /** Локація з вибору в шапці (`undefined`: усі). */
@@ -50,6 +56,8 @@ interface OrdersPageContentProps {
  */
 export default function OrdersPageContent({
   page,
+  summary,
+  tabs,
   filters,
   managers,
   locationId,
@@ -67,12 +75,17 @@ export default function OrdersPageContent({
           <HeaderAction href="/orders/new">Нове замовлення</HeaderAction>
         </>
       ) : null}
+      <OrdersSummary summary={summary} day={filters.day} />
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">{tabs}</div>
+        <div id={ORDERS_CONTROLS_ID} className="flex shrink-0 items-center gap-2 empty:hidden" />
+      </div>
       <ListToolbar
         search={
           <SearchField label="Пошук замовлень" placeholder="Клієнт, код, телефон або номер" />
         }
       >
-        <DayChips day={filters.day} dateFrom={filters.dateFrom} dateTo={filters.dateTo} />
+        <DayChips dateFrom={filters.dateFrom} dateTo={filters.dateTo} />
         <OrderFilters managers={managers} activeCount={countActiveFilters(filters)} />
       </ListToolbar>
       {canExport ? (

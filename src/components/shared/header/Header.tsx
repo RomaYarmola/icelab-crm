@@ -42,9 +42,10 @@ export default function Header({ items, location, locationPaths, userMenu }: Hea
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
-          {hasLocation ? location : null}
-          {/* Дії сторінки (`PageActions`): «?», «Завантажити», головна кнопка, як у прототипі. */}
-          <div id={PAGE_ACTIONS_ID} className="flex items-center gap-2.5 empty:hidden" />
+          {/* Порядок як у прототипі: «?», «Завантажити», локація, головна кнопка. Дії сторінки
+              (`PageActions`) стають у рядок разом із локацією (`contents`), місце задає `order-*`. */}
+          {hasLocation ? <div className="order-3">{location}</div> : null}
+          <div id={PAGE_ACTIONS_ID} className="contents" />
           {userMenu ? <div className="hidden sm:block lg:hidden">{userMenu}</div> : null}
         </div>
       </div>

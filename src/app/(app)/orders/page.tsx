@@ -7,7 +7,7 @@ import { requireUser } from "@/server/auth";
 import { getClientFormOptions } from "@/server/client-options";
 import { getLocationFilter } from "@/server/location-filter";
 import { bulkTargetsFor, canBulkChange } from "@/server/order-rules";
-import { listOrders } from "@/server/orders";
+import { listOrders, summarizeOrders } from "@/server/orders";
 import { can } from "@/server/permissions";
 import OrdersTabs from "@/components/draftsPage/OrdersTabs";
 import { countIntakeDrafts } from "@/server/intake/drafts";
@@ -37,16 +37,18 @@ export default async function OrdersPage({
   const locationId = locationFilter.selectedId ?? undefined;
 
   const isOffice = user.role === "owner" || user.role === "manager";
-  const [page, options, draftsCount] = await Promise.all([
-    listOrders(db, user, {
-      dateFrom: filters.dateFrom || undefined,
-      dateTo: filters.dateTo || undefined,
-      statuses: filters.status ? [filters.status as never] : undefined,
-      managerId: filters.managerId || undefined,
-      deliveryMethod: filters.deliveryMethod || undefined,
-      locationId,
-      search: filters.search || undefined,
-    }),
+  const query = {
+    dateFrom: filters.dateFrom || undefined,
+    dateTo: filters.dateTo || undefined,
+    statuses: filters.status ? [filters.status as never] : undefined,
+    managerId: filters.managerId || undefined,
+    deliveryMethod: filters.deliveryMethod || undefined,
+    locationId,
+    search: filters.search || undefined,
+  };
+  const [page, summary, options, draftsCount] = await Promise.all([
+    listOrders(db, user, query),
+    summarizeOrders(db, user, query),
     getClientFormOptions(db, user),
     isOffice ? countIntakeDrafts(db, user) : Promise.resolve(0),
   ]);
@@ -54,9 +56,14 @@ export default async function OrdersPage({
   return (
     <div className="flex flex-col gap-4">
       <RememberList list="orders" />
-      {isOffice ? <OrdersTabs active="orders" draftsCount={draftsCount} /> : null}
       <OrdersPageContent
         page={page}
+        summary={summary}
+        tabs={
+          isOffice ? (
+            <OrdersTabs active="orders" draftsCount={draftsCount} ordersCount={summary.orders} />
+          ) : null
+        }
         filters={filters}
         managers={options.managers}
         locationId={locationId}

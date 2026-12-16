@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import FilterIcon from "../icons/FilterIcon";
 import ModalButton from "../modal/ModalButton";
 
 interface FiltersButtonProps {
@@ -19,6 +20,7 @@ export default function FiltersButton({ activeCount, children, className }: Filt
       label={activeCount > 0 ? `Фільтри · ${activeCount}` : "Фільтри"}
       title="Фільтри"
       buttonVariant={activeCount > 0 ? "accent" : "outline"}
+      icon={<FilterIcon className="size-5" />}
       className={className ?? "self-start"}
     >
       <div className="flex flex-col gap-4">{children}</div>

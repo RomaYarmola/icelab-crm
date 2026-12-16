@@ -569,4 +569,15 @@ describe("курсор і фокус", () => {
     // У журналі назви таблиць бази не показуємо.
     expect(read("src/server/audit.ts")).not.toContain("text: row.tableName, href: null");
   });
+
+  it("екран «Замовлення» як у прототипі (D324)", () => {
+    const content = read("src/components/ordersPage/OrdersPageContent.tsx");
+    expect(content).toContain("<OrdersSummary");
+    expect(content).toContain("id={ORDERS_CONTROLS_ID}");
+    expect(read("src/app/(app)/orders/page.tsx")).toContain("summarizeOrders(db, user, query)");
+    expect(read("src/components/ordersPage/OrdersList.tsx")).toContain("<SlotPortal");
+    expect(read("src/components/ordersPage/DayChips.tsx")).toContain('variant="soft"');
+    // Темна головна картка й «таблетки» на ній лише токенами.
+    expect(read("src/components/ordersPage/OrdersSummary.tsx")).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+  });
 });
