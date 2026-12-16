@@ -635,4 +635,10 @@ describe("курсор і фокус", () => {
     );
     expect(read("src/components/clientsPage/ClientListRow.tsx")).toContain("за 30 днів");
   });
+
+  it("екран «Бокси» як у прототипі (D330)", () => {
+    const content = read("src/components/boxesPage/BoxesPageContent.tsx");
+    expect(content).toContain("controlsId={BOXES_CONTROLS_ID}");
+    expect(content).toContain("switchSlotId={BOXES_CONTROLS_ID}");
+  });
 });

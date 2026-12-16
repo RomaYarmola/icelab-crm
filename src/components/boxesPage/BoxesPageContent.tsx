@@ -27,6 +27,9 @@ import RowList from "../shared/rowList/RowList";
 import { BOX_STATUS_VARIANTS } from "./boxStatusVariants";
 import Tag from "../shared/chips/Tag";
 
+/** Місце в рядку пошуку для перемикача вигляду реєстру (D330). */
+const BOXES_CONTROLS_ID = "boxes-list-controls";
+
 interface BoxesPageContentProps {
   items: BoxListItem[];
   hasMore: boolean;
@@ -67,6 +70,7 @@ export default function BoxesPageContent({
         Згенерувати бокси
       </ButtonLink>
       <ListToolbar
+        controlsId={BOXES_CONTROLS_ID}
         search={<SearchField label="Пошук боксів" placeholder="Код бокса, наприклад K-0012" />}
       >
         <FiltersButton activeCount={active}>
@@ -96,7 +100,7 @@ export default function BoxesPageContent({
           }
         />
       ) : (
-        <RowList label="Реєстр боксів" storageKey="box">
+        <RowList label="Реєстр боксів" storageKey="box" switchSlotId={BOXES_CONTROLS_ID}>
           {items.map((box) => (
             <RowItem
               key={box.id}
@@ -105,9 +109,13 @@ export default function BoxesPageContent({
               title={box.code}
               lines={[
                 `${box.boxTypeName}${showLocation ? ` · ${box.locationName}` : ""}`,
+                // Клієнт жирним і «· з дати», як у прототипі (D330).
                 ...(box.clientName
                   ? [
-                      `${box.clientName}${box.issuedAt ? `, з ${formatIsoDate(box.issuedAt.slice(0, 10))}` : ""}`,
+                      <>
+                        <b className="font-semibold text-navy">{box.clientName}</b>
+                        {box.issuedAt ? ` · з ${formatIsoDate(box.issuedAt.slice(0, 10))}` : ""}
+                      </>,
                     ]
                   : []),
               ]}
