@@ -151,7 +151,18 @@ export default function ReportContent({ data, currency }: ReportContentProps) {
               <Fragment key={row.key}>
                 {isFirst ? (
                   <tbody className="border-t border-grey-border bg-ice">
-                    <tr>
+                    {/* На телефоні колонки «Стаття» немає: заголовок на одну колонку вужчий, інакше
+                        таблиця отримує зайву порожню колонку й суми зсуваються ліворуч (D340). */}
+                    <tr className="lg:hidden">
+                      <th
+                        scope="rowgroup"
+                        colSpan={table.cities.length + 1}
+                        className="px-1 py-2 text-left text-small font-bold text-navy"
+                      >
+                        {section}
+                      </th>
+                    </tr>
+                    <tr className="hidden lg:table-row">
                       <th
                         scope="rowgroup"
                         colSpan={table.cities.length + 2}

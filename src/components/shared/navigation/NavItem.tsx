@@ -48,7 +48,7 @@ export default function NavItem({ item, isActive, variant, onClick, isExpanded }
       <span className={barPillClassName(isActive)}>
         <NavIcon id={item.id} className="size-5" />
       </span>
-      <span className="max-w-full truncate">{item.label}</span>
+      <span className="max-w-full truncate">{item.barLabel ?? item.label}</span>
     </>
   );
 
@@ -70,6 +70,8 @@ export default function NavItem({ item, isActive, variant, onClick, isExpanded }
     <Link
       href={item.href}
       aria-current={isActive ? "page" : undefined}
+      // Короткий підпис («Цех») для очей, повна назва для читалок екрана.
+      aria-label={item.barLabel ? item.label : undefined}
       className={barItemClassName(isActive)}
     >
       {content}

@@ -34,7 +34,9 @@ export default function EmptyWeightForm({
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ice text-blue">
           <BoxIcon className="size-4" />
         </span>
-        <span className="min-w-0 flex-1 font-semibold text-navy">{name}</span>
+        {/* Назва не вужча за 160 px: на телефоні поле й «Зберегти» переходять нижче, а не
+            обрізають назву («Сосуд Дюара», D340). */}
+        <span className="min-w-0 flex-1 basis-40 font-semibold text-navy">{name}</span>
         <div className="w-28">
           <CustomizedInput
             name="weightKg"

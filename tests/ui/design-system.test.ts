@@ -683,4 +683,21 @@ describe("курсор і фокус", () => {
     expect(intake.indexOf('id="intake-users"')).toBeLessThan(intake.indexOf('id="intake-bot"'));
     expect(intake).toContain('trigger="icon"');
   });
+
+  it("Екрани на ширині телефона (D340)", () => {
+    expect(read("src/components/shared/header/Header.tsx")).toContain("<HeaderMenu />");
+    expect(read("src/components/shared/hint/ScreenHint.tsx")).toContain("<PageMenu>");
+    expect(read("src/components/shared/export/ExportButton.tsx")).toContain("<PageMenu>");
+    expect(read("src/constants/navigation.ts")).toContain('barLabel: "Цех"');
+    expect(read("src/components/shared/navigation/navItemStyles.ts")).toContain(
+      "tracking-[-0.03em]",
+    );
+    expect(read("src/components/shared/table/DataTable.tsx")).toContain("min-w-150");
+    // Найменший шрифт CRM 11 px (нижня панель, назви груп); дрібніших токенів немає.
+    const sizes = [...read("src/app/globals.css").matchAll(/--fs-[a-z-]+:\s*([\d.]+)rem/g)].map(
+      (match) => Number(match[1]) * 16,
+    );
+    expect(sizes.length).toBeGreaterThan(5);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
+  });
 });

@@ -7,9 +7,17 @@ import RowItem from "../shared/rowList/RowItem";
 
 /** Рядок списку клієнтів (D318): назва з кодом, статус, менеджер і основний телефон. Веде на картку. */
 export default function ClientListRow({ client }: { client: ClientListItem }) {
-  const details = [client.statusName, client.managerName, formatPhoneOrNull(client.primaryPhone)]
-    .filter(Boolean)
-    .join(" · ");
+  const phone = formatPhoneOrNull(client.primaryPhone);
+  const text = [client.statusName, client.managerName].filter(Boolean).join(" · ");
+  // Номер не розриваємо посередині: на телефоні він переходить на новий рядок цілим (D340).
+  const details =
+    text || phone ? (
+      <>
+        {text}
+        {text && phone ? " · " : null}
+        {phone ? <span className="whitespace-nowrap">{phone}</span> : null}
+      </>
+    ) : null;
   const tags = [
     client.isOneTime ? <Tag key="once">Разовий</Tag> : null,
     client.isDeleted ? (
