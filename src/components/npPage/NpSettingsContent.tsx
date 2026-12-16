@@ -38,8 +38,44 @@ export default function NpSettingsContent({
   tracking,
   actions,
 }: NpSettingsContentProps) {
+  // Що заважає створювати накладні (D319): одна плашка вгорі, кожен пункт веде до свого блоку.
+  const issues: { href: string; text: string }[] = [
+    ...(view.hasKey ? [] : [{ href: "#np-connection", text: "Немає ключа Нової Пошти" }]),
+    ...(view.hasKey && view.lastCheck && !view.lastCheck.ok
+      ? [{ href: "#np-connection", text: "Остання перевірка з’єднання з помилкою" }]
+      : []),
+    ...(unresolved.total > 0
+      ? [{ href: "#np-addresses", text: `Адрес без відділення: ${unresolved.total}` }]
+      : []),
+    ...view.locations
+      .filter((location) => !location.isConfigured)
+      .map((location) => ({
+        href: "#np-senders",
+        text: `Відправника не задано: ${location.name}`,
+      })),
+    ...view.boxTypes
+      .filter((type) => !type.emptyWeightKg)
+      .map((type) => ({ href: "#np-weights", text: `Немає ваги бокса: ${type.name}` })),
+  ];
+
   return (
     <div className="flex flex-col gap-8">
+      {issues.length > 0 ? (
+        <Notification variant="warning" title={`Потребує уваги: ${issues.length}`}>
+          <ul className="flex flex-col gap-1">
+            {issues.map((issue) => (
+              <li key={issue.text}>
+                <a
+                  href={issue.href}
+                  className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+                >
+                  {issue.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Notification>
+      ) : null}
       <section aria-labelledby="np-connection" className="flex max-w-xl flex-col gap-3">
         <SectionTitle id="np-connection">З’єднання</SectionTitle>
         {view.hasKey ? (
@@ -142,7 +178,7 @@ export default function NpSettingsContent({
             <Card as="li" key={location.locationId} className="flex flex-col gap-3">
               <div className="flex items-start justify-between gap-3">
                 <SubTitle>{location.name}</SubTitle>
-                <Tag className="shrink-0">
+                <Tag className="shrink-0" variant={location.isConfigured ? "green" : "amber"}>
                   {location.isConfigured ? "Налаштовано" : "Не налаштовано"}
                 </Tag>
               </div>
