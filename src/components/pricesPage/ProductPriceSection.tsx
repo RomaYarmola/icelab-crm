@@ -10,6 +10,7 @@ import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
 import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
+import PlusIcon from "../shared/icons/PlusIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
@@ -109,7 +110,13 @@ export default function ProductPriceSection({
             }
           >
             {canEdit ? (
-              <ModalButton label="Нова ціна" title={`Нова ціна за ${unit}`} buttonSize="sm">
+              <ModalButton
+                label="Нова ціна від дати"
+                buttonVariant="accent"
+                icon={<PlusIcon className="size-4" />}
+                title={`Нова ціна за ${unit}`}
+                buttonSize="sm"
+              >
                 <PriceForm action={action} productCode={productCode} unit={unit} today={today} />
               </ModalButton>
             ) : null}

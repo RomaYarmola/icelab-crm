@@ -20,6 +20,8 @@ interface AuditListProps {
   loadMore: (
     query: ReturnType<typeof toAuditQuery> & { offset: number },
   ) => Promise<LoadMoreAuditResult>;
+  /** Куди поставити перемикач вигляду (id елемента в рядку фільтрів). */
+  switchSlotId?: string;
   /** Що показати, коли записів немає. */
   empty: ReactNode;
 }
@@ -50,6 +52,7 @@ export default function AuditList({
   initialHasMore,
   filters,
   loadMore,
+  switchSlotId,
   empty,
 }: AuditListProps) {
   const [items, setItems] = useState(initialItems);
@@ -78,7 +81,7 @@ export default function AuditList({
 
   return (
     <div className="flex flex-col gap-4">
-      <RowList label="Журнал змін" storageKey="journal">
+      <RowList label="Журнал змін" storageKey="journal" switchSlotId={switchSlotId}>
         {groupByDay(items).map((group) => (
           <Fragment key={group.day}>
             <RowGroupHeader title={group.title} summary={group.entries.length} />

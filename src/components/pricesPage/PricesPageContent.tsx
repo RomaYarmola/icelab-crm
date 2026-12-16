@@ -3,7 +3,9 @@ import { formatIsoDate } from "@/utils/isoDate";
 import { formatPrice, formatPricePerKg } from "@/utils/formatNumber";
 import { effectivePriceFor, groupDefaultPrices } from "@/utils/priceView";
 import type { FormAction } from "../clientsPage/clientActions";
+import SectionTitle from "../shared/titles/SectionTitle";
 import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
+import PlusIcon from "../shared/icons/PlusIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import type { BoxPriceHistoryItem, ProductPriceHistoryItem } from "@/server/product-prices";
@@ -58,53 +60,58 @@ export default function PricesPageContent({
   return (
     <div className="flex flex-col gap-6">
       <Notification title="Одна ціна для всіх локацій">
-        Ціна за кілограм для кожного типу льоду. Вона однакова для всіх клієнтів, поки в клієнта
-        немає своєї ціни.
+        Клієнту можна задати свою ціну в його картці.
       </Notification>
       {canEdit ? null : <Notification variant="info">Прайс змінює власник.</Notification>}
 
-      <ul aria-label="Ціни на лід" className={priceTileGridClassName}>
-        {iceTypes.map((iceType) => {
-          const own = prices.filter((price) => price.iceTypeId === iceType.id);
-          const effective = effectivePriceFor(iceType.id, [], own, today);
-          return (
-            <li key={iceType.id}>
-              <KpiCard
-                label={iceType.name}
-                value={effective.current ? formatPrice(effective.current.pricePerKg) : "—"}
-                unit={effective.current ? "₴/кг" : undefined}
-                sub={
-                  effective.current
-                    ? `Діє з ${formatIsoDate(effective.current.validFrom)}${
-                        effective.upcoming
-                          ? ` · з ${formatIsoDate(effective.upcoming.validFrom)}: ${formatPricePerKg(effective.upcoming.pricePerKg)}`
-                          : ""
-                      }`
-                    : "Немає ціни"
-                }
-              >
-                {canEdit ? (
+      {/* Розділи з одиницею в назві, як у прототипі (D333). */}
+      <section aria-labelledby="ice-prices" className="flex flex-col gap-4">
+        <SectionTitle id="ice-prices">Лід, ₴ за кг</SectionTitle>
+        <ul aria-label="Ціни на лід" className={priceTileGridClassName}>
+          {iceTypes.map((iceType) => {
+            const own = prices.filter((price) => price.iceTypeId === iceType.id);
+            const effective = effectivePriceFor(iceType.id, [], own, today);
+            return (
+              <li key={iceType.id}>
+                <KpiCard
+                  label={iceType.name}
+                  value={effective.current ? formatPrice(effective.current.pricePerKg) : "—"}
+                  unit={effective.current ? "₴/кг" : undefined}
+                  sub={
+                    effective.current
+                      ? `Діє з ${formatIsoDate(effective.current.validFrom)}${
+                          effective.upcoming
+                            ? ` · з ${formatIsoDate(effective.upcoming.validFrom)}: ${formatPricePerKg(effective.upcoming.pricePerKg)}`
+                            : ""
+                        }`
+                      : "Немає ціни"
+                  }
+                >
+                  {canEdit ? (
+                    <ModalButton
+                      label="Нова ціна від дати"
+                      buttonVariant="accent"
+                      icon={<PlusIcon className="size-4" />}
+                      title={`Нова ціна: ${iceType.name}`}
+                      buttonSize="sm"
+                    >
+                      <PriceChangeForm action={action} fixedIceTypeId={iceType.id} today={today} />
+                    </ModalButton>
+                  ) : null}
                   <ModalButton
-                    label="Нова ціна"
-                    title={`Нова ціна: ${iceType.name}`}
+                    label="Історія"
+                    title={`Історія цін: ${iceType.name}`}
+                    buttonVariant="ghost"
                     buttonSize="sm"
                   >
-                    <PriceChangeForm action={action} fixedIceTypeId={iceType.id} today={today} />
+                    <PriceHistory groups={groupDefaultPrices(own)} today={today} />
                   </ModalButton>
-                ) : null}
-                <ModalButton
-                  label="Історія"
-                  title={`Історія цін: ${iceType.name}`}
-                  buttonVariant="ghost"
-                  buttonSize="sm"
-                >
-                  <PriceHistory groups={groupDefaultPrices(own)} today={today} />
-                </ModalButton>
-              </KpiCard>
-            </li>
-          );
-        })}
-      </ul>
+                </KpiCard>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       <BoxPricesSection
         boxTypes={boxTypes}
         prices={boxPrices}

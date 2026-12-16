@@ -3,7 +3,7 @@ import { cn } from "@/utils/cn";
 
 /** Сітка плиток із формами всередині (прайс): плитки не тягнуться по висоті за сусідньою. */
 export const priceTileGridClassName =
-  "grid items-start gap-2.5 sm:grid-cols-2 lg:gap-3 xl:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]";
+  "grid items-start gap-2.5 sm:grid-cols-2 lg:gap-3 xl:grid-cols-4";
 
 interface KpiCardProps {
   label: string;

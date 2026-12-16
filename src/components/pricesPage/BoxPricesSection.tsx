@@ -10,6 +10,7 @@ import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
 import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
+import PlusIcon from "../shared/icons/PlusIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
@@ -80,11 +81,7 @@ export default function BoxPricesSection({
 }: BoxPricesSectionProps) {
   return (
     <section aria-labelledby="box-prices" className="flex flex-col gap-4">
-      <SectionTitle id="box-prices">Бокси на продаж</SectionTitle>
-      <Text variant="muted" className="max-w-xl">
-        Ціна за штуку для кожного виду бокса. Підставляється в замовлення, де продаємо бокси; у
-        замовленні її можна змінити вручну.
-      </Text>
+      <SectionTitle id="box-prices">Бокси на продаж, ₴ за штуку</SectionTitle>
       <ul aria-label="Ціни на бокси" className={priceTileGridClassName}>
         {boxTypes.map((type) => {
           const own = prices.filter((price) => price.boxTypeId === type.id);
@@ -109,7 +106,13 @@ export default function BoxPricesSection({
                 }
               >
                 {canEdit ? (
-                  <ModalButton label="Нова ціна" title={`Нова ціна: ${type.name}`} buttonSize="sm">
+                  <ModalButton
+                    label="Нова ціна від дати"
+                    buttonVariant="accent"
+                    icon={<PlusIcon className="size-4" />}
+                    title={`Нова ціна: ${type.name}`}
+                    buttonSize="sm"
+                  >
                     <BoxPriceForm action={action} boxTypeId={type.id} today={today} />
                   </ModalButton>
                 ) : null}

@@ -58,6 +58,8 @@ export type AuditEntryView = {
   actorName: string;
   action: AuditAction;
   sectionLabel: string;
+  /** Розділ запису: за ним значок у журналі (D334). */
+  section: AuditSection | null;
   tableLabel: string;
   /** Про що запис: «Замовлення № 3472 · Кафе «Вогник»». */
   subject: string;
@@ -561,6 +563,7 @@ async function toViews(db: AnyPgDatabase, rows: AuditRow[]): Promise<AuditEntryV
       actorName: row.actorId ? (names.user.get(row.actorId) ?? "Користувач") : SYSTEM_NAME,
       action: row.action,
       sectionLabel: table ? AUDIT_SECTIONS[table.section] : "",
+      section: table?.section ?? null,
       tableLabel: table?.label ?? row.tableName,
       subject: subject.text,
       href: subject.href,
