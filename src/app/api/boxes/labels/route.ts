@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
       headers: {
         ...noStore,
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="icelab-labels.pdf"`,
+        "Content-Disposition": `attachment; filename="icelab-labels.pdf"`,
       },
     });
   } catch (error) {

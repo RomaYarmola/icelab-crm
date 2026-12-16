@@ -8,7 +8,7 @@ const REASON_LABELS: Record<SimilarClient["reason"], string> = {
 
 /**
  * Підказка «Схожі клієнти» (D48): показується під полями назви й телефону, збереження не блокує.
- * Посилання відкриваються в новій вкладці, щоб не втратити введене.
+ * Посилання відкриваються в тій самій вкладці (D320): нових вкладок CRM не відкриває.
  */
 export default function SimilarClientsNotice({ clients }: { clients: SimilarClient[] }) {
   if (clients.length === 0) return null;
@@ -23,7 +23,7 @@ export default function SimilarClientsNotice({ clients }: { clients: SimilarClie
       <ul className="flex flex-col gap-1">
         {clients.map((client) => (
           <li key={client.id}>
-            <MainLink href={`/clients/${client.id}`} isExternal>
+            <MainLink href={`/clients/${client.id}`}>
               {client.code} · {client.name}
             </MainLink>{" "}
             <span>({REASON_LABELS[client.reason]})</span>

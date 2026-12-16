@@ -697,10 +697,8 @@ export default function OrderForm({
           <ul className="flex flex-col gap-1">
             {duplicates.map((duplicate) => (
               <li key={duplicate.id}>
-                <MainLink href={`/orders/${duplicate.id}`} isExternal>
-                  № {duplicate.number ?? "—"}
-                </MainLink>{" "}
-                ({ORDER_STATUS_LABELS[duplicate.status].toLowerCase()},{" "}
+                <MainLink href={`/orders/${duplicate.id}`}>№ {duplicate.number ?? "—"}</MainLink> (
+                {ORDER_STATUS_LABELS[duplicate.status].toLowerCase()},{" "}
                 {formatNumber(parseDecimal(duplicate.kgSold))} кг)
               </li>
             ))}
@@ -791,7 +789,6 @@ export default function OrderForm({
                     {" "}
                     <Link
                       href={`/clients/${clientId}?tab=addresses`}
-                      target="_blank"
                       className="font-semibold text-navy underline"
                     >
                       Додайте адресу в картці клієнта

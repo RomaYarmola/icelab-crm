@@ -10,7 +10,7 @@ import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
 import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
@@ -109,14 +109,16 @@ export default function ProductPriceSection({
             }
           >
             {canEdit ? (
-              <Disclosure
-                key={prices.map((price) => price.id).join(",")}
-                summary="Нова ціна від дати"
-              >
+              <ModalButton label="Нова ціна" title={`Нова ціна за ${unit}`} buttonSize="sm">
                 <PriceForm action={action} productCode={productCode} unit={unit} today={today} />
-              </Disclosure>
+              </ModalButton>
             ) : null}
-            <Disclosure variant="plain" summary="Історія цін">
+            <ModalButton
+              label="Історія"
+              title={`Історія цін за ${unit}`}
+              buttonVariant="ghost"
+              buttonSize="sm"
+            >
               {prices.length === 0 ? (
                 <Text variant="muted">Цін ще немає.</Text>
               ) : (
@@ -136,7 +138,7 @@ export default function ProductPriceSection({
                   ))}
                 </ul>
               )}
-            </Disclosure>
+            </ModalButton>
           </KpiCard>
         </li>
       </ul>

@@ -11,7 +11,7 @@ import {
   SelectOrdersForm,
   SuggestionForm,
 } from "./MatchForms";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import RowList from "../shared/rowList/RowList";
 import PaymentCard from "./PaymentCard";
 import type { PaymentActions } from "./paymentTypes";
@@ -40,13 +40,16 @@ export default function QueueTab({ items, actions }: QueueTabProps) {
     <RowList label="Нерозпізнані платежі" storageKey="pay">
       {items.map(({ payment, suggestions, named, clientOrders }) => (
         <PaymentCard key={payment.id} payment={payment}>
-          <Disclosure
-            variant="plain"
-            summary={
-              named.length > 0 || suggestions.length > 0
-                ? "Зіставити: є підходящі замовлення"
-                : "Зіставити вручну"
+          <ModalButton
+            label={
+              named.length > 0 || suggestions.length > 0 ? "Зіставити · є підказки" : "Зіставити"
             }
+            title="Зіставити платіж"
+            subtitle={formatMoney(parseDecimal(payment.amount))}
+            buttonVariant={named.length > 0 || suggestions.length > 0 ? "accent" : "outline"}
+            buttonSize="sm"
+            size="wide"
+            className="self-start"
           >
             <div className="flex flex-col gap-4">
               {named.length > 0 ? (
@@ -140,7 +143,7 @@ export default function QueueTab({ items, actions }: QueueTabProps) {
                 />
               ) : null}
             </div>
-          </Disclosure>
+          </ModalButton>
         </PaymentCard>
       ))}
     </RowList>

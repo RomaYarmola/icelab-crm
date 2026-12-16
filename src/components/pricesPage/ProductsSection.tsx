@@ -12,7 +12,7 @@ import Checkbox from "../shared/customizedInput/Checkbox";
 import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
@@ -148,26 +148,24 @@ export default function ProductsSection({
                 <Tag variant={product.isActive ? "green" : "neutral"}>
                   {product.isActive ? "Активний" : "Неактивний"}
                 </Tag>
+                {canEdit && product.kind === "other" ? (
+                  <ModalButton label="Змінити" title={product.name} buttonSize="sm">
+                    <ProductForm
+                      product={product}
+                      action={updateAction}
+                      submitLabel="Зберегти товар"
+                    />
+                  </ModalButton>
+                ) : null}
               </>
-            }
-            below={
-              canEdit && product.kind === "other" ? (
-                <Disclosure variant="plain" summary="Змінити">
-                  <ProductForm
-                    product={product}
-                    action={updateAction}
-                    submitLabel="Зберегти товар"
-                  />
-                </Disclosure>
-              ) : undefined
             }
           />
         ))}
       </RowList>
       {canEdit ? (
-        <Disclosure summary="Додати товар">
+        <ModalButton label="Додати товар" title="Додати товар" className="self-start">
           <ProductForm action={createAction} submitLabel="Додати товар" />
-        </Disclosure>
+        </ModalButton>
       ) : null}
     </section>
   );

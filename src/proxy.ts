@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
 /**
@@ -6,7 +6,25 @@ import { updateSession } from "@/lib/supabase/proxy";
  * Тут лише оновлення сесії і швидка перевірка входу, без запитів до бази.
  */
 export async function proxy(request: NextRequest) {
-  return updateSession(request);
+  return updateSession(withoutModalInterception(request));
+}
+
+/**
+ * Сторінки поруч зі сторінками-вікнами (D320). Перехоплення `/orders/[id]` чи `/boxes/[code]` у
+ * слот `modal` Next будує правилом `/orders/:id`, яке ловить і `/orders/drafts`. Без заголовка
+ * `Next-Url` правило не спрацьовує, тож ці сторінки відкриваються звичайно. `new` обробляє саме
+ * вікно (`@modal/(.)orders/[id]`), бо нове замовлення теж у вікні.
+ */
+const NOT_INTERCEPTED =
+  /^\/(?:orders\/(?:drafts|schedules)|boxes\/(?:debts|returns|stock|scan))\/?$/;
+
+function withoutModalInterception(request: NextRequest): NextRequest {
+  if (!request.headers.has("next-url") || !NOT_INTERCEPTED.test(request.nextUrl.pathname)) {
+    return request;
+  }
+  const headers = new Headers(request.headers);
+  headers.delete("next-url");
+  return new NextRequest(request, { headers });
 }
 
 export const config = {

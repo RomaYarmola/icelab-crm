@@ -7,7 +7,7 @@ import { parseDecimal } from "@/utils/orderMath";
 import StatusChip from "../shared/chips/StatusChip";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import CashIcon from "../shared/icons/CashIcon";
 import RowItem from "../shared/rowList/RowItem";
 import CashEntryForm from "./CashEntryForm";
@@ -121,7 +121,14 @@ export default function CashOrderCard({
               <Text variant="muted">{reversalBlockedHint(order.status)}</Text>
             ) : null}
             {canAccept ? (
-              <Disclosure variant="plain" summary="Прийняти оплату">
+              <ModalButton
+                label="Прийняти оплату"
+                title="Прийняти оплату готівкою"
+                subtitle={`${order.clientName} · № ${order.number ?? "—"}`}
+                buttonVariant="fill"
+                buttonSize="sm"
+                className="self-start"
+              >
                 <CashEntryForm
                   // Після запису форма оновлюється: сума за замовчуванням дорівнює новому залишку.
                   key={`${order.id}-${order.remainingSum}`}
@@ -129,7 +136,7 @@ export default function CashOrderCard({
                   remainingSum={order.remainingSum}
                   action={actions.record}
                 />
-              </Disclosure>
+              </ModalButton>
             ) : null}
           </div>
         ) : null

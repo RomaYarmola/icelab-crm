@@ -106,7 +106,6 @@ export default function OrderBoxesField({
                     У клієнта ще немає боксів.{" "}
                     <Link
                       href={`/clients/${clientId}?tab=own_boxes`}
-                      target="_blank"
                       className="font-semibold text-navy underline"
                     >
                       Додайте їх у картці клієнта

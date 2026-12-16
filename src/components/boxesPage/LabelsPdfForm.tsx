@@ -13,12 +13,12 @@ interface LabelsPdfFormProps {
 }
 
 /**
- * Відкриває PDF з наклейками в новій вкладці. Звичайна форма GET без скриптів: формат наклейок і
+ * Завантажує PDF з наклейками файлом, без нової вкладки (D320). Звичайна форма GET без скриптів: формат наклейок і
  * зсув друку в міліметрах (кожен принтер зсуває друк по-своєму, тому є пробний аркуш).
  */
 export default function LabelsPdfForm({ codes = "", test = false, label }: LabelsPdfFormProps) {
   return (
-    <form action="/api/boxes/labels" method="get" target="_blank" className="flex flex-col gap-4">
+    <form action="/api/boxes/labels" method="get" className="flex flex-col gap-4">
       {test ? (
         <input type="hidden" name="test" value="1" />
       ) : (

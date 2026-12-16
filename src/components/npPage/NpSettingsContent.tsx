@@ -4,7 +4,7 @@ import type { SyncStatus } from "@/server/np/directories";
 import type { TrackingStatus } from "@/server/np/tracking";
 import type { NpSettingsView } from "@/server/np/settings";
 import Card from "../shared/cards/Card";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
@@ -194,15 +194,19 @@ export default function NpSettingsContent({
                   {location.phone ? <Text variant="muted">{location.phone}</Text> : null}
                 </div>
               ) : null}
-              <Disclosure
-                summary={location.isConfigured ? "Змінити відправника" : "Налаштувати відправника"}
+              <ModalButton
+                label={location.isConfigured ? "Змінити відправника" : "Налаштувати відправника"}
+                title={`Відправник · ${location.name}`}
+                buttonVariant={location.isConfigured ? "outline" : "fill"}
+                buttonSize="sm"
+                className="self-start"
               >
                 <SenderForm
                   locationId={location.locationId}
                   currentPhone={location.phone}
                   actions={actions}
                 />
-              </Disclosure>
+              </ModalButton>
             </Card>
           ))}
         </ul>

@@ -434,6 +434,18 @@
   }
 }
 
+/* Бічна панель від md (D320): виїжджає справа. */
+@keyframes panel-in {
+  from {
+    transform: translateX(1.5rem);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 /* Повідомлення внизу екрана (toast). */
 @keyframes toast-in {
   from {
@@ -452,6 +464,10 @@
 
 @utility animate-modal-in {
   animation: modal-in var(--transition-duration) var(--transition-easing);
+}
+
+@utility animate-panel-in {
+  animation: panel-in var(--transition-duration) var(--transition-easing);
 }
 
 @utility animate-toast-in {

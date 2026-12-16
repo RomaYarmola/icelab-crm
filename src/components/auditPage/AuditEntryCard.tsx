@@ -1,6 +1,8 @@
 import type { AuditEntryView } from "@/server/audit";
 import { formatDateTime, formatTime } from "@/utils/formatDate";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ButtonLink from "../shared/buttons/ButtonLink";
+import DetailList from "../shared/detailList/DetailList";
+import ModalButton from "../shared/modal/ModalButton";
 import RowItem from "../shared/rowList/RowItem";
 
 interface AuditEntryCardProps {
@@ -15,6 +17,21 @@ interface AuditEntryCardProps {
 }
 
 type AuditChange = AuditEntryView["changes"][number];
+
+/** Значення зміни для панелі: «Чернетка → Підтверджено» або одне значення. */
+function ChangeValue({ change }: { change: AuditChange }) {
+  if (change.before !== null && change.after !== null) {
+    return (
+      <span className="break-words">
+        <span className="text-grey-text line-through">{change.before}</span> →{" "}
+        <span className="font-semibold text-navy">{change.after}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="font-semibold break-words text-navy">{change.after ?? change.before}</span>
+  );
+}
 
 /** Одна зміна: «Статус: Чернетка → Підтверджено», або значення, коли поле створено чи видалено. */
 function ChangeText({ change }: { change: AuditChange }) {
@@ -35,7 +52,8 @@ function ChangeText({ change }: { change: AuditChange }) {
 
 /**
  * Один запис журналу (D89–D90, D318) рядком, як у прототипі: про що запис (рядок веде туди), що
- * зроблено, хто й коли, і перша зміна «було → стало». Решта полів у розкривному блоці.
+ * зроблено, хто й коли, і перша зміна «було → стало». Усі поля «було → стало» в бічній панелі
+ * (D320), як у прототипі.
  */
 export default function AuditEntryCard({
   entry,
@@ -56,17 +74,30 @@ export default function AuditEntryCard({
         `${entry.actorName} · ${isGroupedByDay ? formatTime(entry.at) : formatDateTime(entry.at)}`,
         ...(showFirstInline ? [<ChangeText key="first" change={first} />] : []),
       ]}
-      below={
+      side={
         hidden.length > 0 ? (
-          <Disclosure variant="plain" summary={`Показати поля (${entry.changes.length})`}>
-            <ul className="flex flex-col gap-1.5">
-              {entry.changes.map((change) => (
-                <li key={change.label} className="text-body break-words">
-                  <ChangeText change={change} />
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
+          <ModalButton
+            label={`Усі зміни (${entry.changes.length})`}
+            title={`${entry.summary}: ${showSubject ? entry.subject : entry.tableLabel}`}
+            subtitle={`${entry.actorName} · ${formatDateTime(entry.at)}`}
+            variant="side"
+            buttonVariant="ghost"
+            buttonSize="sm"
+          >
+            <div className="flex flex-col gap-4">
+              <DetailList
+                items={entry.changes.map((change) => ({
+                  label: change.label,
+                  value: <ChangeValue change={change} />,
+                }))}
+              />
+              {entry.href ? (
+                <ButtonLink href={entry.href} variant="outline" className="self-start">
+                  Відкрити
+                </ButtonLink>
+              ) : null}
+            </div>
+          </ModalButton>
         ) : null
       }
     />

@@ -450,4 +450,63 @@ describe("курсор і фокус", () => {
     );
     expect(read("src/components/analyticsPage/AnalyticsContent.tsx")).toContain("<ProgressBar");
   });
+
+  it("вікна замість розкривних блоків і без нових вкладок (D320)", () => {
+    // Нових вкладок CRM не відкриває: ні target="_blank", ні window.open.
+    for (const file of sourceFiles(join(ROOT, "src"))) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toMatch(/_blank|window\.open\(/);
+    }
+    // PDF віддаються файлом, а не відкриваються у вкладці.
+    expect(read("src/app/api/boxes/labels/route.ts")).toContain("attachment;");
+    expect(read("src/app/api/shipments/[id]/sticker/route.ts")).toContain("attachment;");
+    // Сторінки у вікні за адресою; сусідні сторінки не перехоплюються.
+    for (const route of [
+      "(.)orders/[id]",
+      "(.)orders/[id]/edit",
+      "(.)boxes/[code]",
+      "(.)clients/new",
+      "(.)users/[id]",
+    ]) {
+      expect(read(`src/app/(app)/@modal/${route}/page.tsx`)).toContain("<RouteModal");
+    }
+    expect(read("src/proxy.ts")).toContain("NOT_INTERCEPTED");
+    expect(read("src/components/shared/modal/Modal.tsx")).toContain("animate-panel-in");
+    expect(css).toContain("@keyframes panel-in");
+    // Дії у вікнах.
+    for (const file of [
+      "src/components/pricesPage/PricesPageContent.tsx",
+      "src/components/pricesPage/BoxPricesSection.tsx",
+      "src/components/pricesPage/ProductPriceSection.tsx",
+      "src/components/pricesPage/ProductsSection.tsx",
+      "src/components/directoriesPage/DirectoriesContent.tsx",
+      "src/components/cashPage/CashOrderCard.tsx",
+      "src/components/cashPage/ReverseEntryForm.tsx",
+      "src/components/paymentsPage/QueueTab.tsx",
+      "src/components/npPage/NpSettingsContent.tsx",
+      "src/components/financePage/FinancePageContent.tsx",
+      "src/components/financePage/MonthPageContent.tsx",
+      "src/components/auditPage/AuditEntryCard.tsx",
+      "src/components/productionPage/ProductionEditForm.tsx",
+    ]) {
+      expect(read(file), file).toContain("<ModalButton");
+    }
+    for (const file of [
+      "src/components/ordersPage/OrderFilters.tsx",
+      "src/components/clientsPage/ClientFilters.tsx",
+      "src/components/auditPage/AuditFilters.tsx",
+      "src/components/paymentsPage/StatementFilters.tsx",
+      "src/components/boxesPage/BoxesPageContent.tsx",
+    ]) {
+      expect(read(file), file).toContain("<FiltersButton");
+    }
+    for (const file of [
+      "src/components/ordersPage/OrdersPageContent.tsx",
+      "src/components/clientsPage/ClientsPageContent.tsx",
+      "src/components/usersPage/UsersPageContent.tsx",
+      "src/components/boxesPage/BoxesPageContent.tsx",
+    ]) {
+      expect(read(file), file).toContain("<Fab");
+    }
+  });
 });

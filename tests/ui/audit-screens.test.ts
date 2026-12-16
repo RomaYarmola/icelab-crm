@@ -38,7 +38,9 @@ describe("журнал змін: правила оформлення", () => {
     const card = read("src/components/auditPage/AuditEntryCard.tsx");
     expect(card).toContain("break-words");
     expect(card).toContain("→");
-    expect(card).toContain("Показати поля");
+    // Усі поля «було → стало» у бічній панелі (D320).
+    expect(card).toContain("Усі зміни");
+    expect(card).toContain('variant="side"');
   });
 
   it("список довантажується кнопкою «Показати ще», фільтри й пошук живуть в адресі сторінки", () => {

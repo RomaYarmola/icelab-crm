@@ -5,6 +5,7 @@ import { cn } from "@/utils/cn";
 interface MainLinkProps {
   href: string;
   children: ReactNode;
+  /** Звичайне посилання (інший сайт, файл) у тій самій вкладці (D320): нових вкладок CRM не відкриває. */
   isExternal?: boolean;
   className?: string;
 }
@@ -18,7 +19,7 @@ export default function MainLink({ href, children, isExternal = false, className
 
   if (isExternal) {
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={classes}>
+      <a href={href} className={classes}>
         {children}
       </a>
     );

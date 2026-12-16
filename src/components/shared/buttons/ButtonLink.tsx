@@ -9,6 +9,10 @@ interface ButtonLinkProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   fullWidth?: boolean;
+  /**
+   * Звичайне посилання замість переходу Next: файл (PDF, Excel) чи інший сайт. Відкривається в тій
+   * самій вкладці (D320): нових вкладок CRM не відкриває, файли сервер віддає на завантаження.
+   */
   isExternal?: boolean;
   icon?: ReactNode;
   className?: string;
@@ -29,7 +33,7 @@ export default function ButtonLink({
 
   if (isExternal) {
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={classes}>
+      <a href={href} className={classes}>
         {icon}
         <span>{children}</span>
       </a>
