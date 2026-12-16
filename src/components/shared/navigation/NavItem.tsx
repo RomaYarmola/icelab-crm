@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { NavItem as NavItemData } from "@/constants/navigation";
-import { barItemClassName, popupItemClassName, sideItemClassName } from "./navItemStyles";
+import {
+  barItemClassName,
+  barPillClassName,
+  popupItemClassName,
+  sideItemClassName,
+} from "./navItemStyles";
 import NavIcon from "./NavIcon";
 
 interface NavItemProps {
   item: NavItemData;
   isActive: boolean;
   /**
-   * `bar`: нижня панель телефона, `popup`: список у попапі (розмір як у нижній панелі),
-   * `side`: бічна панель комп'ютера.
+   * `bar`: нижня панель телефона (значок у «таблетці» над підписом), `popup`: список у попапі,
+   * `side`: темна бічна панель комп'ютера.
    */
   variant: "bar" | "popup" | "side";
   /**
@@ -18,22 +23,10 @@ interface NavItemProps {
   onClick?: () => void;
   /** Попап пункта зараз відкритий (для екранних читалок). */
   isExpanded?: boolean;
-  /**
-   * Лише для нижньої панелі: чи малювати власну смужку активного пункту. Панель вимикає її, коли
-   * замість неї працює плаваюча смужка, що плавно їде між пунктами (`useNavIndicator`).
-   */
-  showIndicator?: boolean;
 }
 
 /** Один пункт меню. Той самий компонент для нижньої панелі, бічної панелі й попапа «Ще». */
-export default function NavItem({
-  item,
-  isActive,
-  variant,
-  onClick,
-  isExpanded,
-  showIndicator = true,
-}: NavItemProps) {
+export default function NavItem({ item, isActive, variant, onClick, isExpanded }: NavItemProps) {
   if (variant === "side" || variant === "popup") {
     return (
       <Link
@@ -41,22 +34,21 @@ export default function NavItem({
         aria-current={isActive ? "page" : undefined}
         className={variant === "popup" ? popupItemClassName(isActive) : sideItemClassName(isActive)}
       >
-        <NavIcon id={item.id} className="size-6 shrink-0" />
-        <span>{item.label}</span>
+        <NavIcon
+          id={item.id}
+          className={variant === "popup" ? "size-5 shrink-0 text-grey-text" : "size-5 shrink-0"}
+        />
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
       </Link>
     );
   }
 
   const content = (
     <>
-      {isActive && showIndicator ? (
-        <span
-          aria-hidden="true"
-          className="absolute top-0 left-1/2 h-[3px] w-8 -translate-x-1/2 rounded-b-[3px] bg-blue"
-        />
-      ) : null}
-      <NavIcon id={item.id} className="size-6" />
-      <span>{item.label}</span>
+      <span className={barPillClassName(isActive)}>
+        <NavIcon id={item.id} className="size-5" />
+      </span>
+      <span className="max-w-full truncate">{item.label}</span>
     </>
   );
 

@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 
-type TextVariant = "body" | "muted" | "lead" | "label" | "error" | "kpi";
+type TextVariant = "body" | "muted" | "lead" | "label" | "caption" | "small" | "error" | "kpi";
 
 interface TextProps {
   children: ReactNode;
@@ -16,11 +16,15 @@ const variants: Record<TextVariant, string> = {
   muted: "text-body text-grey-text",
   lead: "text-lead text-navy",
   label: "text-body font-semibold text-navy",
+  // Другорядне: пояснення під заголовком, дата, сума дрібно.
+  caption: "text-caption text-grey-text",
+  // Найдрібніше: підписи, коди, лічильники (третинний колір).
+  small: "text-small text-grey-muted",
   error: "text-body text-red-error",
   kpi: "text-kpi text-navy",
 };
 
-/** Основний текст. Усі варіанти мають розмір від 16 px (вимога ТЗ). */
+/** Текст. Розміри й кольори лише з токенів (шкала D310: 15 / 14 / 13 / 12 px). */
 export default function Text({
   children,
   variant = "body",

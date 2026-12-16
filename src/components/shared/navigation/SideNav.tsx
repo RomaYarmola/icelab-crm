@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV_ITEMS, NavItem as NavItemData } from "@/constants/navigation";
+import { NAV_GROUPS, NAV_ITEMS, NavItem as NavItemData } from "@/constants/navigation";
 import { cn } from "@/utils/cn";
+import { getInitial } from "@/utils/initials";
 import { isActivePath } from "@/utils/navigation";
-import MainButton from "../buttons/MainButton";
 import LogoutIcon from "../icons/LogoutIcon";
+import SettingsIcon from "../icons/SettingsIcon";
 import Logo from "../logo/Logo";
-import Text from "../texts/Text";
 import NavItem from "./NavItem";
+import SideNavGroup from "./SideNavGroup";
 
 interface SideNavProps {
   items: NavItemData[];
@@ -19,51 +20,83 @@ interface SideNavProps {
   signOutAction: () => Promise<void>;
 }
 
-/** Бічна панель комп'ютера (від lg): логотип, розділи, користувач і «Вийти». */
+/** Кругла кнопка з іконкою на темній панелі (налаштування, вихід). */
+const panelIconClassName =
+  "relative grid size-9 shrink-0 place-items-center rounded-full text-ice/80 transition hover:bg-ice/14 hover:text-white after:absolute after:-inset-1 active:scale-[98%]";
+
+/**
+ * Темна бічна панель комп'ютера (від lg, D313): логотип, розділи, групи «Звіти» й
+ * «Адміністрування», що згортаються, і блок користувача внизу з налаштуваннями й виходом.
+ */
 export default function SideNav({ items, userName, userDescription, signOutAction }: SideNavProps) {
   const pathname = usePathname();
+  const activeId = items.find((item) => isActivePath(pathname, item.href))?.id ?? null;
+  const groupedIds = new Set(NAV_GROUPS.flatMap((group) => group.items));
+  const mainItems = items.filter((item) => !groupedIds.has(item.id));
+  const groups = NAV_GROUPS.map((group) => ({
+    group,
+    // Порядок пунктів як у меню ролі, а не як у переліку групи.
+    items: items.filter((item) => group.items.includes(item.id)),
+  })).filter(({ items: groupItems }) => groupItems.length > 0);
+  const isProfile = pathname === NAV_ITEMS.more.href;
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col gap-6 border-r border-grey-border bg-white p-6 lg:flex">
-      <Logo priority className="mx-auto w-32" />
-      {/* Коли пунктів більше, ніж вміщається по висоті, меню гортається тонкою смужкою збоку. */}
+    <aside className="fixed inset-y-0 left-0 isolate z-40 hidden w-sidebar flex-col overflow-clip bg-gradient-sidebar px-4.5 pt-7 pb-4.5 text-white lg:flex">
+      {/* Світлі плями на темному тлі, як у дизайні. Вони виходять за край панелі, тому в неї
+          overflow-clip, а не overflow-hidden: інакше фокус прокручував би саму панель. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-65 -left-65 -z-10 size-130 rounded-full bg-glow-sidebar-top"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-70 -bottom-50 -z-10 size-110 rounded-full bg-glow-sidebar-bottom"
+      />
+
+      <Link href={NAV_ITEMS.orders.href} className="w-fit px-3.5 pb-7.5" aria-label="IceLab">
+        <Logo variant="white" priority />
+      </Link>
+
+      {/* Коли пунктів більше, ніж вміщається, меню гортається; низ м'яко зникає. */}
       <nav
         aria-label="Основне меню"
-        className="-mr-3 min-h-0 flex-1 overflow-y-auto pr-3 [scrollbar-color:var(--color-grey-border)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-grey-border [&::-webkit-scrollbar-track]:bg-transparent"
+        className="-mx-1 mb-4 min-h-0 flex-1 overflow-y-auto px-1 mask-b-from-[calc(100%-1.5rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <ul className="flex flex-col gap-1">
-          {items.map((item) => (
+        <ul className="flex flex-col gap-0.5">
+          {mainItems.map((item) => (
             <li key={item.id}>
-              {/* Перед «Журналом змін» починається службова частина меню: відділяємо її рискою. */}
-              {item.id === "audit" ? <hr className="my-2 border-grey-border" /> : null}
-              <NavItem item={item} isActive={isActivePath(pathname, item.href)} variant="side" />
+              <NavItem item={item} variant="side" isActive={item.id === activeId} />
             </li>
           ))}
         </ul>
+        {groups.map(({ group, items: groupItems }) => (
+          <div key={group.id} className="mt-3 border-t border-blue-light/12 pt-3">
+            <SideNavGroup group={group} items={groupItems} activeId={activeId} />
+          </div>
+        ))}
       </nav>
-      <div className="flex flex-col gap-3 border-t border-grey-border pt-4">
-        {/* Блок користувача веде на сторінку профілю (пункту «Ще» в бічній панелі немає). */}
+
+      <div className="flex shrink-0 items-center gap-2 rounded-full border border-blue-light/16 bg-ice/8 p-2">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-avatar font-bold">
+          {getInitial(userName)}
+        </span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate text-body font-semibold">{userName}</p>
+          <p className="truncate text-small text-ice/62">{userDescription}</p>
+        </div>
         <Link
           href={NAV_ITEMS.more.href}
-          aria-label={`Профіль: ${userName}`}
-          aria-current={pathname === NAV_ITEMS.more.href ? "page" : undefined}
-          className={cn(
-            "-mx-2 flex flex-col rounded-field px-2 py-1 transition",
-            pathname === NAV_ITEMS.more.href ? "bg-grey-light" : "lg:hover:bg-grey-light",
-          )}
+          aria-label="Профіль і налаштування"
+          title="Налаштування"
+          aria-current={isProfile ? "page" : undefined}
+          className={cn(panelIconClassName, isProfile && "bg-ice/14 text-white")}
         >
-          <Text variant="label">{userName}</Text>
-          <Text variant="muted">{userDescription}</Text>
+          <SettingsIcon className="size-4.75" />
         </Link>
-        <form action={signOutAction}>
-          <MainButton
-            type="submit"
-            variant="outline"
-            size="sm"
-            icon={<LogoutIcon className="size-5" />}
-          >
-            Вийти
-          </MainButton>
+        <form action={signOutAction} className="flex">
+          <button type="submit" aria-label="Вийти" title="Вийти" className={panelIconClassName}>
+            <LogoutIcon className="size-4.75" />
+          </button>
         </form>
       </div>
     </aside>

@@ -30,7 +30,7 @@ export default function UserMenu({ initial, label, children }: UserMenuProps) {
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(true)}
-        className="flex size-11 items-center justify-center rounded-full border border-grey-border bg-grey-light text-body font-semibold text-navy transition active:scale-[98%] lg:hover:border-navy"
+        className="flex size-11 items-center justify-center rounded-full bg-gradient-avatar text-body font-bold text-white transition hover:brightness-110 active:scale-[98%]"
       >
         {initial}
       </button>
@@ -40,8 +40,6 @@ export default function UserMenu({ initial, label, children }: UserMenuProps) {
         label={label}
         placement="top"
         anchorRef={triggerRef}
-        // Ширший за типовий (11,25 rem): тут текст профілю 16 px, ім'я і e-mail довші.
-        className="w-[min(16rem,calc(100vw-1.5rem))]"
       >
         {children}
       </Popup>

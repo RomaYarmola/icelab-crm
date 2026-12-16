@@ -57,7 +57,7 @@ export default function AppShell({
   );
 
   return (
-    <div className="min-h-dvh bg-white lg:pl-72">
+    <div className="min-h-dvh bg-ice lg:pl-sidebar">
       <SideNav
         items={[...sections, ...accountItems]}
         userName={user.fullName}
@@ -87,8 +87,8 @@ export default function AppShell({
           </UserMenu>
         }
       />
-      <main className="pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10">
-        <Container className="py-4 lg:py-8">{children}</Container>
+      <main className="pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12">
+        <Container className="pt-1 lg:pt-5">{children}</Container>
       </main>
       <BottomNav
         items={sections}

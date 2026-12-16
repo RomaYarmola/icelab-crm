@@ -1,44 +1,47 @@
 import { cn } from "@/utils/cn";
 
 /*
-  Єдині стилі пунктів меню. Активний пункт скрізь міняє лише колір (без жирного шрифту). Нижня панель телефона (bar), список у попапі (popup) і бічна панель
-  комп'ютера (side) беруть класи звідси, тож наведення й активний стан скрізь однакові. Нижня панель
-  і попап до того ж мають спільний шрифт і кольори (`barTextClassName`): підписи там однакові.
+  Єдині стилі пунктів меню (D313). Звідси беруть класи нижня панель телефона (bar), будь-який
+  список у попапі (popup: меню «Ще», меню користувача, вибір локації, список вибору в полі форми) і
+  темна бічна панель комп'ютера (side). Наведення через `hover:` (у Tailwind 4 лише з мишкою).
 */
 
 /**
- * Шрифт і кольори підписів нижньої панелі і попапа: токен `text-nav`. Активний пункт міняє лише
- * колір (синій), шрифт і його товщина ті самі, тож підпис не міняє ширину і не «стрибає».
+ * Пункт темної бічної панелі комп'ютера: «таблетка» 44 px, світлий текст. Активний на
+ * напівпрозорому світлому тлі з тонкою рамкою, напівжирний.
  */
-const barTextClassName = (isActive: boolean) =>
-  cn("text-nav", isActive ? "text-blue" : "text-grey-text");
-
-/** Пункт у вертикальному списку бічної панелі комп'ютера (повний розмір тексту, активний лише синій). */
 export const sideItemClassName = (isActive = false) =>
   cn(
-    "flex min-h-12 w-full items-center gap-3 rounded-field px-4 text-left text-body transition",
-    isActive ? "bg-grey-light text-blue" : "text-navy lg:hover:bg-grey-light",
+    "flex min-h-11 w-full items-center gap-3 rounded-full border pr-2.5 pl-3.5 text-left text-body transition",
+    isActive
+      ? "border-ice/22 bg-ice/14 font-semibold text-white"
+      : "border-transparent font-medium text-ice/78 hover:bg-ice/8 hover:text-white",
   );
 
 /**
- * Пункт у списку попапа (меню «Ще», меню користувача, вибір локації): розмір і кольори як у нижній
- * панелі. На комп'ютері (від lg) нижньої панелі немає, там розмір як у бічній панелі.
+ * Пункт списку в попапі (меню, список вибору): 44 px, закруглений, при наведенні світле тло.
+ * Вибраний (поточна локація, значення поля) на м'якому синьому тлі, напівжирний, з галочкою справа
+ * (`NavAction` з `isChecked`). Поточна сторінка в меню (`isActive`) так само.
  */
 export const popupItemClassName = (isActive = false) =>
   cn(
-    "flex min-h-12 w-full items-center gap-3 rounded-field px-4 text-left transition lg:text-body",
-    barTextClassName(isActive),
-    isActive ? "bg-grey-light" : "lg:hover:bg-grey-light",
+    "flex min-h-11 w-full items-center gap-3 rounded-field px-3.5 py-2.5 text-left text-body leading-snug text-navy transition",
+    isActive ? "bg-blue-soft font-semibold" : "font-medium hover:bg-ice",
   );
 
 /**
- * Пункт нижньої панелі телефона: значок над підписом. Ширина пункта точно за його вмістом, а
- * вільне місце розподіляє `justify-evenly` списку, тому відступи між пунктами (і до країв, і до
- * короткого «Ще») однакові. Зона натискання розширена невидимим `after` на 10 px з боків (для «Ще»
- * це дає 44 px завширшки), без впливу на розкладку.
+ * Пункт нижньої панелі телефона: значок у «таблетці» над підписом. Активний пункт: таблетка на
+ * м'якому синьому тлі, значок синій, підпис темний і напівжирний. Пункти ділять ширину порівну.
  */
 export const barItemClassName = (isActive = false) =>
   cn(
-    "relative flex min-h-16.5 flex-col items-center justify-center gap-1 transition after:absolute after:inset-y-0 after:-inset-x-2.5 active:scale-[98%]",
-    barTextClassName(isActive),
+    "flex min-w-0 flex-1 flex-col items-center gap-0.75 px-0.5 pt-1 pb-2 text-nav whitespace-nowrap transition active:scale-[98%]",
+    isActive ? "font-semibold text-navy" : "text-grey-text",
+  );
+
+/** «Таблетка» навколо значка в нижній панелі. */
+export const barPillClassName = (isActive = false) =>
+  cn(
+    "grid h-7.5 w-13 place-items-center rounded-full transition",
+    isActive ? "bg-blue-tint text-blue" : "bg-transparent",
   );

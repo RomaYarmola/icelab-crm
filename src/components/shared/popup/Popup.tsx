@@ -33,15 +33,15 @@ const ANCHOR_GAP = 8;
 const PLACEMENT_CLASS_NAMES = {
   bottom:
     "animate-popup-in top-auto right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-auto",
-  // Правий відступ збігається з відступом шапки (px-4, на комп'ютері px-15).
-  top: "animate-popup-in-top top-[calc(4.5rem+env(safe-area-inset-top))] right-4 bottom-auto left-auto lg:right-15",
+  // Правий відступ збігається з відступом шапки (px-4, md:px-6, xl:px-8).
+  top: "animate-popup-in-top top-[calc(4.5rem+env(safe-area-inset-top))] right-4 bottom-auto left-auto md:right-6 xl:right-8",
 } as const;
 
 /**
  * Компактний попап, прикріплений до правого краю: знизу над нижньою панеллю телефона (меню «Ще»)
- * або зверху під шапкою (меню користувача, вибір локації). Не на всю ширину: типово до 11,25 rem = 180 px (вибір локації), «Ще» і мітка користувача задають свою через `className`. Побудований на нативному
+ * або зверху під шапкою (меню користувача, вибір локації). Не на всю ширину: типово 15 rem = 240 px, як меню в дизайні; «Ще» і мітка користувача задають свою через `className`. Побудований на нативному
  * `<dialog>`: фокус тримається всередині, Esc закриває, решта сторінки недоступна. Закривається
- * також кліком поза вікном. Поява йде тим самим ефектом плавності, що й решта інтерфейсу
+ * також кліком поза вікном. Фон за меню не затемнюється (як у дизайні). Поява йде тим самим ефектом плавності, що й решта інтерфейсу
  * (`--transition-duration`).
  */
 export default function Popup({
@@ -103,12 +103,12 @@ export default function Popup({
         if (event.target === dialogRef.current) onClose();
       }}
       className={cn(
-        "fixed m-0 max-h-[calc(100dvh-8rem)] w-[min(11.25rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-card border border-grey-border bg-white p-0 text-navy shadow-floating backdrop:bg-navy/20",
+        "fixed m-0 max-h-[calc(100dvh-8rem)] w-[min(15rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-field border border-grey-border bg-white p-0 text-navy shadow-menu backdrop:bg-transparent",
         matchAnchorWidth ? "animate-popup-fade" : PLACEMENT_CLASS_NAMES[placement],
         className,
       )}
     >
-      <div className="p-2">{children}</div>
+      <div className="p-1.5">{children}</div>
     </dialog>
   );
 }

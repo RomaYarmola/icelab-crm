@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { eUkraine } from "./fonts/eUkraine";
 import ServiceWorkerRegistration from "@/components/shared/pwa/ServiceWorkerRegistration";
 import { APP_DESCRIPTION, APP_NAME } from "@/constants/constants";
 
@@ -16,8 +17,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Контент заходить під вирізи екрана (iPhone), а відступи беруть з env(safe-area-inset-*).
   viewportFit: "cover",
-  // Колір рядка стану в PWA збігається з білою шапкою (варіант В).
-  themeColor: "#ffffff",
+  // Колір рядка стану в PWA збігається з тлом шапки (новий дизайн, D311: --color-ice).
+  themeColor: "#f5f7ff",
   colorScheme: "light",
 };
 
@@ -27,8 +28,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="uk">
-      <body className="font-system text-body text-navy antialiased">
+    <html lang="uk" className={eUkraine.variable}>
+      <body className="font-brand text-body text-navy antialiased">
         {children}
         <ServiceWorkerRegistration />
       </body>

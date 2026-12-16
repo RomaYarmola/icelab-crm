@@ -1,32 +1,52 @@
 @import "tailwindcss";
 
 /*
-  Єдина система оформлення IceLab CRM (варіант В «Мінімалістичний», узгоджено з замовником
-  11.11.2026). Усі кольори, шрифти, розміри тексту, закруглення і брейкпоінти задаються лише
-  тут. Компоненти беруть значення з цих змінних, окремих «магічних» чисел у компонентах немає.
+  Єдина система оформлення IceLab CRM. Новий дизайн, затверджений замовником 16.12.2026
+  (D309–D314), замінює варіант В з 11.11.2026. Усі кольори, шрифти, розміри тексту, закруглення,
+  тіні, градієнти, плавність і брейкпоінти задаються лише тут. Компоненти беруть значення з цих
+  змінних, окремих «магічних» чисел, кодів кольорів і `style=` на сторінках немає (D37).
   Назви змінних і брейкпоінти як у nbyg-front: --color-*, --font-*, --breakpoint-xs.
 */
 
 :root {
-  /* Розміри тексту: мобільний розмір, з брейкпоінта lg (1024 px) десктопний. */
-  --fs-h1: 1.5rem;
-  --fs-h2: 1.25rem;
-  --fs-h3: 1.0625rem;
-  --fs-lead: 1.125rem;
-  --fs-body: 1rem;
-  --fs-nav: 0.6875rem;
-  --fs-caption: 0.875rem;
-  --fs-kpi: 1.625rem;
+  /* Розміри тексту (D310): мобільний розмір, з брейкпоінта lg (1024 px) десктопний. Одна роль, один
+     розмір. */
+  --fs-h1: 1.375rem; /* 22 px: назва розділу */
+  --fs-h2: 1.125rem; /* 18 px: заголовок вікна, великого блока */
+  --fs-h3: 0.9375rem; /* 15 px: заголовок секції, картки, дня */
+  --fs-lead: 1rem; /* 16 px: виділене значення в рядку (сума) */
+  --fs-body: 0.875rem; /* 14 px: текст рядка */
+  --fs-field: 1rem; /* 16 px: текст у полі вводу на телефоні (iOS не збільшує сторінку) */
+  --fs-button: 0.875rem; /* 14 px: кнопки, вкладки */
+  --fs-caption: 0.8125rem; /* 13 px: другорядне */
+  --fs-small: 0.75rem; /* 12 px: підписи, лічильники, статуси */
+  --fs-nav: 0.75rem; /* 12 px: підписи нижньої панелі */
+  --fs-overline: 0.6875rem; /* 11 px: назва групи в бічній панелі (великими літерами) */
+  --fs-kpi: 1.625rem; /* 26 px: цифри підсумку */
+  --fs-kpi-main: 2rem; /* 32 px: головна цифра підсумку */
   /* Екран виробництва: кілограми «виготовити» на картці крупно, а в режимі «планшет на стіні»
      (D66) ще більше, щоб читалось здалеку. */
-  --fs-hero: 2.25rem;
-  --fs-wall: 3.5rem;
-  --fs-wall-title: 2rem;
+  --fs-hero: 2.125rem; /* 34 px */
+  --fs-wall: 3rem; /* 48 px */
+  --fs-wall-title: 1.5rem; /* 24 px */
 
-  /* Єдина плавність для всього застосунку: наведення, натиснення, фокус, появи. Змінити
+  /* Градієнти бренду (D311). Утиліти bg-gradient-* нижче. */
+  --gradient-button: linear-gradient(100deg, #001731 0%, #0b3a75 55%, #1256a3 100%);
+  --gradient-card: linear-gradient(145deg, #79a8dc -2%, #001731 95%);
+  --gradient-sidebar: linear-gradient(170deg, #001731 0%, #0b2a52 60%, #214d7e 140%);
+  --gradient-avatar: linear-gradient(135deg, #79a8dc, #1256a3);
+  /* Світлі плями на темних поверхнях (бічна панель, головна KPI-картка). */
+  --glow-sidebar-top: radial-gradient(closest-side, rgb(30 115 215 / 0.5), rgb(30 115 215 / 0));
+  --glow-sidebar-bottom: radial-gradient(closest-side, rgb(86 168 255 / 0.22), rgb(86 168 255 / 0));
+  --glow-card: radial-gradient(closest-side, rgb(168 208 253 / 0.42), rgb(168 208 253 / 0));
+
+  /* Ширина бічної панелі комп'ютера: від xl ширша. */
+  --sidebar-width: 15.5rem; /* 248 px */
+
+  /* Єдина плавність для всього застосунку (D312): наведення, натиснення, фокус, появи. Змінити
      швидкість чи криву можна лише тут. Утиліта `transition` у компонентах бере ці значення. */
-  --transition-duration: 300ms;
-  --transition-easing: ease-in-out;
+  --transition-duration: 200ms;
+  --transition-easing: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Для тих, хто вимкнув анімації в системі, змін без плавності. */
@@ -36,16 +56,25 @@
   }
 }
 
+/* Від md поле вводу має той самий розмір, що й текст навколо (на телефоні 16 px проти зуму iOS). */
+@media (min-width: 48rem) {
+  :root {
+    --fs-field: 0.9375rem;
+  }
+}
+
 @media (min-width: 64rem) {
   :root {
-    --fs-h1: 1.75rem;
-    --fs-h2: 1.375rem;
-    --fs-h3: 1.125rem;
-    --fs-kpi: 1.875rem;
-    --fs-hero: 2.75rem;
-    --fs-wall: 4.5rem;
-    --fs-wall-title: 2.5rem;
-    --fs-caption: 1rem;
+    --fs-h1: 1.875rem; /* 30 px */
+    --fs-body: 0.9375rem; /* 15 px */
+    --fs-kpi: 1.75rem; /* 28 px */
+    --fs-kpi-main: 2.25rem; /* 36 px */
+  }
+}
+
+@media (min-width: 80rem) {
+  :root {
+    --sidebar-width: 16.5rem; /* 264 px */
   }
 }
 
@@ -58,22 +87,39 @@
   /* Кольори бренду з сайту IceLab. */
   --color-white: #ffffff;
   --color-navy: #001731;
+  --color-navy-2: #0b2a52;
   --color-blue: #1256a3;
   --color-blue-light: #a8d0fd;
-  --color-logo-blue: #294374;
+  /* Тло сторінки, обрана вкладка, наведення в меню. */
+  --color-ice: #f5f7ff;
 
-  /* Нейтральні: картки, рамки, поля, другорядний текст. */
-  --color-grey-light: #f2f5fa;
-  --color-grey-border: #dce3ed;
-  --color-grey-field: #74839a;
-  --color-grey-text: #44546a;
-  --color-red-error: #b3261e;
+  /* Нейтральні. */
+  --color-grey-light: #f2f6fd; /* м'яка заливка: наведення в списку, підказки, лічильники */
+  --color-grey-border: #e3e9f3; /* тонка рамка картки, роздільник */
+  --color-grey-field: #cfd8e7; /* рамка поля вводу й контурної кнопки */
+  --color-grey-text: #44546a; /* другорядний текст */
+  --color-grey-muted: #5d6c82; /* третинний текст: підписи, коди, плейсхолдер */
 
-  /* Колір фокуса поля вводу: рамка і тінь навколо неї мають один і той самий колір. */
-  --color-blue-focus: rgb(18 86 163 / 0.25);
+  /* Синій м'який: «м'яка» кнопка, значки в кружечку, пояснення (callout), активний пункт. */
+  --color-blue-soft: #eef3fb;
+  --color-blue-tint: #e2ecfa;
+
+  /* Помилка й небезпечна дія. */
+  --color-red-error: #8a1717;
+  --color-red-border: #d14343;
+  --color-red-line: #f0c4c4;
+  --color-red-soft: #fdf1f1;
+
+  /* Успіх і увага: мітка «Нове», галочка в сповіщенні, плашка «бракує даних». */
+  --color-green: #2fa36b;
+  --color-green-soft: #e8f6ee;
+  --color-amber-soft: #fff4e0;
+
+  /* Колір фокуса: кільце навколо елемента і рамка поля мають один колір. */
+  --color-blue-focus: rgb(18 86 163 / 0.28);
 
   /* Статуси замовлення: фон і текст. Контраст кожної пари не нижче 4,5 : 1. */
-  --color-status-draft: #e7ecf3;
+  --color-status-draft: #ffffff;
   --color-status-draft-text: #34465c;
   --color-status-confirmed: #e2ecfa;
   --color-status-confirmed-text: #0b4a8f;
@@ -81,23 +127,26 @@
   --color-status-in-production-text: #7a4400;
   --color-status-packed: #d6f1e2;
   --color-status-packed-text: #0d5a33;
-  --color-status-shipped: #dde6f5;
-  --color-status-shipped-text: #1b3c73;
-  --color-status-paid: #001731;
-  --color-status-paid-text: #ffffff;
-  --color-status-closed: #d5deea;
-  --color-status-closed-text: #1f2f46;
+  --color-status-shipped: #ece6fa;
+  --color-status-shipped-text: #47308a;
+  --color-status-paid: #d4f0ee;
+  --color-status-paid-text: #0a5752;
+  --color-status-closed: #e7ecf3;
+  --color-status-closed-text: #34465c;
   --color-status-cancelled: #fadada;
   --color-status-cancelled-text: #8a1717;
 
-  /* Шрифт системний (рішення B0: без зовнішніх CDN, працює офлайн у PWA). */
-  --font-system:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Шрифт бренду e-Ukraine (D309): файли в src/app/fonts, підключає layout.tsx через next/font/local
+     (змінна --font-e-ukraine). Системний шрифт лишається запасним. */
+  --font-brand:
+    var(--font-e-ukraine), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial,
+    sans-serif;
 
-  /* Типографіка: заголовки, підзаголовки, основний текст. Розміри беруться з :root вище. */
+  /* Типографіка. Розміри беруться з :root вище. */
   --text-h1: var(--fs-h1);
-  --text-h1--line-height: 1.2;
+  --text-h1--line-height: 1.15;
   --text-h1--font-weight: 700;
+  --text-h1--letter-spacing: -0.015em;
   --text-h2: var(--fs-h2);
   --text-h2--line-height: 1.25;
   --text-h2--font-weight: 700;
@@ -107,33 +156,59 @@
   --text-lead: var(--fs-lead);
   --text-lead--line-height: 1.35;
   --text-body: var(--fs-body);
-  --text-body--line-height: 1.5;
+  --text-body--line-height: 1.45;
+  --text-field: var(--fs-field);
+  --text-field--line-height: 1.3;
+  --text-button: var(--fs-button);
+  --text-button--line-height: 1.2;
+  --text-button--font-weight: 600;
+  --text-caption: var(--fs-caption);
+  --text-caption--line-height: 1.35;
+  --text-small: var(--fs-small);
+  --text-small--line-height: 1.3;
   --text-nav: var(--fs-nav);
   --text-nav--line-height: 1.2;
-  --text-caption: var(--fs-caption);
-  --text-caption--line-height: 1.3;
+  --text-overline: var(--fs-overline);
+  --text-overline--line-height: 1.2;
+  --text-overline--font-weight: 600;
+  --text-overline--letter-spacing: 0.08em;
   --text-kpi: var(--fs-kpi);
-  --text-kpi--line-height: 1.15;
-  --text-kpi--font-weight: 800;
+  --text-kpi--line-height: 1.05;
+  --text-kpi--font-weight: 700;
+  --text-kpi--letter-spacing: -0.02em;
+  --text-kpi-main: var(--fs-kpi-main);
+  --text-kpi-main--line-height: 1.05;
+  --text-kpi-main--font-weight: 700;
+  --text-kpi-main--letter-spacing: -0.02em;
   --text-hero: var(--fs-hero);
-  --text-hero--line-height: 1.1;
-  --text-hero--font-weight: 800;
+  --text-hero--line-height: 1;
+  --text-hero--font-weight: 700;
+  --text-hero--letter-spacing: -0.02em;
   --text-wall: var(--fs-wall);
-  --text-wall--line-height: 1.05;
-  --text-wall--font-weight: 800;
+  --text-wall--line-height: 1;
+  --text-wall--font-weight: 700;
+  --text-wall--letter-spacing: -0.02em;
   --text-wall-title: var(--fs-wall-title);
   --text-wall-title--line-height: 1.2;
   --text-wall-title--font-weight: 700;
 
-  /* Закруглення: кнопки і поля, картки. Плашки і фільтри: rounded-full. */
-  --radius-field: 1rem;
-  --radius-card: 1.125rem;
+  /* Закруглення. Кнопки, поля, плашки й фільтри: rounded-full («таблетки»). */
+  --radius-field: 0.875rem; /* 14 px: багаторядкове поле, внутрішній блок, меню */
+  --radius-card: 1.25rem; /* 20 px: картка, панель */
+  --radius-sheet: 1.5rem; /* 24 px: вікно, шторка */
 
   /* Тіні. */
-  --shadow-floating: 0 6px 18px rgb(0 23 49 / 0.3);
-  /* М'яка тінь фокуса поля вводу (колір акценту і помилки з прозорістю). Товщину рамки не міняє. */
+  --shadow-button: 0 4px 14px rgb(0 23 49 / 0.25);
+  --shadow-button-hover: 0 6px 20px rgb(0 23 49 / 0.3);
+  --shadow-card-hover: 0 10px 28px rgb(0 23 49 / 0.08);
+  --shadow-kpi: 0 6px 24px rgb(0 23 49 / 0.22);
+  --shadow-menu: 0 12px 32px rgb(0 23 49 / 0.16);
+  --shadow-floating: 0 10px 30px rgb(0 23 49 / 0.3);
+  --shadow-sheet: 0 -10px 40px rgb(0 23 49 / 0.2);
+  --shadow-knob: 0 2px 6px rgb(0 23 49 / 0.2);
+  /* Кільце фокуса поля вводу (колір акценту і помилки з прозорістю). Товщину рамки не міняє. */
   --shadow-focus: 0 0 0 3px var(--color-blue-focus);
-  --shadow-focus-error: 0 0 0 3px rgb(179 38 30 / 0.25);
+  --shadow-focus-error: 0 0 0 3px rgb(209 67 67 / 0.18);
 
   /* Плавність: клас `transition` у компонентах використовує значення з :root. Класи
      `duration-*` і `ease-*` у компонентах не пишемо, інакше ефект перестане бути єдиним. */
@@ -141,11 +216,49 @@
   --default-transition-timing-function: var(--transition-easing);
 }
 
+/* Градієнти бренду як утиліти: компоненти пишуть `bg-gradient-button`, а не сам градієнт. */
+@utility bg-gradient-button {
+  background-image: var(--gradient-button);
+}
+
+@utility bg-gradient-card {
+  background-image: var(--gradient-card);
+}
+
+@utility bg-gradient-sidebar {
+  background-image: var(--gradient-sidebar);
+}
+
+@utility bg-gradient-avatar {
+  background-image: var(--gradient-avatar);
+}
+
+@utility bg-glow-sidebar-top {
+  background-image: var(--glow-sidebar-top);
+}
+
+@utility bg-glow-sidebar-bottom {
+  background-image: var(--glow-sidebar-bottom);
+}
+
+@utility bg-glow-card {
+  background-image: var(--glow-card);
+}
+
+/* Відступ вмісту від бічної панелі й сама її ширина. */
+@utility w-sidebar {
+  width: var(--sidebar-width);
+}
+
+@utility pl-sidebar {
+  padding-left: var(--sidebar-width);
+}
+
 @layer base {
   body {
-    background: var(--color-white);
+    background: var(--color-ice);
     color: var(--color-navy);
-    font-family: var(--font-system);
+    font-family: var(--font-brand);
   }
 
   a {
@@ -167,17 +280,18 @@
     cursor: pointer;
   }
 
-  /* Єдиний фокус для будь-якого елемента: видно з клавіатури, не заважає мишці. */
+  /* Єдиний фокус для будь-якого елемента: видно з клавіатури, не заважає мишці. Як у дизайні:
+     м'яке кільце 3 px акцентного кольору щільно по краю елемента (повторює його закруглення). */
   :focus-visible {
-    outline: 2px solid var(--color-blue);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-blue-focus);
+    outline-offset: 0;
   }
 
   /* Фокус з'являється плавно. Контур завжди є, але прозорий, а при фокусі змінюється лише його
      колір, тому перехід анімується тим самим ефектом, що й наведення (див. :root). */
   :is(a, button, input, textarea, select, summary, [tabindex], [role="button"]) {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
+    outline: 3px solid transparent;
+    outline-offset: 0;
     transition-property:
       color, background-color, border-color, outline-color, box-shadow, opacity, scale, translate,
       transform;
@@ -186,7 +300,7 @@
   }
 
   :is(a, button, input, textarea, select, summary, [tabindex], [role="button"]):focus-visible {
-    outline-color: var(--color-blue);
+    outline-color: var(--color-blue-focus);
   }
 
   /* Поля вводу не мають контуру фокуса: їхня рамка сама стає акцентною (див. CustomizedInput). */

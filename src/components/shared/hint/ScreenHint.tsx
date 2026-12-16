@@ -26,11 +26,11 @@ export default function ScreenHint({ hint, access, className }: ScreenHintProps)
         </span>
       }
     >
-      <dl className="flex flex-col gap-3 rounded-field bg-grey-light px-4 py-3">
+      <dl className="flex flex-col gap-3 rounded-card bg-blue-soft px-4 py-3.5">
         {items.map((item) => (
           <div key={item.term} className="flex flex-col gap-0.5">
             <dt className="text-body font-semibold text-navy">{item.term}</dt>
-            <dd className="text-body text-grey-text">{item.text}</dd>
+            <dd className="text-body leading-snug text-grey-text">{item.text}</dd>
           </div>
         ))}
       </dl>

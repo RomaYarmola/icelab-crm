@@ -59,8 +59,8 @@ describe("екран виробництва: правила оформлення
     expect(card).toContain("text-wall");
   });
 
-  it("головні кнопки цеху від 56 px, решта від 44 px", () => {
-    expect(read("src/components/shared/buttons/buttonStyles.ts")).toContain('lg: "min-h-14');
+  it("головні кнопки цеху 60 px (як «на стіні» в дизайні), решта від 44 px", () => {
+    expect(read("src/components/shared/buttons/buttonStyles.ts")).toContain('lg: "min-h-15');
     const actions = read("src/components/productionPage/ProductionCardActions.tsx");
     expect(actions).toContain('size="lg"');
     // Стрілки днів теж не менші за 44 px.

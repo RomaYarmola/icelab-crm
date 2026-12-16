@@ -15,11 +15,20 @@ interface NotificationProps {
   className?: string;
 }
 
+/** Тло й колір тексту. Пояснення (info) темне на м'якому синьому, решта кольорова (як у дизайні). */
 const variants: Record<NotificationVariant, string> = {
-  info: "bg-status-confirmed text-status-confirmed-text",
-  success: "bg-status-packed text-status-packed-text",
-  warning: "bg-status-in-production text-status-in-production-text",
-  error: "bg-status-cancelled text-status-cancelled-text",
+  info: "bg-blue-soft text-grey-text",
+  success: "bg-green-soft text-status-packed-text",
+  warning: "bg-amber-soft text-status-in-production-text",
+  error: "bg-red-soft text-red-error",
+};
+
+/** Колір значка в білому кружечку. */
+const iconColors: Record<NotificationVariant, string> = {
+  info: "text-blue",
+  success: "text-status-packed-text",
+  warning: "text-status-in-production-text",
+  error: "text-red-error",
 };
 
 const icons: Record<NotificationVariant, typeof InfoIcon> = {
@@ -30,7 +39,8 @@ const icons: Record<NotificationVariant, typeof InfoIcon> = {
 };
 
 /**
- * Повідомлення в тексті сторінки (не спливає і не закриває екран). Помилки й попередження
+ * Повідомлення в тексті сторінки (не спливає і не закриває екран). Одна плашка-пояснення на всю
+ * CRM (callout з дизайну): значок у білому кружечку, заголовок, текст. Помилки й попередження
  * озвучуються як alert, решта як status.
  */
 export default function Notification({
@@ -47,14 +57,21 @@ export default function Notification({
     <div
       role={role}
       className={cn(
-        "flex w-full items-start gap-3 rounded-field px-4 py-3 text-body",
+        "flex w-full items-center gap-3 rounded-card px-4 py-3.5 text-body leading-snug",
         variants[variant],
         className,
       )}
     >
-      <Icon className="mt-0.5 size-6 shrink-0" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {title ? <p className="font-bold">{title}</p> : null}
+      <span
+        className={cn(
+          "grid size-10 shrink-0 place-items-center self-start rounded-full bg-white",
+          iconColors[variant],
+        )}
+      >
+        <Icon className="size-5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {title ? <p className="text-h3 text-navy">{title}</p> : null}
         {/* <div>, а не <p>: усередину передають списки й форми, а в абзаці вони ламають гідратацію. */}
         <div>{children}</div>
       </div>

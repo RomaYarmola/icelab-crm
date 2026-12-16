@@ -34,17 +34,45 @@ import PageTitle from "../shared/titles/PageTitle";
 import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
 
+/** Токени кольорів з globals.css. Зразок бере сам токен (`var(--color-…)`), а не копію коду кольору. */
 const COLORS = [
-  ["white", "#ffffff"],
-  ["navy", "#001731"],
-  ["blue", "#1256a3"],
-  ["blue-light", "#a8d0fd"],
-  ["logo-blue", "#294374"],
-  ["grey-light", "#f2f5fa"],
-  ["grey-border", "#dce3ed"],
-  ["grey-field", "#74839a"],
-  ["grey-text", "#44546a"],
-  ["red-error", "#b3261e"],
+  "white",
+  "ice",
+  "navy",
+  "navy-2",
+  "blue",
+  "blue-light",
+  "blue-soft",
+  "blue-tint",
+  "grey-light",
+  "grey-border",
+  "grey-field",
+  "grey-text",
+  "grey-muted",
+  "red-error",
+  "red-border",
+  "red-soft",
+  "green",
+  "green-soft",
+  "amber-soft",
+] as const;
+
+const GRADIENTS = [
+  ["bg-gradient-button", "Головна кнопка"],
+  ["bg-gradient-card", "Головна KPI-картка"],
+  ["bg-gradient-sidebar", "Бічна панель"],
+  ["bg-gradient-avatar", "Аватар"],
+] as const;
+
+const TAG_VARIANTS = [
+  "outline",
+  "plain",
+  "neutral",
+  "blue",
+  "green",
+  "amber",
+  "red",
+  "navy",
 ] as const;
 
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
@@ -69,21 +97,30 @@ export default function UiKitContent() {
         <Logo />
         <PageTitle>Каталог компонентів IceLab CRM</PageTitle>
         <Text variant="muted">
-          Варіант В «Мінімалістичний». Кольори, розміри тексту, закруглення і брейкпоінти задаються
-          в <code>globals.css</code>. Змініть значення там, і зміниться скрізь.
+          Новий дизайн (D309–D314). Кольори, градієнти, розміри тексту, закруглення, тіні й
+          брейкпоінти задаються лише в <code>globals.css</code>, вигляд лише в спільних компонентах.
+          Змініть значення там, і зміниться скрізь.
         </Text>
       </div>
 
       <Block title="Кольори">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {COLORS.map(([name, hex]) => (
+          {COLORS.map((name) => (
             <div key={name} className="flex flex-col gap-1">
               <div
                 className="h-14 rounded-field border border-grey-border"
-                style={{ background: hex }}
+                style={{ background: `var(--color-${name})` }}
               />
               <Text variant="label">{name}</Text>
-              <Text variant="muted">{hex}</Text>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {GRADIENTS.map(([className, label]) => (
+            <div key={className} className="flex flex-col gap-1">
+              <div className={`h-14 rounded-field ${className}`} />
+              <Text variant="label">{label}</Text>
+              <Text variant="small">{className}</Text>
             </div>
           ))}
         </div>
@@ -95,9 +132,11 @@ export default function UiKitContent() {
           <SectionTitle>Заголовок розділу (h2)</SectionTitle>
           <SubTitle>Підзаголовок, назва картки (h3)</SubTitle>
           <Text variant="lead">Виділений текст, суми (lead)</Text>
-          <Text>Основний текст від 16 px (body): Кафе «Вогник», 30 кг, самовивіз.</Text>
+          <Text>Основний текст 14 / 15 px (body): Кафе «Вогник», 30 кг, самовивіз.</Text>
           <Text variant="muted">Другорядний текст (muted): АА15 · № 3472</Text>
-          <Text variant="label">Підпис поля (label)</Text>
+          <Text variant="caption">Дрібніше другорядне (caption): 4 замовлення</Text>
+          <Text variant="small">Підпис, код, лічильник (small): АА12</Text>
+          <Text variant="label">Напівжирний рядок (label)</Text>
           <Text variant="error">Текст помилки (error)</Text>
           <Text variant="kpi">Виготовити 33 кг (kpi)</Text>
         </div>
@@ -109,19 +148,29 @@ export default function UiKitContent() {
           <MainButton variant="accent">Акцентна (accent)</MainButton>
           <MainButton variant="outline">Контурна (outline)</MainButton>
           <MainButton variant="ghost">Прозора (ghost)</MainButton>
-          <MainButton size="sm">Менша (sm, від 44 px)</MainButton>
+          <MainButton variant="danger">Небезпечна (danger)</MainButton>
+          <MainButton size="sm" variant="outline">
+            Менша (sm, 36 px, зона натискання 44 px)
+          </MainButton>
+          <MainButton size="lg">Велика (lg, цех і «на стіні»)</MainButton>
           <MainButton isLoading>Збереження</MainButton>
           <MainButton disabled>Недоступна</MainButton>
-          <MainButton icon={<OrdersIcon className="size-6" />}>З іконкою</MainButton>
+          <MainButton icon={<OrdersIcon className="size-5" />}>З іконкою</MainButton>
           <ButtonLink href="/ui-kit" variant="outline">
             Посилання у вигляді кнопки
           </ButtonLink>
           <div className="flex items-center gap-2">
-            <IconButton label="Ще">
-              <MoreIcon className="size-6" />
+            <IconButton label="Ще" variant="outline">
+              <MoreIcon className="size-5" />
             </IconButton>
-            <IconButton label="Закрити">
-              <CloseIcon className="size-6" />
+            <IconButton label="Закрити" variant="soft">
+              <CloseIcon className="size-5" />
+            </IconButton>
+            <IconButton label="Ще">
+              <MoreIcon className="size-5" />
+            </IconButton>
+            <IconButton label="Ще" variant="outline" size="sm">
+              <MoreIcon className="size-4.5" />
             </IconButton>
           </div>
         </div>
@@ -216,9 +265,13 @@ export default function UiKitContent() {
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Tag>Київ</Tag>
-          <Tag>Усі локації</Tag>
-          <Tag variant="plain">Київ (підпис без рамки)</Tag>
+          {TAG_VARIANTS.map((variant) => (
+            <Tag key={variant} variant={variant}>
+              {variant}
+            </Tag>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
           <LocationSelectDemo />
         </div>
       </Block>

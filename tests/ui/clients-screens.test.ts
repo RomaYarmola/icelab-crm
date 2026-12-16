@@ -57,7 +57,8 @@ describe("екрани клієнтів: правила оформлення", (
   });
 
   it("кнопки, посилання й підписи, що натискаються, мають висоту від 44 px", () => {
-    expect(read("src/components/shared/tabs/TabLinks.tsx")).toContain("min-h-11");
+    // Вкладка 36 px у «таблетці», зону натискання невидимий after розширює до 44 px (D310).
+    expect(read("src/components/shared/tabs/TabLinks.tsx")).toContain("after:-inset-y-1");
     expect(read("src/components/shared/disclosure/Disclosure.tsx")).toContain("min-h-11");
     expect(read("src/components/shared/customizedInput/Checkbox.tsx")).toContain("min-h-11");
     // Телефон у картці контакту теж натискається: набирає номер.

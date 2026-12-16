@@ -22,8 +22,8 @@ describe("маніфест застосунку (PWA)", () => {
       scope: "/",
       display: "standalone",
       lang: "uk",
-      background_color: "#ffffff",
-      theme_color: "#ffffff",
+      background_color: "#f5f7ff",
+      theme_color: "#f5f7ff",
     });
   });
 

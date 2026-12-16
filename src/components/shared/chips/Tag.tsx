@@ -1,26 +1,42 @@
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 
+export type TagVariant =
+  "outline" | "plain" | "neutral" | "blue" | "green" | "amber" | "red" | "navy";
+
 interface TagProps {
   children: ReactNode;
-  /** `outline`: контурна «пігулка»; `plain`: просто підпис без рамки (не схожий на кнопку). */
-  variant?: "outline" | "plain";
+  /**
+   * `outline`: контурна «таблетка»; `plain`: просто підпис без рамки (не схожий на кнопку);
+   * `neutral`, `blue`, `green`, `amber`, `red`, `navy`: кольорова мітка («Нове», «Борг», роль).
+   */
+  variant?: TagVariant;
   className?: string;
 }
 
+const variants: Record<TagVariant, string> = {
+  outline: "h-6 rounded-full border border-grey-field px-2.5 text-small text-navy",
+  plain: "text-caption text-grey-text",
+  neutral: "h-6 rounded-full bg-ice px-2.5 text-small text-grey-text",
+  blue: "h-6 rounded-full bg-blue-tint px-2.5 text-small text-blue",
+  green: "h-6 rounded-full bg-status-packed px-2.5 text-small text-status-packed-text",
+  amber:
+    "h-6 rounded-full bg-status-in-production px-2.5 text-small text-status-in-production-text",
+  red: "h-6 rounded-full bg-status-cancelled px-2.5 text-small text-status-cancelled-text",
+  navy: "h-6 rounded-full bg-navy px-2.5 text-small text-white",
+};
+
 /**
- * Невеликий підпис без дії: локація в шапці, місто, код. Не клікабельний, тож зона натискання
- * 44 px не потрібна: на телефоні він компактний, з lg звичайного розміру. Клікабельний аналог
- * (вибір локації) це `LocationSelect`.
+ * Невелика мітка без дії: локація в шапці, місто, код, «Нове», роль. Не клікабельна, тож зона
+ * натискання 44 px не потрібна. Клікабельний аналог (вибір локації) це `LocationSelect`, фільтр це
+ * `Chip`.
  */
 export default function Tag({ children, variant = "outline", className = "" }: TagProps) {
   return (
     <span
       className={cn(
-        "inline-flex min-h-8 items-center text-caption font-semibold whitespace-nowrap lg:min-h-11",
-        variant === "outline"
-          ? "rounded-full border border-grey-field px-3 text-navy lg:px-4"
-          : "text-grey-text",
+        "inline-flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap [&>svg]:size-3.5",
+        variants[variant],
         className,
       )}
     >

@@ -2,9 +2,13 @@
 
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/utils/cn";
-import { getFieldClassName } from "../customizedInput/fieldStyles";
+import {
+  fieldLabelClassName,
+  fieldMessageClassName,
+  fieldWrapperClassName,
+  getFieldClassName,
+} from "../customizedInput/fieldStyles";
 import ChevronIcon from "../icons/ChevronIcon";
-import TickIcon from "../icons/TickIcon";
 import NavAction from "../navigation/NavAction";
 import Popup from "../popup/Popup";
 
@@ -124,11 +128,8 @@ export default function CustomizedSelect({
   }
 
   return (
-    <div className={cn("flex w-full flex-col gap-1.5", labelClassName)}>
-      <span
-        id={`${id}-label`}
-        className={cn("text-body font-semibold text-navy", isLabelHidden && "sr-only")}
-      >
+    <div className={cn(fieldWrapperClassName, labelClassName)}>
+      <span id={`${id}-label`} className={cn(fieldLabelClassName, isLabelHidden && "sr-only")}>
         {label}
       </span>
       <div className="relative">
@@ -195,15 +196,7 @@ export default function CustomizedSelect({
                 role="option"
                 aria-selected={isSelected}
                 isActive={isSelected}
-                // Розмір тексту як у полях форми (16 px), а не як у підписах нижнього меню.
-                className="text-body"
-                icon={
-                  isSelected ? (
-                    <TickIcon className="size-6 shrink-0" />
-                  ) : (
-                    <span className="size-6 shrink-0" aria-hidden="true" />
-                  )
-                }
+                isChecked={isSelected}
                 onClick={() => choose(option.value)}
               >
                 {option.label}
@@ -213,11 +206,11 @@ export default function CustomizedSelect({
         </div>
       </Popup>
       {error ? (
-        <p id={messageId} role="alert" className="text-body text-red-error">
+        <p id={messageId} role="alert" className={fieldMessageClassName(true)}>
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-body text-grey-text">
+        <p id={messageId} className={fieldMessageClassName(false)}>
           {hint}
         </p>
       ) : null}

@@ -15,7 +15,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
 
   return (
     <html lang="uk">
-      <body className="font-system text-body text-navy antialiased">
+      <body className="font-brand text-body text-navy antialiased">
         <main className="flex min-h-dvh items-center justify-center px-4 py-10">
           <ErrorState className="w-full max-w-sm" onRetry={retry} />
         </main>

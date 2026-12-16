@@ -16,21 +16,25 @@ interface HeaderProps {
   userMenu?: ReactNode;
 }
 
-/** Верхній рядок: знак IceLab і назва розділу, справа локація і (на ширшому екрані) мітка користувача. */
+/**
+ * Верхній рядок: назва розділу, справа локація і (на ширшому екрані) мітка користувача. На телефоні
+ * й планшеті липкий, на напівпрозорому тлі сторінки; на комп'ютері (від lg) звичайний заголовок
+ * сторінки без тла. Знак IceLab лише на планшеті (як у дизайні).
+ */
 export default function Header({ items, location, userMenu }: HeaderProps) {
   const pathname = usePathname();
   const current = items.find((item) => isActivePath(pathname, item.href));
 
   return (
-    <header className="sticky top-0 z-30 border-b border-grey-border bg-white pt-[env(safe-area-inset-top)]">
-      <div className="flex h-16 items-center justify-between gap-3 px-4 lg:px-15">
-        <div className="flex min-w-0 items-center gap-3">
-          <Logo variant="mark" priority className="lg:hidden" />
-          <h1 className="truncate text-h2 text-navy">
+    <header className="sticky top-0 z-30 bg-ice/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:static lg:bg-transparent lg:backdrop-blur-none">
+      <div className="flex h-16 items-center justify-between gap-2.5 px-4 md:px-6 lg:h-auto lg:pt-6 xl:px-8 xl:pt-7">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Logo variant="mark" priority className="hidden md:block lg:hidden" />
+          <h1 className="truncate text-h1 text-navy">
             {current?.title ?? current?.label ?? APP_NAME}
           </h1>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2.5">
           {location}
           {userMenu ? <div className="hidden sm:block lg:hidden">{userMenu}</div> : null}
         </div>
