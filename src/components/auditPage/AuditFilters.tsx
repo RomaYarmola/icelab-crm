@@ -20,27 +20,34 @@ const SECTION_OPTIONS = AUDIT_SECTION_ORDER.map((section) => ({
   label: AUDIT_SECTIONS[section],
 }));
 
-/** Фільтри журналу: розділ, користувач і два дні (за київським часом). Стан у адресі сторінки. */
+/**
+ * Фільтри журналу: користувач, розділ і два дні (за київським часом). Стан у адресі сторінки. На
+ * широкому екрані поля стоять у рядку поруч із пошуком, як у прототипі (D334); на вужчому вони у
+ * вікні «Фільтри» (D320).
+ */
 export default function AuditFilters({ actors, activeCount, dateFrom, dateTo }: AuditFiltersProps) {
   const { update } = useUrlParams();
-  return (
-    <FiltersButton activeCount={activeCount}>
+  const fields = (isInline: boolean) => (
+    <>
+      <FilterSelect
+        paramName={AUDIT_PARAMS.actor}
+        label="Користувач"
+        allLabel="Усі люди"
+        options={actors.map((actor) => ({ value: actor.id, label: actor.name }))}
+        isLabelHidden={isInline}
+      />
       <FilterSelect
         paramName={AUDIT_PARAMS.section}
         label="Розділ"
         allLabel="Усі розділи"
         options={SECTION_OPTIONS}
-      />
-      <FilterSelect
-        paramName={AUDIT_PARAMS.actor}
-        label="Користувач"
-        allLabel="Усі користувачі"
-        options={actors.map((actor) => ({ value: actor.id, label: actor.name }))}
+        isLabelHidden={isInline}
       />
       <CustomizedInput
         name="from"
         type="date"
         label="Від"
+        isLabelHidden={isInline}
         defaultValue={dateFrom}
         onChange={(event) => update({ [AUDIT_PARAMS.from]: event.target.value })}
       />
@@ -48,9 +55,18 @@ export default function AuditFilters({ actors, activeCount, dateFrom, dateTo }: 
         name="to"
         type="date"
         label="До"
+        isLabelHidden={isInline}
         defaultValue={dateTo}
         onChange={(event) => update({ [AUDIT_PARAMS.to]: event.target.value })}
       />
-    </FiltersButton>
+    </>
+  );
+  return (
+    <>
+      <div className="hidden grid-cols-4 gap-2 xl:grid">{fields(true)}</div>
+      <FiltersButton activeCount={activeCount} className="self-start xl:hidden">
+        {fields(false)}
+      </FiltersButton>
+    </>
   );
 }

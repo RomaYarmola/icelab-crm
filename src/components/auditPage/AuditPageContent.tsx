@@ -14,6 +14,9 @@ import Notification from "../shared/notification/Notification";
 import AuditFilters from "./AuditFilters";
 import AuditList from "./AuditList";
 
+/** Куди `RowList` ставить перемикач вигляду: у рядок пошуку й фільтрів (D334). */
+const AUDIT_CONTROLS_ID = "audit-controls";
+
 interface AuditPageContentProps {
   page: AuditPage;
   filters: AuditListFilters;
@@ -38,10 +41,11 @@ export default function AuditPageContent({
   return (
     <div className="flex flex-col gap-4">
       <Notification title="Журнал лише для читання">
-        Усі зміни в системі: хто, коли й що змінив. Шукайте за номером замовлення чи кодом клієнта.
-        Журнал веде сама база, його не можна ні змінити, ні стерти.
+        Кожна зміна в CRM: хто, коли і що саме змінив. Журнал веде сама база, його не можна ні
+        змінити, ні стерти.
       </Notification>
       <ListToolbar
+        controlsId={AUDIT_CONTROLS_ID}
         search={<SearchField label="Пошук у журналі" placeholder="№ замовлення або код" />}
       >
         <AuditFilters
@@ -54,6 +58,7 @@ export default function AuditPageContent({
       <AuditList
         // Новий пошук чи фільтр: список починається спочатку, довантажені раніше записи зникають.
         key={JSON.stringify(filters)}
+        switchSlotId={AUDIT_CONTROLS_ID}
         initialItems={page.items}
         initialHasMore={page.hasMore}
         filters={filters}

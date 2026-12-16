@@ -10,10 +10,18 @@ interface FilterSelectProps {
   /** Підпис першого пункту («Усі статуси»): порожнє значення означає «без фільтра». */
   allLabel: string;
   options: SelectOption[];
+  /** Підпис лише для читалок екрана: фільтр у рядку над списком (D334). */
+  isLabelHidden?: boolean;
 }
 
 /** Фільтр-список зі станом в адресі сторінки: вибір одразу оновлює список. */
-export default function FilterSelect({ paramName, label, allLabel, options }: FilterSelectProps) {
+export default function FilterSelect({
+  paramName,
+  label,
+  allLabel,
+  options,
+  isLabelHidden = false,
+}: FilterSelectProps) {
   const { value, push } = useUrlParam(paramName);
   // Значення з адреси, якого немає в списку (старе посилання), показуємо як «усі».
   const known = options.some((option) => option.value === value) ? value : "";
@@ -22,6 +30,7 @@ export default function FilterSelect({ paramName, label, allLabel, options }: Fi
     <CustomizedSelect
       name={paramName}
       label={label}
+      isLabelHidden={isLabelHidden}
       options={[{ value: "", label: allLabel }, ...options]}
       value={known}
       onChange={(event) => push(event.target.value)}

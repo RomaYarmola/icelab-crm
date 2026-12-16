@@ -652,4 +652,14 @@ describe("курсор і фокус", () => {
     expect(report).toContain('"Доходи"');
     expect(report).toContain("<Card");
   });
+
+  it("«Прайс», «Журнал змін» і «Експорт» як у прототипі (D333–D335)", () => {
+    expect(read("src/components/pricesPage/PricesPageContent.tsx")).toContain("Лід, ₴ за кг");
+    expect(read("src/components/pricesPage/BoxPricesSection.tsx")).toContain("Нова ціна від дати");
+    const entry = read("src/components/auditPage/AuditEntryCard.tsx");
+    expect(entry).toContain("SECTION_ICONS");
+    expect(entry).toContain("ACTION_TAGS");
+    expect(read("src/components/auditPage/AuditFilters.tsx")).toContain("isLabelHidden={isInline}");
+    expect(read("src/components/exportPage/ExportAllContent.tsx")).toContain("EXPORT_PARTS");
+  });
 });

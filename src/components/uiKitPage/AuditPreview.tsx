@@ -21,6 +21,7 @@ const entry = (
   actorName: "Олена Коваль",
   action: "update",
   sectionLabel: "Замовлення",
+  section: "orders",
   tableLabel: "Замовлення",
   href: "/orders/o1",
   changes: [],
@@ -52,6 +53,7 @@ export const PREVIEW_AUDIT_ENTRIES: AuditEntryView[] = [
     summary: "Створено запис готівки",
     subject: "Замовлення № 3469 · Склад №4",
     sectionLabel: "Готівка",
+    section: "cash",
     tableLabel: "Запис готівки",
     href: "/cash?date=2026-11-13#order-o4",
     changes: [
