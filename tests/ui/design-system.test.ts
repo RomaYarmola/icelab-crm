@@ -148,9 +148,22 @@ describe("курсор і фокус", () => {
     expect(group).toContain("invisible");
   });
 
-  it("екран входу: логотип і напис по центру; усі попапи однієї ширини, як меню в дизайні", () => {
+  it("екран входу як у дизайні: фото на комп'ютері, банер на телефоні (D315)", () => {
     const login = readFileSync(join(ROOT, "src/app/login/page.tsx"), "utf8");
-    expect(login).toMatch(/flex flex-col items-center gap-3 text-center/);
+    expect(login).toContain("<LoginPhotoPanel />");
+    expect(login).toContain("<LoginHero />");
+    const panel = readFileSync(join(ROOT, "src/components/loginPage/LoginPhotoPanel.tsx"), "utf8");
+    // Фото стиснуті у webp і лежать у проєкті; без руху лишається перший кадр.
+    expect(panel).toContain("/images/login/shipment.webp");
+    expect(panel).toContain("/images/login/pellets.webp");
+    expect(panel).toContain("motion-safe:animate-login-photo");
+    expect(panel).toContain('aria-hidden="true"');
+    for (const file of ["shipment.webp", "pellets.webp"]) {
+      expect(statSync(join(ROOT, "public/images/login", file)).size).toBeLessThan(150_000);
+    }
+  });
+
+  it("усі попапи однієї ширини, як меню в дизайні", () => {
     const popup = readFileSync(join(ROOT, "src/components/shared/popup/Popup.tsx"), "utf8");
     expect(popup).toContain("w-[min(15rem,");
     expect(popup).toContain("shadow-menu");
