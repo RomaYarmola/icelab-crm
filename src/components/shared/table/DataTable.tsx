@@ -99,7 +99,8 @@ export default function DataTable<T>({
   return (
     <div className={getCardClassName({ className: "overflow-x-auto p-0" })}>
       {heading ? <div className="px-5 pt-4.5 pb-2">{heading}</div> : null}
-      <table aria-label={label} className="w-full table-fixed border-collapse">
+      {/* Не вужча за 600 px: на телефоні таблиця гортається вбік, а не обрізає слова (D340). */}
+      <table aria-label={label} className="w-full min-w-150 table-fixed border-collapse">
         <thead>
           <tr className="border-b border-grey-border">
             {selection ? (

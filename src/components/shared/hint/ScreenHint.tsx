@@ -1,6 +1,7 @@
 import { type ScreenHintData, visibleHintItems } from "@/constants/hints";
 import Disclosure from "../disclosure/Disclosure";
 import PageActions from "../header/PageActions";
+import PageMenu from "../header/PageMenu";
 import HelpIcon from "../icons/HelpIcon";
 import InfoIcon from "../icons/InfoIcon";
 import ModalButton from "../modal/ModalButton";
@@ -40,18 +41,31 @@ export default function ScreenHint({
     </dl>
   );
   if (placement === "header") {
+    // На телефоні той самий пункт у вікні «⋯» шапки (D340), на ширшому екрані значок «?».
     return (
-      <PageActions>
-        <ModalButton
-          label={hint.title}
-          title={hint.title}
-          trigger="icon"
-          icon={<HelpIcon className="size-5" />}
-          className="order-1"
-        >
-          {list}
-        </ModalButton>
-      </PageActions>
+      <>
+        <PageActions>
+          <ModalButton
+            label={hint.title}
+            title={hint.title}
+            trigger="icon"
+            icon={<HelpIcon className="size-5" />}
+            className="order-1 hidden md:inline-flex"
+          >
+            {list}
+          </ModalButton>
+        </PageActions>
+        <PageMenu>
+          <ModalButton
+            label={hint.title}
+            title={hint.title}
+            icon={<HelpIcon className="size-5" />}
+            fullWidth
+          >
+            {list}
+          </ModalButton>
+        </PageMenu>
+      </>
     );
   }
   return (

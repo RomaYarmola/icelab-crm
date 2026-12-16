@@ -24,6 +24,8 @@ export interface NavItem {
   label: string;
   /** Заголовок сторінки в шапці, якщо він інший за підпис у меню (наприклад, «Ще» це «Профіль»). */
   title?: string;
+  /** Коротший підпис у нижній панелі телефона, як у прототипі («Цех», D340). */
+  barLabel?: string;
   href: string;
 }
 
@@ -44,7 +46,7 @@ export const LOCATION_SCOPED_NAV_IDS = [
 export const NAV_ITEMS: Record<NavItemId, NavItem> = {
   orders: { id: "orders", label: "Замовлення", href: "/orders" },
   clients: { id: "clients", label: "Клієнти", href: "/clients" },
-  production: { id: "production", label: "Виробництво", href: "/production" },
+  production: { id: "production", label: "Виробництво", barLabel: "Цех", href: "/production" },
   boxes: { id: "boxes", label: "Бокси", href: "/boxes" },
   payments: { id: "payments", label: "Оплати", href: "/payments" },
   // «Аналітика»: власник, менеджер, бухгалтер (B14); на телефоні в меню «Ще».

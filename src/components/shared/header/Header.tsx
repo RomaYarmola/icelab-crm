@@ -6,6 +6,7 @@ import { APP_NAME } from "@/constants/constants";
 import { NavItem } from "@/constants/navigation";
 import { isActivePath } from "@/utils/navigation";
 import Logo from "../logo/Logo";
+import HeaderMenu from "./HeaderMenu";
 import { PAGE_ACTIONS_ID } from "./PageActions";
 
 interface HeaderProps {
@@ -34,18 +35,20 @@ export default function Header({ items, location, locationPaths, userMenu }: Hea
 
   return (
     <header className="sticky top-0 z-30 bg-ice/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:static lg:bg-transparent lg:backdrop-blur-none">
-      <div className="flex h-16 items-center justify-between gap-2.5 px-4 md:px-6 lg:h-auto lg:pt-6 xl:px-8 xl:pt-7">
+      <div className="flex h-16 items-center justify-between gap-2 px-4 md:px-6 lg:h-auto lg:pt-6 xl:px-8 xl:pt-7">
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo variant="mark" priority className="hidden md:block lg:hidden" />
           <h1 className="truncate text-h1 text-navy">
             {current?.title ?? current?.label ?? APP_NAME}
           </h1>
         </div>
-        <div className="flex shrink-0 items-center gap-2.5">
+        {/* На телефоні проміжки 8 px: так назва розділу вміщається поруч із локацією й «⋯» (D340). */}
+        <div className="flex shrink-0 items-center gap-2 md:gap-2.5">
           {/* Порядок як у прототипі: «?», «Завантажити», локація, головна кнопка. Дії сторінки
               (`PageActions`) стають у рядок разом із локацією (`contents`), місце задає `order-*`. */}
           {hasLocation ? <div className="order-3">{location}</div> : null}
           <div id={PAGE_ACTIONS_ID} className="contents" />
+          <HeaderMenu />
           {userMenu ? <div className="hidden sm:block lg:hidden">{userMenu}</div> : null}
         </div>
       </div>

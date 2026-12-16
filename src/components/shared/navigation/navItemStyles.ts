@@ -35,7 +35,7 @@ export const popupItemClassName = (isActive = false) =>
  */
 export const barItemClassName = (isActive = false) =>
   cn(
-    "flex min-w-0 flex-1 flex-col items-center gap-0.75 px-0.5 pt-1 pb-2 text-nav whitespace-nowrap transition active:scale-[98%]",
+    "flex min-w-0 flex-1 flex-col items-center gap-0.75 px-0 pt-1 pb-2 text-nav tracking-[-0.03em] whitespace-nowrap transition active:scale-[98%]",
     isActive ? "font-semibold text-navy" : "text-grey-text",
   );
 

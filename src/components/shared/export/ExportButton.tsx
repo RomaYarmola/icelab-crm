@@ -8,6 +8,7 @@ import MainButton from "../buttons/MainButton";
 import DownloadIcon from "../icons/DownloadIcon";
 import Notification from "../notification/Notification";
 import PageActions from "../header/PageActions";
+import PageMenu from "../header/PageMenu";
 import { showToast } from "../toast/toastStore";
 import Text from "../texts/Text";
 
@@ -123,20 +124,34 @@ export default function ExportButton({
   }
 
   if (inHeader) {
+    // На телефоні кнопка з підписом у вікні «⋯» шапки (D340), на ширшому екрані значок.
     return (
-      <PageActions>
-        <IconButton
-          label={children}
-          title={hint ? `${children}: ${hint}` : children}
-          variant="outline"
-          className="order-2"
-          disabled={state.status === "loading"}
-          aria-busy={state.status === "loading"}
-          onClick={download}
-        >
-          <DownloadIcon className="size-5" />
-        </IconButton>
-      </PageActions>
+      <>
+        <PageActions>
+          <IconButton
+            label={children}
+            title={hint ? `${children}: ${hint}` : children}
+            variant="outline"
+            className="order-2 hidden md:inline-flex"
+            disabled={state.status === "loading"}
+            aria-busy={state.status === "loading"}
+            onClick={download}
+          >
+            <DownloadIcon className="size-5" />
+          </IconButton>
+        </PageActions>
+        <PageMenu>
+          <MainButton
+            variant="outline"
+            icon={<DownloadIcon className="size-5" />}
+            isLoading={state.status === "loading"}
+            loadingText="Готуємо файл…"
+            onClick={download}
+          >
+            {children}
+          </MainButton>
+        </PageMenu>
+      </>
     );
   }
 
