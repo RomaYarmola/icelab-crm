@@ -17,6 +17,7 @@ import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import ClientFilters from "./ClientFilters";
 import ClientsList from "./ClientsList";
+import { CLIENTS_CONTROLS_ID } from "./clientsControls";
 
 interface ClientsPageContentProps {
   page: ClientListPage;
@@ -57,6 +58,7 @@ export default function ClientsPageContent({
         </>
       ) : null}
       <ListToolbar
+        controlsId={CLIENTS_CONTROLS_ID}
         search={
           <SearchField label="Пошук клієнтів" placeholder="Код, назва, телефон або контакт" />
         }

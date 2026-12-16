@@ -30,6 +30,12 @@ export type ClientListItem = {
   /** Основний телефон (або перший, якщо основного немає). */
   primaryPhone: string | null;
   isDeleted: boolean;
+  /**
+   * Кг за останні 30 днів і дата останнього замовлення без скасованих і чернеток (D329), як праворуч у
+   * рядку прототипу. Лише для ролей, що бачать усі локації (власник, менеджер, бухгалтер).
+   */
+  kgLast30?: number | null;
+  lastOrderDate?: string | null;
 };
 
 export type ContactView = Pick<ContactRow, "id" | "name" | "phone" | "role" | "isPrimary">;

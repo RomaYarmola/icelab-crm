@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { isRegionPrefix, normalizeClientCode } from "@/utils/clientCode";
+import { addDays, todayIso } from "@/utils/isoDate";
 import { normalizePhone, phoneSearchDigits } from "@/utils/phone";
 import { nextClientCode, peekNextClientCode, retryOnCodeConflict } from "./client-codes";
 import { type ClientCardView, type ClientListItem, toClientCardView } from "./client-views";
@@ -123,6 +124,11 @@ export async function listClients(
   if (query.search) conditions.push(clientSearchCondition(query.search));
 
   const normalizedCode = normalizeClientCode((query.search ?? "").trim());
+  // Обсяг за 30 днів і останнє замовлення (D329): лише ролям, що бачать усі локації.
+  const withVolume = ["owner", "manager", "accountant"].includes(actor.role);
+  const today = todayIso();
+  const since = addDays(today, -30);
+  // У підзапитах клієнта названо явно: drizzle може вставити `"id"` без таблиці, і тоді це id замовлення.
   const rows = await db
     .select({
       id: clients.id,
@@ -140,6 +146,18 @@ export async function listClients(
         where cc.client_id = ${clients.id} and cc.phone is not null
         order by cc.is_primary desc, cc.created_at asc limit 1)`,
       deletedAt: clients.deletedAt,
+      kgLast30: withVolume
+        ? sql<string | null>`(
+            select coalesce(sum(o.kg_sold), 0) from orders o
+            where o.client_id = "clients"."id" and o.order_date between ${since} and ${today}
+              and o.status not in ('draft', 'cancelled'))`
+        : sql<null>`null`,
+      lastOrderDate: withVolume
+        ? sql<string | null>`(
+            select max(o.order_date)::text from orders o
+            where o.client_id = "clients"."id" and o.order_date <= ${today}
+              and o.status not in ('draft', 'cancelled'))`
+        : sql<null>`null`,
     })
     .from(clients)
     .leftJoin(clientStatuses, eq(clientStatuses.id, clients.statusId))
@@ -150,8 +168,9 @@ export async function listClients(
     .limit(limit + 1)
     .offset(offset);
 
-  const items = rows.slice(0, limit).map(({ deletedAt, ...item }) => ({
+  const items = rows.slice(0, limit).map(({ deletedAt, kgLast30, ...item }) => ({
     ...item,
+    kgLast30: kgLast30 === null ? null : Number(kgLast30),
     isDeleted: deletedAt !== null,
   }));
   return { items, hasMore: rows.length > limit };

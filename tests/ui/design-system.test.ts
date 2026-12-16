@@ -624,4 +624,15 @@ describe("курсор і фокус", () => {
     expect(list).not.toContain("icon: <TickIcon />");
     expect(read("src/components/shared/steps/StepStrip.tsx")).toContain("index + 1");
   });
+
+  it("екран «Клієнти» як у прототипі (D329)", () => {
+    expect(read("src/components/shared/search/ListToolbar.tsx")).toContain("id={controlsId}");
+    expect(read("src/components/clientsPage/ClientsPageContent.tsx")).toContain(
+      "controlsId={CLIENTS_CONTROLS_ID}",
+    );
+    expect(read("src/components/clientsPage/ClientsList.tsx")).toContain(
+      "switchSlotId={CLIENTS_CONTROLS_ID}",
+    );
+    expect(read("src/components/clientsPage/ClientListRow.tsx")).toContain("за 30 днів");
+  });
 });
