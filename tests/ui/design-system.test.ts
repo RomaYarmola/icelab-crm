@@ -330,4 +330,30 @@ describe("курсор і фокус", () => {
       .map((file) => file.replace(`${ROOT}/`, ""));
     expect(offenders).toEqual([]);
   });
+
+  const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+
+  /** Файли сторінок (усе, крім спільних компонентів і каталогу `/ui-kit`). */
+  const pageFiles = () =>
+    sourceFiles(join(ROOT, "src/components"))
+      .filter((file) => !file.includes("components/shared/") && !file.includes("uiKitPage"))
+      .map((file) => ({ file: file.replace(`${ROOT}/`, ""), text: readFileSync(file, "utf8") }));
+
+  it("картки на сторінках лише через Card чи getCardClassName, без власних рамок і фону", () => {
+    // Єдиний виняток: рамка вікна камери в сканері, що блимає зеленим чи червоним.
+    const offenders = pageFiles()
+      .filter(({ file }) => !file.endsWith("boxesPage/BoxScanner.tsx"))
+      .filter(({ text }) => /\brounded-card\b/.test(text))
+      .map(({ file }) => file);
+    expect(offenders).toEqual([]);
+    expect(read("src/components/shared/cards/Card.tsx")).toContain("getCardClassName");
+  });
+
+  it("прапорці й багаторядкові поля на сторінках лише спільні (Checkbox, CheckboxMark, CustomizedInput)", () => {
+    const offenders = pageFiles()
+      .filter(({ text }) => /type="checkbox"|<textarea\b|\baccent-/.test(text))
+      .map(({ file }) => file);
+    expect(offenders).toEqual([]);
+    expect(read("src/components/shared/customizedInput/Checkbox.tsx")).toContain("<CheckboxMark");
+  });
 });

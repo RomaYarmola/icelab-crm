@@ -17,6 +17,7 @@ import ProductionCardActions from "./ProductionCardActions";
 import ProductionEditForm from "./ProductionEditForm";
 import type { ProductionActions } from "./productionTypes";
 import { withoutMethodName } from "@/utils/delivery";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface ProductionCardProps {
   card: ProductionCardData;
@@ -99,12 +100,14 @@ export default function ProductionCard({
 
   return (
     <li
-      className={cn(
-        "flex flex-col rounded-card border",
-        wall ? "gap-5 p-6" : "gap-4 p-4",
-        packed ? "border-grey-border bg-grey-light" : "border-grey-field bg-white",
-        highlighted && "border-l-8 border-l-blue",
-      )}
+      className={getCardClassName({
+        tone: packed ? "muted" : "default",
+        className: cn(
+          "flex flex-col",
+          wall ? "gap-5 p-6" : "gap-4",
+          highlighted && "border-l-8 border-l-blue",
+        ),
+      })}
     >
       <div className="flex items-start justify-between gap-3">
         <h3 className={cn("min-w-0 break-words text-navy", wall ? "text-wall-title" : "text-h2")}>
@@ -115,11 +118,7 @@ export default function ProductionCard({
 
       <div className="flex flex-wrap items-center gap-2">
         <StatusChip status={card.status} />
-        {highlighted ? (
-          <span className="inline-flex min-h-8 items-center rounded-full bg-blue px-3 text-body font-semibold text-white">
-            Нове
-          </span>
-        ) : null}
+        {highlighted ? <Tag variant="blue">Нове</Tag> : null}
         <Text as="span" variant="muted">
           № {card.number ?? "—"}
         </Text>

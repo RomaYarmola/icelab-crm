@@ -15,6 +15,7 @@ import { formatIsoDate } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
 import MainButton from "../shared/buttons/MainButton";
 import Card from "../shared/cards/Card";
+import CheckboxMark from "../shared/customizedInput/CheckboxMark";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Disclosure from "../shared/disclosure/Disclosure";
 import EmptyState from "../shared/emptyState/EmptyState";
@@ -132,12 +133,7 @@ function DebtCard({
         <legend className="sr-only">Замовлення для повідомлення</legend>
         {debt.orders.map((order) => (
           <label key={order.id} className="flex min-h-11 items-center gap-3 text-body">
-            <input
-              type="checkbox"
-              checked={checked.has(order.id)}
-              onChange={() => toggle(order.id)}
-              className="size-5 shrink-0 accent-navy"
-            />
+            <CheckboxMark checked={checked.has(order.id)} onChange={() => toggle(order.id)} />
             <span className="min-w-0 break-words">
               № {order.number ?? "—"} · {formatIsoDate(order.orderDate)} ·{" "}
               {formatMoney(parseDecimal(order.remaining))} ·{" "}
@@ -223,12 +219,14 @@ function DebtCard({
       ) : null}
       {message ? (
         <>
-          <textarea
+          <CustomizedInput
+            as="textarea"
+            name="message"
+            label="Повідомлення клієнтові"
+            isLabelHidden
             readOnly
             value={message}
             rows={Math.min(14, message.split("\n").length + 1)}
-            aria-label="Повідомлення клієнтові"
-            className="w-full rounded-card border border-grey-field bg-white p-3 text-body text-navy"
           />
           <MainButton type="button" variant="outline" onClick={() => copy("message", message)}>
             {copied === "message" ? "Скопійовано" : "Скопіювати повідомлення"}

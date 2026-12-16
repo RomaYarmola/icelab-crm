@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
+import Checkbox from "../shared/customizedInput/Checkbox";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Disclosure from "../shared/disclosure/Disclosure";
 import Form from "../shared/form/Form";
@@ -172,15 +173,12 @@ export function SelectOrdersForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="sr-only">Замовлення клієнта</legend>
           {options.map((option) => (
-            <label key={option.orderId} className="flex min-h-11 items-center gap-3 text-body">
-              <input
-                type="checkbox"
-                name="orderId"
-                value={option.orderId}
-                className="size-5 shrink-0 accent-navy"
-              />
-              <span className="min-w-0 break-words">{option.label}</span>
-            </label>
+            <Checkbox
+              key={option.orderId}
+              name="orderId"
+              value={option.orderId}
+              label={option.label}
+            />
           ))}
         </fieldset>
         <FormMessage state={state} />

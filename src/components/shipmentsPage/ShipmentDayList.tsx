@@ -13,6 +13,7 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import type { ShipmentDayActions } from "./shipmentTypes";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 /** Скільки замовлень створюємо одночасно (ТЗ 8.4: не більше двох). */
 const CONCURRENCY = 2;
@@ -204,7 +205,7 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
               return (
                 <li
                   key={result.orderId}
-                  className="flex flex-col gap-1 rounded-card border border-grey-field bg-white p-4"
+                  className={getCardClassName({ className: "flex flex-col gap-1" })}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <Text variant="label" className="min-w-0 break-words">
@@ -225,10 +226,7 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
 
       <ul className="grid gap-3 lg:grid-cols-2">
         {rows.map((row) => (
-          <li
-            key={row.orderId}
-            className="flex flex-col gap-2 rounded-card border border-grey-field bg-white p-4"
-          >
+          <li key={row.orderId} className={getCardClassName({ className: "flex flex-col gap-2" })}>
             <div className="flex items-start justify-between gap-3">
               <Link
                 href={`/orders/${row.orderId}`}

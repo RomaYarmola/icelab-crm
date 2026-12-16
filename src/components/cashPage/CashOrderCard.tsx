@@ -11,6 +11,7 @@ import SubTitle from "../shared/titles/SubTitle";
 import CashEntryForm from "./CashEntryForm";
 import type { CashActions } from "./cashTypes";
 import ReverseEntryForm from "./ReverseEntryForm";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface CashOrderCardProps {
   order: CashOrderView;
@@ -55,7 +56,7 @@ export default function CashOrderCard({
   return (
     <li
       id={`order-${order.id}`}
-      className="flex scroll-mt-24 flex-col gap-4 rounded-card border border-grey-border bg-grey-light p-4"
+      className={getCardClassName({ className: "flex scroll-mt-24 flex-col gap-4" })}
     >
       <div className="flex items-start justify-between gap-3">
         <SubTitle className="min-w-0 break-words">{order.clientName}</SubTitle>

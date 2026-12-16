@@ -7,6 +7,7 @@ import { parseDecimal } from "@/utils/orderMath";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface PaymentCardProps {
   payment: PaymentView;
@@ -24,7 +25,7 @@ export default function PaymentCard({ payment, children }: PaymentCardProps) {
   return (
     <li
       id={`payment-${payment.id}`}
-      className="flex scroll-mt-24 flex-col gap-3 rounded-card border border-grey-border bg-grey-light p-4"
+      className={getCardClassName({ className: "flex scroll-mt-24 flex-col gap-3" })}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

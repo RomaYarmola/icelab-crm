@@ -13,6 +13,7 @@ import SectionTitle from "../shared/titles/SectionTitle";
 import BoxesTabs from "./BoxesTabs";
 import DebtRows from "./DebtRows";
 import { ResolveLegacyForm } from "./LegacyDebtForms";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxDebtsContentProps {
   rows: BoxDebtRow[];
@@ -65,10 +66,7 @@ export default function BoxDebtsContent({
           </Text>
           <ul className="flex flex-col gap-3">
             {legacy.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-col gap-2 rounded-card border border-grey-field bg-white p-4"
-              >
+              <li key={item.id} className={getCardClassName({ className: "flex flex-col gap-2" })}>
                 <Link
                   href={`/clients/${item.clientId}?tab=boxes`}
                   className="text-h2 break-words text-navy"

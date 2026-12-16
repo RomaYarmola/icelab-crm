@@ -13,6 +13,7 @@ import Tag from "../shared/chips/Tag";
 import DetailList from "../shared/detailList/DetailList";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxCardContentProps {
   box: BoxCard;
@@ -112,7 +113,7 @@ export default function BoxCardContent({
         <SectionTitle id="box-history">Історія</SectionTitle>
         <ul className="flex flex-col gap-3">
           {box.history.map((item) => (
-            <li key={item.id} className="rounded-card border border-grey-field bg-white p-4">
+            <li key={item.id} className={getCardClassName({ className: "" })}>
               <div className="flex items-center justify-between gap-3">
                 <Text variant="label">{capitalize(BOX_EVENT_LABELS[item.event])}</Text>
                 <Text variant="muted">{formatDateTime(new Date(item.occurredAt))}</Text>

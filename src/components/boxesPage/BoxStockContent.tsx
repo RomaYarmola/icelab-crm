@@ -5,6 +5,7 @@ import BoxIcon from "../shared/icons/BoxIcon";
 import EmptyState from "../shared/emptyState/EmptyState";
 import Text from "../shared/texts/Text";
 import BoxesTabs from "./BoxesTabs";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxStockContentProps {
   rows: BoxStockRow[];
@@ -41,7 +42,7 @@ export default function BoxStockContent({
           {rows.map((row) => (
             <li
               key={`${row.locationId}:${row.boxTypeId}`}
-              className="flex flex-col gap-2 rounded-card border border-grey-field bg-white p-4"
+              className={getCardClassName({ className: "flex flex-col gap-2" })}
             >
               <span className="text-h2 text-navy">{row.boxTypeName}</span>
               {showLocation ? <Text variant="muted">{row.locationName}</Text> : null}

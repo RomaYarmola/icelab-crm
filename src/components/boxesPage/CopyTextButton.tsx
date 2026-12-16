@@ -31,9 +31,7 @@ export default function CopyTextButton({ text, children }: CopyTextButtonProps) 
         {state === "copied" ? "Скопійовано" : children}
       </MainButton>
       {state === "manual" ? (
-        <p className="rounded-card border border-grey-field bg-grey-light p-3 text-body text-navy select-all">
-          {text}
-        </p>
+        <p className="rounded-field bg-ice p-3 text-body text-navy select-all">{text}</p>
       ) : null}
     </div>
   );

@@ -3,6 +3,7 @@ import { formatDateTime } from "@/utils/formatDate";
 import Disclosure from "../shared/disclosure/Disclosure";
 import MainLink from "../shared/links/MainLink";
 import Text from "../shared/texts/Text";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface AuditEntryCardProps {
   entry: AuditEntryView;
@@ -43,7 +44,7 @@ export default function AuditEntryCard({ entry, showSubject }: AuditEntryCardPro
   const showInline = entry.action === "update" && entry.changes.length <= INLINE_CHANGES;
 
   return (
-    <li className="flex flex-col gap-2 rounded-card border border-grey-border bg-grey-light p-4">
+    <li className={getCardClassName({ className: "flex flex-col gap-2" })}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <Text as="span" className="font-semibold">
           {entry.actorName}

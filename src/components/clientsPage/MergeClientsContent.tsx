@@ -14,6 +14,7 @@ import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
 import type { FormAction } from "./clientActions";
 import MergeConfirmForm from "./MergeConfirmForm";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 /** Назви таблиць, що посилаються на клієнта, для підсумку. Невідомі показуємо за назвою таблиці. */
 const REFERENCE_LABELS: Record<string, string> = {
@@ -132,7 +133,10 @@ export default function MergeClientsContent({
                 <li key={candidate.id}>
                   <Link
                     href={`/clients/${main.id}/merge?duplicate=${candidate.id}`}
-                    className="flex flex-col gap-1 rounded-card border border-grey-border bg-grey-light p-4 transition active:scale-[98%] lg:hover:border-grey-field"
+                    className={getCardClassName({
+                      interactive: true,
+                      className: "flex flex-col gap-1",
+                    })}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <SubTitle className="min-w-0 break-words">{candidate.name}</SubTitle>

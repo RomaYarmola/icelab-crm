@@ -21,6 +21,7 @@ import FilterSelect from "../shared/search/FilterSelect";
 import SearchField from "../shared/search/SearchField";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
 
 interface BoxesPageContentProps {
   items: BoxListItem[];
@@ -98,7 +99,10 @@ export default function BoxesPageContent({
             <li key={box.id}>
               <Link
                 href={`/boxes/${box.code}`}
-                className="flex flex-col gap-1 rounded-card border border-grey-field bg-white p-4 transition lg:hover:bg-grey-light"
+                className={getCardClassName({
+                  interactive: true,
+                  className: "flex flex-col gap-1",
+                })}
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-h2 text-navy">{box.code}</span>

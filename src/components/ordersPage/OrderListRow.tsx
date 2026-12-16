@@ -10,6 +10,8 @@ import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
 import MoneyReceivedNote from "./MoneyReceivedNote";
+import { getCardClassName } from "@/components/shared/cards/cardStyles";
+import CheckboxMark from "@/components/shared/customizedInput/CheckboxMark";
 
 interface OrderListRowProps {
   order: OrderListItem;
@@ -84,19 +86,17 @@ export default function OrderListRow({
     return (
       <li>
         <label
-          className={cn(
-            "flex items-start gap-3 rounded-card border bg-grey-light p-4 transition",
-            selection.checked ? "border-navy" : "border-grey-border",
-            selection.disabled ? "opacity-60" : "cursor-pointer lg:hover:border-grey-field",
-          )}
+          className={getCardClassName({
+            interactive: !selection.disabled,
+            tone: selection.checked ? "selected" : "default",
+            className: cn("flex items-start gap-3", selection.disabled && "opacity-60"),
+          })}
         >
-          <input
-            type="checkbox"
+          <CheckboxMark
             checked={selection.checked}
             disabled={selection.disabled}
             onChange={selection.onChange}
             aria-label={`Обрати замовлення № ${order.number ?? "—"}, ${order.clientName}`}
-            className="mt-0.5 size-6 shrink-0 accent-navy"
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">{body}</div>
         </label>
@@ -108,7 +108,7 @@ export default function OrderListRow({
     <li>
       <Link
         href={`/orders/${order.id}`}
-        className="flex flex-col gap-1.5 rounded-card border border-grey-border bg-grey-light p-4 transition active:scale-[98%] lg:hover:border-grey-field"
+        className={getCardClassName({ interactive: true, className: "flex flex-col gap-1.5" })}
       >
         {body}
       </Link>
