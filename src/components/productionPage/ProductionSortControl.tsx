@@ -5,7 +5,7 @@ import {
   PRODUCTION_SORT_MODES,
   type ProductionSortMode,
 } from "@/constants/production";
-import Chip from "../shared/chips/Chip";
+import SegmentedControl from "../shared/chips/SegmentedControl";
 
 interface ProductionSortControlProps {
   mode: ProductionSortMode;
@@ -18,12 +18,14 @@ interface ProductionSortControlProps {
  */
 export default function ProductionSortControl({ mode, onChange }: ProductionSortControlProps) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Порядок карток">
-      {PRODUCTION_SORT_MODES.map((option) => (
-        <Chip key={option} selected={mode === option} onClick={() => onChange(option)}>
-          {PRODUCTION_SORT_LABELS[option]}
-        </Chip>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Порядок карток"
+      value={mode}
+      onChange={onChange}
+      options={PRODUCTION_SORT_MODES.map((option) => ({
+        value: option,
+        label: PRODUCTION_SORT_LABELS[option],
+      }))}
+    />
   );
 }

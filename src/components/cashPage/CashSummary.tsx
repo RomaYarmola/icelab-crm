@@ -1,9 +1,10 @@
 import type { CashDaySummary } from "@/server/cash";
 import { formatMoney } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
-import Card from "../shared/cards/Card";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
+import KpiCard from "../shared/cards/KpiCard";
+import KpiGrid from "../shared/cards/KpiGrid";
 
 interface CashSummaryProps {
   summary: CashDaySummary;
@@ -19,26 +20,11 @@ export default function CashSummary({ summary }: CashSummaryProps) {
   return (
     <section aria-labelledby="cash-summary" className="flex flex-col gap-3">
       <SubTitle id="cash-summary">Каса за день</SubTitle>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="flex flex-col gap-0.5">
-          <Text variant="muted">Мало надійти</Text>
-          <Text variant="kpi" className="font-extrabold">
-            {money(summary.expectedSum)}
-          </Text>
-        </Card>
-        <Card className="flex flex-col gap-0.5">
-          <Text variant="muted">Внесено</Text>
-          <Text variant="kpi" className="font-extrabold">
-            {money(summary.enteredSum)}
-          </Text>
-        </Card>
-        <Card className="flex flex-col gap-0.5">
-          <Text variant="muted">Різниця</Text>
-          <Text variant="kpi" className="font-extrabold">
-            {money(summary.differenceSum)}
-          </Text>
-        </Card>
-      </div>
+      <KpiGrid>
+        <KpiCard accent label="Мало надійти" value={money(summary.expectedSum)} />
+        <KpiCard label="Внесено" value={money(summary.enteredSum)} />
+        <KpiCard label="Різниця" value={money(summary.differenceSum)} />
+      </KpiGrid>
       <Text variant="muted">
         Прийнято цього дня: {money(summary.receivedOnDaySum)}
         {summary.byReceiver.length > 0

@@ -6,7 +6,7 @@ import { SCREEN_HINTS } from "@/constants/hints";
 import { isLocationBound, ROLE_LABELS, USER_ROLES, type UserRole } from "@/server/permissions";
 import { type FormState, INITIAL_FORM_STATE } from "@/utils/formState";
 import MainButton from "../shared/buttons/MainButton";
-import Checkbox from "../shared/customizedInput/Checkbox";
+import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import GeneratePasswordField from "../shared/customizedInput/GeneratePasswordField";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
@@ -92,7 +92,7 @@ export default function UserForm({
         onChange={(event) => setRole(event.target.value)}
       />
       {role === "manager" ? (
-        <Checkbox
+        <Switch
           name="isBookkeeper"
           label="Також бухгалтер"
           defaultChecked={values.isBookkeeper === "on"}

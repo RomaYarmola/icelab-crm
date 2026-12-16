@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
-import CustomizedInput from "../shared/customizedInput/CustomizedInput";
+import Stepper from "../shared/customizedInput/Stepper";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
@@ -59,10 +59,11 @@ export default function GenerateBoxesForm({
             required
           />
         ) : null}
-        <CustomizedInput
+        <Stepper
           name="count"
           label="Скільки боксів"
-          inputMode="numeric"
+          min={1}
+          max={500}
           autoComplete="off"
           defaultValue={state.values?.count ?? ""}
           hint="Від 1 до 500. Коди видаються по порядку: K-0001, K-0002…"

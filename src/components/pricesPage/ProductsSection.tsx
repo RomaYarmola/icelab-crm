@@ -8,6 +8,7 @@ import MainButton from "../shared/buttons/MainButton";
 import Card from "../shared/cards/Card";
 import Tag from "../shared/chips/Tag";
 import Checkbox from "../shared/customizedInput/Checkbox";
+import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Disclosure from "../shared/disclosure/Disclosure";
@@ -89,7 +90,7 @@ function ProductForm({
           hint="Потім не змінюється."
         />
       )}
-      <Checkbox
+      <Switch
         name="producedByWorkshop"
         label="Виробляє цех"
         defaultChecked={product?.producedByWorkshop ?? true}
@@ -97,7 +98,7 @@ function ProductForm({
       />
       <MethodCheckboxes allowed={product?.allowedDeliveryMethods ?? null} />
       {product ? (
-        <Checkbox
+        <Switch
           name="isActive"
           label="Активний"
           defaultChecked={product.isActive}

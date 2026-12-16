@@ -94,10 +94,14 @@ describe("ручне тестування 12.2026: екрани", () => {
     for (const file of [
       "src/components/ordersPage/ClientPicker.tsx",
       "src/components/auditPage/AuditEntryCard.tsx",
-      "src/components/financePage/MonthNav.tsx",
     ]) {
       expect(read(file), file).toMatch(/<MainLink[^>]*className="[^"]*min-h-11/);
     }
+    // Місяці перемикають круглі стрілки 44 px спільного PeriodNav (D313).
+    expect(read("src/components/financePage/MonthNav.tsx")).toContain("<PeriodNav");
+    expect(read("src/components/shared/navigation/PeriodNav.tsx")).toContain(
+      'getIconButtonClassName({ variant: "outline" })',
+    );
   });
 
   it("Н5: липка шапка не закриває поле, до якого прокручує браузер", () => {

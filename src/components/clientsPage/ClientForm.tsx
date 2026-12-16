@@ -7,7 +7,7 @@ import type { ClientFormOptions } from "@/server/client-options";
 import type { SimilarClient } from "@/server/clients";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import MainButton from "../shared/buttons/MainButton";
-import Checkbox from "../shared/customizedInput/Checkbox";
+import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import PhoneField from "../shared/customizedInput/PhoneField";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
@@ -249,7 +249,7 @@ export default function ClientForm({
         options={toSelectOptions(options.managers, isCreate ? undefined : "Не призначено")}
         defaultValue={values.managerId}
       />
-      <Checkbox
+      <Switch
         name="isOneTime"
         label="Разовий клієнт"
         defaultChecked={values.isOneTime === "on"}
@@ -308,7 +308,7 @@ export default function ClientForm({
         <>
           <input type="hidden" name="draftId" value={draft.id} />
           {draft.address ? (
-            <Checkbox
+            <Switch
               name="saveAddress"
               label="Зберегти адресу доставки в картці клієнта"
               defaultChecked={state.values ? state.values.saveAddress === "on" : true}

@@ -14,6 +14,7 @@ import SubTitle from "../shared/titles/SubTitle";
 import Co2Form from "./Co2Form";
 import FinanceTabs from "./FinanceTabs";
 import { monthTitle } from "./monthTitle";
+import KpiCard from "../shared/cards/KpiCard";
 
 export interface FinanceActions {
   addReceipt: FormAction;
@@ -124,21 +125,19 @@ export default function FinancePageContent({ data, actions }: FinancePageContent
 
       <section aria-labelledby="co2-stock" className="flex flex-col gap-3">
         <SectionTitle id="co2-stock">Сировина CO2</SectionTitle>
-        <Card className="flex flex-col gap-1">
-          <Text variant="label">Залишок на {formatIsoDate(today)}</Text>
-          <Text variant="kpi" className="font-extrabold">
-            {formatKg(data.stockKg)}
-          </Text>
-          <Text variant="muted">
-            Вартість залишку {money(data.stockValue)}.
-            {data.startedOn ? ` Облік з ${formatIsoDate(data.startedOn)}.` : ""}
-          </Text>
-          <Text variant="muted">
-            {data.norm === null
-              ? "Норму не задано."
-              : `Норма: ${formatNumber(data.norm)} кг CO2 на 1 кг льоду.`}
-          </Text>
-        </Card>
+        <KpiCard
+          label={`Залишок на ${formatIsoDate(today)}`}
+          value={formatKg(data.stockKg)}
+          sub={
+            <>
+              Вартість залишку {money(data.stockValue)}.
+              {data.startedOn ? ` Облік з ${formatIsoDate(data.startedOn)}.` : ""}{" "}
+              {data.norm === null
+                ? "Норму не задано."
+                : `Норма: ${formatNumber(data.norm)} кг CO2 на 1 кг льоду.`}
+            </>
+          }
+        />
         <Disclosure summary="Додати прихід CO2">
           <Co2Form
             key={location.id}

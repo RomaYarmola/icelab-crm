@@ -63,8 +63,11 @@ describe("екран виробництва: правила оформлення
     expect(read("src/components/shared/buttons/buttonStyles.ts")).toContain('lg: "min-h-15');
     const actions = read("src/components/productionPage/ProductionCardActions.tsx");
     expect(actions).toContain('size="lg"');
-    // Стрілки днів теж не менші за 44 px.
-    expect(read("src/components/productionPage/ProductionDayNav.tsx")).toContain("size-11");
+    // Стрілки днів теж не менші за 44 px: спільний PeriodNav з круглими кнопками size-11.
+    expect(read("src/components/productionPage/ProductionDayNav.tsx")).toContain("<PeriodNav");
+    expect(read("src/components/shared/buttons/buttonStyles.ts")).toContain(
+      'size === "md" ? "size-11"',
+    );
   });
 
   it("статус підписано словом, «Нове» теж слово, а не лише колір", () => {

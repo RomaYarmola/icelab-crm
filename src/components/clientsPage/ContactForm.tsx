@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import MainButton from "../shared/buttons/MainButton";
-import Checkbox from "../shared/customizedInput/Checkbox";
+import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import PhoneField from "../shared/customizedInput/PhoneField";
 import Form from "../shared/form/Form";
@@ -58,7 +58,7 @@ export default function ContactForm({
         defaultValue={values.role}
         hint="Необов'язково: наприклад, закупівлі."
       />
-      <Checkbox
+      <Switch
         name="isPrimary"
         label="Основний контакт"
         defaultChecked={defaults.isPrimary}

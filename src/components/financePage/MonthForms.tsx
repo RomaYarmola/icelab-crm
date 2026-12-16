@@ -6,7 +6,7 @@ import { INITIAL_FORM_STATE } from "@/utils/formState";
 import { parseDecimal } from "@/utils/orderMath";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
-import Checkbox from "../shared/customizedInput/Checkbox";
+import Switch from "../shared/customizedInput/Switch";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Form from "../shared/form/Form";
@@ -116,12 +116,12 @@ export function CategoryForm({
   return (
     <Form action={formAction}>
       <input type="hidden" name="id" value={category.id} />
-      <Checkbox
+      <Switch
         name="repeatsMonthly"
         label="Однакова щомісяця"
         defaultChecked={category.repeatsMonthly}
       />
-      <Checkbox name="isActive" label="Показувати у формі" defaultChecked={category.isActive} />
+      <Switch name="isActive" label="Показувати у формі" defaultChecked={category.isActive} />
       <FormMessage state={state} />
       <MainButton type="submit" variant="outline" isLoading={isPending} loadingText="Зберігаємо…">
         Зберегти статтю
@@ -151,7 +151,7 @@ export function NewCategoryForm({ action }: { action: FormAction }) {
         ]}
         defaultValue={state.values?.kind ?? "expense"}
       />
-      <Checkbox name="repeatsMonthly" label="Однакова щомісяця" />
+      <Switch name="repeatsMonthly" label="Однакова щомісяця" />
       <FormMessage state={state} />
       <MainButton type="submit" isLoading={isPending} loadingText="Додаємо…">
         Додати статтю

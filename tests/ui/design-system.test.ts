@@ -254,6 +254,36 @@ describe("курсор і фокус", () => {
     expect(layout).toContain("font-brand");
   });
 
+  it("налаштування «так / ні» перемикачем, вибір рядків прапорцем (D313)", () => {
+    const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+    for (const file of [
+      "src/components/financePage/MonthForms.tsx",
+      "src/components/usersPage/UserForm.tsx",
+      "src/components/clientsPage/ClientForm.tsx",
+      "src/components/clientsPage/ContactForm.tsx",
+      "src/components/clientsPage/AddressForm.tsx",
+      "src/components/productionPage/DeviceToggles.tsx",
+    ]) {
+      expect(read(file), file).toContain("<Switch");
+      expect(read(file), file).not.toContain("<Checkbox");
+    }
+    expect(read("src/components/shared/customizedInput/Switch.tsx")).toContain('role="switch"');
+    expect(read("src/components/shipmentsPage/ShipmentDayList.tsx")).toContain("<Checkbox");
+  });
+
+  it("нові спільні компоненти вживаються на сторінках, а не лише в каталозі", () => {
+    const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+    expect(read("src/components/cashPage/CashSummary.tsx")).toContain("<KpiCard accent");
+    expect(read("src/components/productionPage/ProductionSummary.tsx")).toContain("<KpiGrid");
+    expect(read("src/components/ordersPage/OrderHistory.tsx")).toContain("<Timeline");
+    expect(read("src/components/pricesPage/PriceHistory.tsx")).toContain("<Timeline");
+    expect(read("src/components/productionPage/ProductionSortControl.tsx")).toContain(
+      "<SegmentedControl",
+    );
+    expect(read("src/components/boxesPage/GenerateBoxesForm.tsx")).toContain("<Stepper");
+    expect(read("src/components/ordersPage/OrderBoxesField.tsx")).toContain("<Stepper");
+  });
+
   it("сторінки не задають кольори кодами: лише токени з globals.css", () => {
     const offenders = sourceFiles(join(ROOT, "src/components"))
       .filter((file) => !file.includes("uiKitPage"))
