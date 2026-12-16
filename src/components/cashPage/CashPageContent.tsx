@@ -5,6 +5,7 @@ import ExportButton from "../shared/export/ExportButton";
 import ScreenHint from "../shared/hint/ScreenHint";
 import Notification from "../shared/notification/Notification";
 import SubTitle from "../shared/titles/SubTitle";
+import Text from "../shared/texts/Text";
 import ProductionDayNav from "../productionPage/ProductionDayNav";
 import RowList from "../shared/rowList/RowList";
 import CashOrderCard from "./CashOrderCard";
@@ -52,19 +53,33 @@ export default function CashPageContent({
         </Notification>
       )}
 
-      <section aria-labelledby="cash-orders" className="flex flex-col gap-3">
-        <SubTitle id="cash-orders">Замовлення з готівкою</SubTitle>
+      <section aria-label="Замовлення з готівкою" className="flex flex-col gap-3">
         {day.orders.length === 0 ? (
-          <EmptyState
-            title={
-              day.date === today
-                ? "На сьогодні замовлень з готівкою немає"
-                : "На цей день замовлень з готівкою немає"
-            }
-            description="Тут з'являються підтверджені замовлення зі способом оплати «Готівка»."
-          />
+          <>
+            <SubTitle>Замовлення з готівкою</SubTitle>
+            <EmptyState
+              title={
+                day.date === today
+                  ? "На сьогодні замовлень з готівкою немає"
+                  : "На цей день замовлень з готівкою немає"
+              }
+              description="Тут з'являються підтверджені замовлення зі способом оплати «Готівка»."
+            />
+          </>
         ) : (
-          <RowList label="Замовлення з готівкою" storageKey="cash">
+          // Назва розділу з лічильником сірим і перемикач вигляду в одному рядку (D327).
+          <RowList
+            label="Замовлення з готівкою"
+            storageKey="cash"
+            toolbar={
+              <SubTitle className="flex items-baseline gap-2">
+                Замовлення з готівкою
+                <Text as="span" variant="muted">
+                  {day.orders.length} замовл.
+                </Text>
+              </SubTitle>
+            }
+          >
             {day.orders.map((order) => (
               <CashOrderCard
                 key={order.id}

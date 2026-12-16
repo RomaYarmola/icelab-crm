@@ -604,4 +604,16 @@ describe("курсор і фокус", () => {
       "<SlotPortal id={switchSlotId}>",
     );
   });
+
+  it("екран «Готівка» як у прототипі (D327)", () => {
+    const summary = read("src/components/cashPage/CashSummary.tsx");
+    expect(summary).toContain('label="Каса за день"');
+    expect(summary).toContain('"ще не здали"');
+    expect(summary).toContain('unit="₴"');
+    expect(read("src/components/shared/cards/KpiCard.tsx")).toContain('tone === "danger"');
+    const card = read("src/components/cashPage/CashOrderCard.tsx");
+    expect(card).toContain("<PlusIcon");
+    expect(card).toContain("text-red-error");
+    expect(read("src/components/cashPage/CashPageContent.tsx")).toContain("toolbar={");
+  });
 });

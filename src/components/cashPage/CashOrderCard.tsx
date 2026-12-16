@@ -9,6 +9,7 @@ import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import ModalButton from "../shared/modal/ModalButton";
 import CashIcon from "../shared/icons/CashIcon";
+import PlusIcon from "../shared/icons/PlusIcon";
 import RowItem from "../shared/rowList/RowItem";
 import CashEntryForm from "./CashEntryForm";
 import type { CashActions } from "./cashTypes";
@@ -51,6 +52,7 @@ export default function CashOrderCard({
     !order.isPaid &&
     parseDecimal(order.remainingSum) > 0 &&
     (CASH_RECEIVING_STATUSES as readonly string[]).includes(order.status);
+  const remaining = parseDecimal(order.remainingSum);
   const settled = order.status === "paid" || order.status === "closed";
   const hasActiveEntries = order.entries.some((entry) => !entry.isReversed);
 
@@ -91,7 +93,16 @@ export default function CashOrderCard({
           <b className="font-semibold text-navy">{money(order.receivedSum)}</b>
         </>,
       ]}
-      end={{ value: money(order.remainingSum), caption: "лишилось" }}
+      // Залишок червоним з мінусом і «Прийняти оплату» праворуч у рядку, як у прототипі (D327).
+      end={{
+        value:
+          remaining > 0 ? (
+            <span className="text-red-error">− {money(order.remainingSum)}</span>
+          ) : (
+            money(order.remainingSum)
+          ),
+        caption: "лишилось",
+      }}
       side={
         <>
           <StatusChip status={order.status} />
@@ -102,13 +113,28 @@ export default function CashOrderCard({
           >
             {paymentLabel(order)}
           </Tag>
+          {canAccept ? (
+            <ModalButton
+              label="Прийняти оплату"
+              title="Прийняти оплату готівкою"
+              subtitle={`${order.clientName} · № ${order.number ?? "—"}`}
+              buttonVariant="fill"
+              buttonSize="sm"
+              icon={<PlusIcon className="size-4" />}
+            >
+              <CashEntryForm
+                // Після запису форма оновлюється: сума за замовчуванням дорівнює новому залишку.
+                key={`${order.id}-${order.remainingSum}`}
+                orderId={order.id}
+                remainingSum={order.remainingSum}
+                action={actions.record}
+              />
+            </ModalButton>
+          ) : null}
         </>
       }
       below={
-        entries ||
-        order.paidManually ||
-        canAccept ||
-        (canReverse && settled && hasActiveEntries) ? (
+        entries || order.paidManually || (canReverse && settled && hasActiveEntries) ? (
           <div className="flex flex-col gap-3">
             {order.paidManually ? (
               <Text variant="muted">
@@ -119,24 +145,6 @@ export default function CashOrderCard({
             {entries}
             {canReverse && settled && hasActiveEntries ? (
               <Text variant="muted">{reversalBlockedHint(order.status)}</Text>
-            ) : null}
-            {canAccept ? (
-              <ModalButton
-                label="Прийняти оплату"
-                title="Прийняти оплату готівкою"
-                subtitle={`${order.clientName} · № ${order.number ?? "—"}`}
-                buttonVariant="fill"
-                buttonSize="sm"
-                className="self-start"
-              >
-                <CashEntryForm
-                  // Після запису форма оновлюється: сума за замовчуванням дорівнює новому залишку.
-                  key={`${order.id}-${order.remainingSum}`}
-                  orderId={order.id}
-                  remainingSum={order.remainingSum}
-                  action={actions.record}
-                />
-              </ModalButton>
             ) : null}
           </div>
         ) : null
