@@ -28,6 +28,7 @@ import Notification from "../shared/notification/Notification";
 import TabLinks from "../shared/tabs/TabLinks";
 import SearchDemo from "./SearchDemo";
 import ControlsDemo from "./ControlsDemo";
+import OverlaysDemo from "./OverlaysDemo";
 import KpiCard from "../shared/cards/KpiCard";
 import KpiGrid from "../shared/cards/KpiGrid";
 import PeriodNav from "../shared/navigation/PeriodNav";
@@ -287,6 +288,14 @@ export default function UiKitContent() {
           режиму екрана (порядок, валюта), плашки для фільтрів.
         </Text>
         <ControlsDemo />
+      </Block>
+
+      <Block title="Модальне вікно і повідомлення">
+        <Text variant="muted">
+          Вікно для коротких форм і підтверджень. Повідомлення внизу (toast) показує успіх
+          збереження: його викликає спільний FormMessage, помилка лишається під формою.
+        </Text>
+        <OverlaysDemo />
       </Block>
 
       <Block title="KPI-картки">

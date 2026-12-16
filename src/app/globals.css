@@ -377,6 +377,58 @@
   }
 }
 
+/* Нижнє вікно на телефоні: виїжджає знизу. */
+@keyframes sheet-in {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Модальне вікно від md: трохи піднімається й збільшується. */
+@keyframes modal-in {
+  from {
+    transform: translateY(0.75rem) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Повідомлення внизу екрана (toast). */
+@keyframes toast-in {
+  from {
+    transform: translateY(0.75rem);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@utility animate-sheet-in {
+  animation: sheet-in var(--transition-duration) var(--transition-easing);
+}
+
+@utility animate-modal-in {
+  animation: modal-in var(--transition-duration) var(--transition-easing);
+}
+
+@utility animate-toast-in {
+  animation: toast-in var(--transition-duration) var(--transition-easing);
+}
+
+@utility animate-fade-in {
+  animation: fade-in var(--transition-duration) var(--transition-easing);
+}
+
 @utility animate-popup-in {
   transform-origin: bottom right;
   animation: popup-in var(--transition-duration) var(--transition-easing);

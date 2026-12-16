@@ -284,6 +284,32 @@ describe("курсор і фокус", () => {
     expect(read("src/components/ordersPage/OrderBoxesField.tsx")).toContain("<Stepper");
   });
 
+  it("модальне вікно: нижнє на телефоні, по центру від md, на нативному dialog (D313)", () => {
+    const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+    const modal = read("src/components/shared/modal/Modal.tsx");
+    expect(modal).toContain("<dialog");
+    expect(modal).toContain("showModal()");
+    expect(modal).toContain("animate-sheet-in");
+    expect(modal).toContain("md:animate-modal-in");
+    expect(modal).toContain('aria-label="Закрити"');
+    // «Ще» на телефоні відкриває саме це вікно з розділами картками.
+    const bar = read("src/components/shared/navigation/BottomNav.tsx");
+    expect(bar).toContain("<Modal isOpen={isMoreOpen}");
+    expect(bar).not.toContain("<Popup");
+    expect(read("src/components/shared/navigation/MoreSheet.tsx")).toContain("NAV_GROUPS");
+  });
+
+  it("успіх форми показує toast, помилка лишається під формою (D313)", () => {
+    const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+    const message = read("src/components/shared/form/FormMessage.tsx");
+    expect(message).toContain("showToast(state.message)");
+    expect(message).toContain('variant="error"');
+    expect(message).not.toContain('variant="success"');
+    // Місце для повідомлень одне на весь застосунок і озвучується читалкою.
+    expect(read("src/app/layout.tsx")).toContain("<Toaster />");
+    expect(read("src/components/shared/toast/Toaster.tsx")).toContain('role="status"');
+  });
+
   it("сторінки не задають кольори кодами: лише токени з globals.css", () => {
     const offenders = sourceFiles(join(ROOT, "src/components"))
       .filter((file) => !file.includes("uiKitPage"))
