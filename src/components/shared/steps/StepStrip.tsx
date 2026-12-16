@@ -3,7 +3,8 @@ import { cn } from "@/utils/cn";
 import TickIcon from "../icons/TickIcon";
 
 export interface StripStep {
-  icon: ReactNode;
+  /** Значок у кружечку; без нього кружечок з номером кроку, як на «Накладних» у прототипі (D328). */
+  icon?: ReactNode;
   title: string;
   hint?: string;
   /** `done`: зроблено (зелена галочка); `current`: зараз цей крок (градієнт і синя рамка). */
@@ -23,7 +24,7 @@ interface StepStripProps {
 export default function StepStrip({ label, steps }: StepStripProps) {
   return (
     <ol aria-label={label} className="grid gap-2 md:grid-flow-col md:auto-cols-fr">
-      {steps.map((step) => (
+      {steps.map((step, index) => (
         <li
           key={step.title}
           aria-current={step.state === "current" ? "step" : undefined}
@@ -39,7 +40,11 @@ export default function StepStrip({ label, steps }: StepStripProps) {
               step.state === "done" && "bg-status-packed text-status-packed-text",
             )}
           >
-            {step.state === "done" ? <TickIcon /> : step.icon}
+            {step.state === "done" ? (
+              <TickIcon />
+            ) : (
+              (step.icon ?? <span className="text-small font-semibold">{index + 1}</span>)
+            )}
           </span>
           <span className="flex min-w-0 flex-col">
             <span className="text-body font-semibold text-navy">{step.title}</span>

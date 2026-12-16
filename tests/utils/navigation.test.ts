@@ -146,8 +146,8 @@ describe("заголовки сторінок у шапці", () => {
     expect(NAV_ITEMS.more.label).toBe("Ще");
     expect(NAV_ITEMS.more.title).toBe("Профіль");
     for (const item of Object.values(NAV_ITEMS)) {
-      // Власний заголовок у шапці мають лише «Ще» (Профіль) і «Накладні» (ТТН на день).
-      if (item.id !== "more" && item.id !== "shipments") {
+      // Власний заголовок у шапці має лише «Ще» (Профіль); «Накладні» як у меню (D328).
+      if (item.id !== "more") {
         expect(item.title, item.id).toBeUndefined();
       }
     }
@@ -319,6 +319,7 @@ describe("«Накладні» (ТТН на день) у меню (B10)", () => 
         expect(side.indexOf("shipments")).toBeLessThan(side.indexOf("clients"));
       }
     }
-    expect(NAV_ITEMS.shipments).toMatchObject({ href: "/shipments", title: "ТТН на день" });
+    expect(NAV_ITEMS.shipments).toMatchObject({ href: "/shipments", label: "Накладні" });
+    expect(NAV_ITEMS.shipments.title).toBeUndefined();
   });
 });

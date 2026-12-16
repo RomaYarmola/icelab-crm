@@ -616,4 +616,12 @@ describe("курсор і фокус", () => {
     expect(card).toContain("text-red-error");
     expect(read("src/components/cashPage/CashPageContent.tsx")).toContain("toolbar={");
   });
+
+  it("екран «Накладні» як у прототипі (D328)", () => {
+    const list = read("src/components/shipmentsPage/ShipmentDayList.tsx");
+    expect(list).toContain("Обрати всі готові");
+    expect(list).toContain("switchSlotId={SHIPMENTS_CONTROLS_ID}");
+    expect(list).not.toContain("icon: <TickIcon />");
+    expect(read("src/components/shared/steps/StepStrip.tsx")).toContain("index + 1");
+  });
 });

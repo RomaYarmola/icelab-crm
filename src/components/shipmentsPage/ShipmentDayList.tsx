@@ -25,6 +25,9 @@ import ModalButton from "../shared/modal/ModalButton";
 import RecipientForm from "./RecipientForm";
 import type { ShipmentDayActions } from "./shipmentTypes";
 
+/** Місце в рядку дій для перемикача вигляду списку (D328). */
+const SHIPMENTS_CONTROLS_ID = "shipments-list-controls";
+
 /** Скільки замовлень створюємо одночасно (ТЗ 8.4: не більше двох). */
 const CONCURRENCY = 2;
 
@@ -162,19 +165,16 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
         label="Як створити накладні"
         steps={[
           {
-            icon: <TickIcon />,
             title: "Позначте замовлення",
             hint: "прапорцем зліва або «Обрати всі»",
             state: stepState(1),
           },
           {
-            icon: <ParcelIcon />,
             title: "Створіть ТТН",
             hint: "CRM надішле дані в Нову Пошту",
             state: stepState(2),
           },
           {
-            icon: <DownloadIcon />,
             title: "Роздрукуйте стікери",
             hint: "один PDF на всі посилки",
             state: stepState(3),
@@ -193,39 +193,47 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
           { value: blockedCount, label: "потрібна дія", isWarning: true },
         ]}
       />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <MainButton
-          onClick={() => setDialog("confirm")}
-          disabled={selected.size === 0 || isRunning}
-          icon={<ParcelIcon className="size-5" />}
-          className="lg:w-auto"
-          fullWidth={false}
-        >
-          {selected.size > 0 ? `Створити ${selected.size} ТТН` : "Створити ТТН для обраних"}
-        </MainButton>
-        {selectable.length > 0 ? (
+      {/* Один рядок, як у прототипі (D328): ліворуч вибір, праворуч дії й перемикач вигляду. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {selectable.length > 0 ? (
+            <MainButton
+              variant="outline"
+              size="sm"
+              fullWidth={false}
+              disabled={isRunning}
+              onClick={() =>
+                setSelected(
+                  selected.size === selectable.length
+                    ? new Set()
+                    : new Set(selectable.map((row) => row.orderId)),
+                )
+              }
+            >
+              {selected.size === selectable.length
+                ? "Зняти вибір"
+                : `Обрати всі готові (${selectable.length})`}
+            </MainButton>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {selected.size > 0 ? (
+            <MainButton
+              size="sm"
+              onClick={() => setDialog("confirm")}
+              disabled={isRunning}
+              icon={<ParcelIcon className="size-4" />}
+              fullWidth={false}
+            >
+              {`Створити ${selected.size} ТТН`}
+            </MainButton>
+          ) : null}
           <MainButton
             variant="outline"
+            size="sm"
             fullWidth={false}
-            disabled={isRunning}
-            onClick={() =>
-              setSelected(
-                selected.size === selectable.length
-                  ? new Set()
-                  : new Set(selectable.map((row) => row.orderId)),
-              )
-            }
-          >
-            {selected.size === selectable.length
-              ? "Зняти вибір"
-              : `Обрати всі (${selectable.length})`}
-          </MainButton>
-        ) : null}
-        {stickerIds.length > 0 ? (
-          <MainButton
-            variant="outline"
-            fullWidth={false}
-            disabled={isRunning || stickerState.status === "loading"}
+            icon={<DownloadIcon className="size-4" />}
+            disabled={stickerIds.length === 0 || isRunning || stickerState.status === "loading"}
             isLoading={stickerState.status === "loading"}
             loadingText={
               stickerState.status === "loading"
@@ -234,9 +242,10 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
             }
             onClick={downloadStickers}
           >
-            {`Завантажити стікери одним PDF (${stickerIds.length})`}
+            {`Стікери одним PDF (${stickerIds.length})`}
           </MainButton>
-        ) : null}
+          <div id={SHIPMENTS_CONTROLS_ID} className="flex items-center empty:hidden" />
+        </div>
       </div>
       {stickerState.status === "error" ? (
         <Notification variant="error">{stickerState.message}</Notification>
@@ -374,7 +383,7 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
         </div>
       </Modal>
 
-      <RowList label="Відправки Новою Поштою" storageKey="ttn">
+      <RowList label="Відправки Новою Поштою" storageKey="ttn" switchSlotId={SHIPMENTS_CONTROLS_ID}>
         {rows.map((row) => {
           const status = row.shipment
             ? row.shipment.statusLabel
@@ -401,11 +410,13 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
               avatar={row.selectable ? undefined : <ParcelIcon className="size-4.5" />}
               title={row.clientName}
               code={row.number ? `№ ${row.number}` : undefined}
+              // Куди, вага й місця жирним одним рядком, під ним одержувач (D328).
               lines={[
-                row.addressText,
-                [row.recipient, `${row.weightKg.toLocaleString("uk-UA")} кг, місць ${row.seats}`]
-                  .filter(Boolean)
-                  .join(" · "),
+                <b key="where" className="font-semibold text-navy">
+                  {row.addressText} · {row.weightKg.toLocaleString("uk-UA")} кг · {row.seats}{" "}
+                  {pluralUk(row.seats, ["місце", "місця", "місць"])}
+                </b>,
+                ...(row.recipient ? [row.recipient] : []),
                 ...(row.shipment?.ttnNumber
                   ? [
                       <b key="ttn" className="font-semibold text-navy">
