@@ -1,6 +1,6 @@
 "use client";
 
-import { InputHTMLAttributes, TextareaHTMLAttributes, useId, useState } from "react";
+import { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, useId, useState } from "react";
 import { cn } from "@/utils/cn";
 import IconButton from "../buttons/IconButton";
 import EyeIcon from "../icons/EyeIcon";
@@ -31,12 +31,15 @@ interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement
   onPasswordVisibleChange?: (isVisible: boolean) => void;
   labelClassName?: string;
   fieldClassName?: string;
+  /** Значок зліва в полі (конверт для e-mail, замок для пароля), як у пошуку. Лише для `input`. */
+  icon?: ReactNode;
 }
 
 /**
  * Поле вводу з підписом, підказкою і помилкою під полем. «Таблетка» 44 px, підпис над полем дрібний (D310).
  * Використовується в усіх формах: з нього складаються логін, користувачі, клієнти, замовлення.
- * Для `type="password"` усередині поля справа з'являється кнопка «показати / сховати пароль».
+ * Для `type="password"` усередині поля справа з'являється кнопка «показати / сховати пароль»;
+ * `icon` ставить значок зліва (екран входу).
  *
  * Вигляд поля (рамка, фокус, тінь) задає `getFieldClassName`, спільний зі списком `CustomizedSelect`.
  */
@@ -52,6 +55,7 @@ export default function CustomizedInput({
   onPasswordVisibleChange,
   labelClassName = "",
   fieldClassName = "",
+  icon,
   ...rest
 }: CustomizedInputProps) {
   const id = useId();
@@ -64,7 +68,7 @@ export default function CustomizedInput({
   const fieldClasses = getFieldClassName({
     hasError: Boolean(error),
     isMultiline: as === "textarea",
-    className: cn(isPassword && "pr-12", fieldClassName),
+    className: cn(isPassword && "pr-12", icon && as === "input" && "pl-11.5", fieldClassName),
   });
 
   const commonProps = {
@@ -84,6 +88,11 @@ export default function CustomizedInput({
         <textarea {...commonProps} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} />
       ) : (
         <div className="relative">
+          {icon ? (
+            <span className="pointer-events-none absolute top-1/2 left-4 grid size-5 -translate-y-1/2 place-items-center text-grey-muted *:size-5">
+              {icon}
+            </span>
+          ) : null}
           <input
             {...commonProps}
             type={isPassword && isPasswordVisible ? "text" : type}

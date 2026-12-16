@@ -12,6 +12,8 @@
   /* Розміри тексту (D310): мобільний розмір, з брейкпоінта lg (1024 px) десктопний. Одна роль, один
      розмір. */
   --fs-h1: 1.375rem; /* 22 px: назва розділу */
+  --fs-display: 1.75rem; /* 28 px: заголовок екрана входу */
+  --fs-promo: 2.75rem; /* 44 px: напис на фото входу */
   --fs-h2: 1.125rem; /* 18 px: заголовок вікна, великого блока */
   --fs-h3: 0.9375rem; /* 15 px: заголовок секції, картки, дня */
   --fs-lead: 1rem; /* 16 px: виділене значення в рядку (сума) */
@@ -34,6 +36,16 @@
   --gradient-button: linear-gradient(100deg, #001731 0%, #0b3a75 55%, #1256a3 100%);
   --gradient-card: linear-gradient(145deg, #79a8dc -2%, #001731 95%);
   --gradient-sidebar: linear-gradient(170deg, #001731 0%, #0b2a52 60%, #214d7e 140%);
+  /* Банер входу на телефоні й шар над фото на комп'ютері (D315). */
+  --gradient-hero: linear-gradient(150deg, #2f6cb0 -10%, #0b3a75 45%, #001731 100%);
+  --gradient-photo-shade: linear-gradient(
+    180deg,
+    rgb(0 23 49 / 0.45) 0%,
+    rgb(0 23 49 / 0) 18%,
+    rgb(0 23 49 / 0) 52%,
+    rgb(0 23 49 / 0.78) 82%,
+    rgb(0 23 49 / 0.9) 100%
+  );
   --gradient-avatar: linear-gradient(135deg, #79a8dc, #1256a3);
   /* Світлі плями на темних поверхнях (бічна панель, головна KPI-картка). */
   --glow-sidebar-top: radial-gradient(closest-side, rgb(30 115 215 / 0.5), rgb(30 115 215 / 0));
@@ -66,6 +78,7 @@
 @media (min-width: 64rem) {
   :root {
     --fs-h1: 1.875rem; /* 30 px */
+    --fs-display: 2.25rem; /* 36 px */
     --fs-body: 0.9375rem; /* 15 px */
     --fs-kpi: 1.75rem; /* 28 px */
     --fs-kpi-main: 2.25rem; /* 36 px */
@@ -143,6 +156,14 @@
     sans-serif;
 
   /* Типографіка. Розміри беруться з :root вище. */
+  --text-display: var(--fs-display);
+  --text-display--line-height: 1.1;
+  --text-display--font-weight: 700;
+  --text-display--letter-spacing: -0.02em;
+  --text-promo: var(--fs-promo);
+  --text-promo--line-height: 1.05;
+  --text-promo--font-weight: 700;
+  --text-promo--letter-spacing: -0.025em;
   --text-h1: var(--fs-h1);
   --text-h1--line-height: 1.15;
   --text-h1--font-weight: 700;
@@ -198,6 +219,8 @@
   --radius-field: 0.875rem; /* 14 px: багаторядкове поле, внутрішній блок, меню */
   --radius-card: 1.25rem; /* 20 px: картка, панель */
   --radius-sheet: 1.5rem; /* 24 px: вікно, шторка */
+  --radius-panel: 1.75rem; /* 28 px: банер і картка входу на телефоні */
+  --radius-hero: 2rem; /* 32 px: фото на екрані входу */
 
   /* Тіні. */
   --shadow-button: 0 4px 14px rgb(0 23 49 / 0.25);
@@ -205,6 +228,7 @@
   --shadow-card-hover: 0 10px 28px rgb(0 23 49 / 0.08);
   --shadow-kpi: 0 6px 24px rgb(0 23 49 / 0.22);
   --shadow-menu: 0 12px 32px rgb(0 23 49 / 0.16);
+  --shadow-panel: 0 18px 40px rgb(0 23 49 / 0.06);
   --shadow-floating: 0 10px 30px rgb(0 23 49 / 0.3);
   --shadow-sheet: 0 -10px 40px rgb(0 23 49 / 0.2);
   --shadow-knob: 0 2px 6px rgb(0 23 49 / 0.2);
@@ -221,6 +245,14 @@
 /* Градієнти бренду як утиліти: компоненти пишуть `bg-gradient-button`, а не сам градієнт. */
 @utility bg-gradient-button {
   background-image: var(--gradient-button);
+}
+
+@utility bg-gradient-hero {
+  background-image: var(--gradient-hero);
+}
+
+@utility bg-gradient-photo-shade {
+  background-image: var(--gradient-photo-shade);
 }
 
 @utility bg-gradient-card {
@@ -427,6 +459,85 @@
 
 @utility animate-fade-in {
   animation: fade-in var(--transition-duration) var(--transition-easing);
+}
+
+/*
+  Фото на екрані входу (D315): два кадри по 7 с плавно змінюють один одного, підпис і смужка
+  прогресу йдуть у такт. Цикл задано тут, а не в компоненті. Без руху (reduced motion) лишається
+  перший кадр.
+*/
+@keyframes login-photo {
+  0% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes login-caption {
+  0% {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+  8% {
+    opacity: 1;
+    transform: none;
+  }
+  47% {
+    opacity: 1;
+  }
+  51% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes login-progress {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  51% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@utility animate-login-photo {
+  animation: login-photo 14s infinite both;
+}
+
+@utility animate-login-caption {
+  animation: login-caption 14s infinite both;
+}
+
+@utility animate-login-progress {
+  animation: login-progress 14s linear infinite both;
+}
+
+/* Другий кадр циклу входить на півдорозі. */
+@utility animation-delay-half {
+  animation-delay: 7s;
 }
 
 @utility animate-popup-in {
