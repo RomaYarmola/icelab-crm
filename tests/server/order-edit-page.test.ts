@@ -97,7 +97,7 @@ describe("форма зміни замовлення: ціни (D44), адрес
       expect(html, text).not.toContain(text);
     }
     // Те, що йому дозволено змінювати (D58), і склад замовлення лишаються.
-    expect(html).toContain("Виготовити, кг");
+    expect(html).toMatch(/Виготовити<span class="sr-only">, (<!-- -->)?кг/);
     expect(html).toContain("Коментар для виробництва");
     expect(html).toContain("Рідкий азот");
     expect(html).toContain("Бокс на продаж 1");
@@ -148,9 +148,10 @@ describe("форма зміни замовлення: ціни (D44), адрес
           suggested: isSuggested,
           markupPercent: isSuggested ? 10 : 0,
         });
-        expect(/Виготовити, кг[\s\S]*?<input[^>]*?value="([^"]*)"/.exec(html)?.[1], role).toBe(
-          expected,
-        );
+        expect(
+          /Виготовити<span class="sr-only">[\s\S]*?<input[^>]*?value="([^"]*)"/.exec(html)?.[1],
+          role,
+        ).toBe(expected);
       }
     }
   });
@@ -162,8 +163,8 @@ describe("форма зміни замовлення: ціни (D44), адрес
       expect(props.options.boxPrices?.[boxTypeId], role).toBe(BOX_PRICE);
       expect(html, role).toContain("Сума замовлення");
       expect(html, role).toContain("Ціна, ₴/кг");
-      expect(html, role).toContain("Ціна за штуку, ₴");
-      expect(html, role).toContain("Платна доставка, ₴");
+      expect(html, role).toMatch(/Ціна за штуку<span class="sr-only">, (<!-- -->)?₴/);
+      expect(html, role).toMatch(/Платна доставка<span class="sr-only">, (<!-- -->)?₴/);
     }
   });
 

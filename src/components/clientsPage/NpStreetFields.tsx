@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import type { NpStreetOption } from "@/server/np/addresses";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Text from "../shared/texts/Text";
+import OptionList from "../shared/optionList/OptionList";
 
 export interface NpStreetValue {
   streetRef: string;
@@ -22,9 +23,6 @@ interface NpStreetFieldsProps {
 }
 
 const DEBOUNCE_MS = 350;
-
-const optionClassName =
-  "flex min-h-11 w-full flex-col items-start justify-center rounded-field border border-grey-field bg-white px-4 py-2 text-left text-body text-navy transition active:scale-[98%] lg:hover:bg-grey-light";
 
 /**
  * Вулиця, будинок і квартира для кур'єра Нової Пошти (D249). Вулицю шукаємо запитом до Нової Пошти
@@ -95,19 +93,14 @@ export default function NpStreetFields({
       />
       {cityRef && !streetRef ? (
         streets.length > 0 ? (
-          <ul className="flex flex-col gap-2" aria-label="Підказки вулиць">
-            {streets.map((option) => (
-              <li key={option.ref}>
-                <button
-                  type="button"
-                  className={optionClassName}
-                  onClick={() => chooseStreet(option)}
-                >
-                  {option.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <OptionList
+            label="Підказки вулиць"
+            options={streets.map((option) => ({ key: option.ref, title: option.name }))}
+            onSelect={(key) => {
+              const option = streets.find((item) => item.ref === key);
+              if (option) chooseStreet(option);
+            }}
+          />
         ) : streetText.trim().length >= 2 && !isSearching ? (
           <Text variant="muted">
             Вулиць не знайдено. Перевірте назву (без «вул.») або спробуйте частину слова.

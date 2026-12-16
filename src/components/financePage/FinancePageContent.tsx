@@ -13,7 +13,7 @@ import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
 import Co2Form from "./Co2Form";
 import FinanceTabs from "./FinanceTabs";
-import { monthTitle } from "./monthTitle";
+import { monthTitle } from "@/utils/month";
 import KpiCard from "../shared/cards/KpiCard";
 
 export interface FinanceActions {

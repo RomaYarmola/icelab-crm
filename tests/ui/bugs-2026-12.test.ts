@@ -41,8 +41,12 @@ describe("ручне тестування 12.2026: екрани", () => {
     const scanner = read("src/components/boxesPage/BoxScanner.tsx");
     expect(scanner).toContain('find: "Знайдено"');
     // Три кнопки за шириною підпису з перенесенням: у рівні третини «Повернення» на телефоні не влазить.
-    expect(scanner).toContain('aria-label="Режим" className="flex flex-wrap gap-2"');
-    expect(scanner).toContain("min-h-13 flex-auto");
+    // Спільний ChoiceGroup розміру lg: «таблетки» з перенесенням, кожна за шириною підпису (D317).
+    expect(scanner).toContain('size="lg"');
+    const choice = read("src/components/shared/customizedInput/ChoiceGroup.tsx");
+    expect(choice).toContain("flex flex-wrap gap-2");
+    expect(choice).toContain('size === "lg" && "flex-auto"');
+    expect(choice).toContain("min-h-13");
   });
 
   it("№7: при невідомому коді сканер пропонує створити бокси (лише тим, кому можна)", () => {

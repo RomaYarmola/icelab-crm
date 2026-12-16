@@ -10,6 +10,7 @@ import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
 import type { NpPickerActions } from "./clientActions";
 import NpStreetFields from "./NpStreetFields";
+import OptionList from "../shared/optionList/OptionList";
 
 interface NpAddressPickerProps {
   addressId: string;
@@ -19,9 +20,6 @@ interface NpAddressPickerProps {
 }
 
 const DEBOUNCE_MS = 300;
-
-const optionClassName =
-  "flex min-h-11 w-full flex-col items-start justify-center rounded-field border border-grey-field bg-white px-4 py-2 text-left text-body text-navy transition active:scale-[98%] lg:hover:bg-grey-light";
 
 /**
  * Підбір міста й відділення з довідника Нової Пошти (ТЗ 6.8): пишете частину назви, обираєте зі
@@ -106,22 +104,18 @@ export default function NpAddressPicker({ addressId, kind, actions }: NpAddressP
             hint="Почніть вводити назву, від двох літер."
           />
           {cities.length > 0 ? (
-            <ul className="flex flex-col gap-2" aria-label="Знайдені міста">
-              {cities.map((option) => (
-                <li key={option.ref}>
-                  <button
-                    type="button"
-                    className={optionClassName}
-                    onClick={() => chooseCity(option)}
-                  >
-                    <span className="font-semibold">{option.name}</span>
-                    {option.area ? (
-                      <span className="text-grey-text">{option.area} область</span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <OptionList
+              label="Знайдені міста"
+              options={cities.map((option) => ({
+                key: option.ref,
+                title: option.name,
+                subtitle: option.area ? `${option.area} область` : undefined,
+              }))}
+              onSelect={(key) => {
+                const option = cities.find((item) => item.ref === key);
+                if (option) chooseCity(option);
+              }}
+            />
           ) : cityQuery.trim().length >= 2 && !isSearching ? (
             <Text variant="muted">Нічого не знайдено. Перевірте назву.</Text>
           ) : null}
@@ -154,19 +148,14 @@ export default function NpAddressPicker({ addressId, kind, actions }: NpAddressP
               hint="Номер відділення чи частина назви."
             />
             {warehouses.length > 0 ? (
-              <ul className="flex flex-col gap-2" aria-label="Знайдені відділення">
-                {warehouses.map((option) => (
-                  <li key={option.ref}>
-                    <button
-                      type="button"
-                      className={optionClassName}
-                      onClick={() => setWarehouse(option)}
-                    >
-                      {option.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <OptionList
+                label="Знайдені відділення"
+                options={warehouses.map((option) => ({ key: option.ref, title: option.name }))}
+                onSelect={(key) => {
+                  const option = warehouses.find((item) => item.ref === key);
+                  if (option) setWarehouse(option);
+                }}
+              />
             ) : !isSearching ? (
               <Text variant="muted">Відділень не знайдено.</Text>
             ) : null}

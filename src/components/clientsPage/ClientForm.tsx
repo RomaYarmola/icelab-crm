@@ -287,7 +287,8 @@ export default function ClientForm({
           />
           <CustomizedInput
             name="markupPercentOverride"
-            label="Окрема надбавка, %"
+            label="Окрема надбавка"
+            unit="%"
             inputMode="decimal"
             autoComplete="off"
             defaultValue={values.markupPercentOverride}

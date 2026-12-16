@@ -3,6 +3,7 @@
 import { InputHTMLAttributes, useId, useRef } from "react";
 import { cn } from "@/utils/cn";
 import { fieldLabelClassName, fieldMessageClassName, fieldWrapperClassName } from "./fieldStyles";
+import { setNativeValue } from "./setNativeValue";
 
 interface StepperProps extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -17,13 +18,6 @@ interface StepperProps extends Omit<
   hint?: string;
   error?: string;
   className?: string;
-}
-
-/** Записує значення так, ніби його ввели з клавіатури: React бачить звичайний `onChange`. */
-function setNativeValue(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  setter?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 /**

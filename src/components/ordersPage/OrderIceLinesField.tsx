@@ -85,7 +85,8 @@ export default function OrderIceLinesField({
             />
             <CustomizedInput
               name=""
-              label={`Продано ${index + 2}, кг`}
+              label={`Продано ${index + 2}`}
+              unit="кг"
               inputMode="numeric"
               autoComplete="off"
               value={line.kgSold}
@@ -93,7 +94,8 @@ export default function OrderIceLinesField({
             />
             <CustomizedInput
               name=""
-              label={`Виготовити ${index + 2}, кг`}
+              label={`Виготовити ${index + 2}`}
+              unit="кг"
               inputMode="numeric"
               autoComplete="off"
               value={produceShown[index] ?? ""}

@@ -1,0 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import ListPanel, { listPanelRowClassName } from "../shared/cards/ListPanel";
+import ChoiceGroup from "../shared/customizedInput/ChoiceGroup";
+import CustomizedInput from "../shared/customizedInput/CustomizedInput";
+import OptionList from "../shared/optionList/OptionList";
+import DataTable from "../shared/table/DataTable";
+import ViewSwitch, { type ListView } from "../shared/table/ViewSwitch";
+import Text from "../shared/texts/Text";
+
+const ROWS = [
+  { id: "1", number: 12, client: "Кав'ярня «Ранок»", kg: 30 },
+  { id: "2", number: 13, client: "Бар «Левів»", kg: 120 },
+  { id: "3", number: 14, client: "Дитячі свята «Зайчик»", kg: 8 },
+];
+
+/** Вибір «таблетками», поле з календарем і одиницею, підказки, вигляд списку й таблиця (D317). */
+export default function PickersDemo() {
+  const [delivery, setDelivery] = useState("pickup");
+  const [picked, setPicked] = useState("");
+  const [view, setView] = useState<ListView>("table");
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex max-w-sm flex-col gap-4">
+        <ChoiceGroup
+          name="demoDelivery"
+          label="Спосіб доставки"
+          value={delivery}
+          onChange={setDelivery}
+          options={[
+            { value: "pickup", label: "Самовивіз" },
+            { value: "our", label: "Наша доставка" },
+            { value: "np", label: "Нова Пошта" },
+          ]}
+        />
+        <CustomizedInput
+          name="demoDate"
+          type="date"
+          label="Дата виконання"
+          defaultValue="2026-12-16"
+        />
+        <CustomizedInput
+          name="demoKg"
+          label="Продано"
+          unit="кг"
+          inputMode="decimal"
+          defaultValue="30"
+        />
+        <div className="flex flex-col gap-1.5">
+          <CustomizedInput name="demoClient" label="Клієнт" defaultValue="ка" />
+          <OptionList
+            label="Знайдені клієнти"
+            onSelect={setPicked}
+            options={[
+              { key: "АА1", code: "АА1", title: "Кав'ярня «Ранок»", subtitle: "+38 050 000 00 01" },
+              { key: "ВС2", code: "ВС2", title: "Бар «Левів»", subtitle: "+38 093 555 44 33" },
+            ]}
+          />
+          {picked ? <Text variant="muted">Обрано: {picked}</Text> : null}
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <Text variant="muted">Перемикач вигляду (лише від md):</Text>
+        <ViewSwitch views={["table", "cards", "list"]} value={view} onChange={setView} />
+      </div>
+      <DataTable
+        label="Приклад таблиці"
+        getRowKey={(row) => row.id}
+        groups={[
+          {
+            key: "today",
+            title: "Сьогодні, 16 грудня",
+            summary: "3 замовлення · 158 кг",
+            rows: ROWS,
+          },
+        ]}
+        columns={[
+          {
+            key: "n",
+            header: "№",
+            widthClassName: "w-20",
+            sortValue: (row) => row.number,
+            cell: (row) => row.number,
+          },
+          { key: "c", header: "Клієнт", sortValue: (row) => row.client, cell: (row) => row.client },
+          {
+            key: "kg",
+            header: "Вага",
+            align: "end",
+            widthClassName: "w-28",
+            sortValue: (row) => row.kg,
+            cell: (row) => `${row.kg} кг`,
+          },
+        ]}
+      />
+      <ListPanel label="Приклад компактного списку">
+        {ROWS.map((row) => (
+          <li key={row.id} className={listPanelRowClassName}>
+            <span className="min-w-0 flex-1 truncate font-semibold text-navy">{row.client}</span>
+            <span className="text-caption text-grey-muted">№ {row.number}</span>
+          </li>
+        ))}
+      </ListPanel>
+    </div>
+  );
+}

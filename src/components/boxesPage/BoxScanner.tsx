@@ -30,6 +30,7 @@ import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import Tag from "@/components/shared/chips/Tag";
+import ChoiceGroup from "@/components/shared/customizedInput/ChoiceGroup";
 
 /** Короткий сигнал: різна висота для успіху й помилки. Звук і спалах є на всіх телефонах. */
 function beep(kind: "ok" | "error") {
@@ -381,24 +382,18 @@ export default function BoxScanner() {
       ) : null}
 
       {/* Кнопки за шириною підпису: на вузькому телефоні «Повернення» не вміщається в третину. */}
-      <div role="group" aria-label="Режим" className="flex flex-wrap gap-2">
-        {(["issue", "return", "find"] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={mode === value}
-            onClick={() => setMode(value)}
-            className={cn(
-              "min-h-13 flex-auto rounded-field border px-1 text-lead font-bold transition",
-              mode === value
-                ? "border-transparent bg-navy text-white"
-                : "border-grey-field bg-grey-light text-navy",
-            )}
-          >
-            {MODE_LABELS[value]}
-          </button>
-        ))}
-      </div>
+      <ChoiceGroup
+        name="scanMode"
+        label="Режим"
+        isLabelHidden
+        size="lg"
+        options={(["issue", "return", "find"] as const).map((value) => ({
+          value,
+          label: MODE_LABELS[value],
+        }))}
+        value={mode}
+        onChange={(value) => setMode(value as typeof mode)}
+      />
 
       {mode === "issue" ? (
         ordersLoading ? (

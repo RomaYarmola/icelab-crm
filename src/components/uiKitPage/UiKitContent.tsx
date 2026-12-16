@@ -29,6 +29,7 @@ import TabLinks from "../shared/tabs/TabLinks";
 import SearchDemo from "./SearchDemo";
 import ControlsDemo from "./ControlsDemo";
 import OverlaysDemo from "./OverlaysDemo";
+import PickersDemo from "./PickersDemo";
 import KpiCard from "../shared/cards/KpiCard";
 import KpiGrid from "../shared/cards/KpiGrid";
 import PeriodNav from "../shared/navigation/PeriodNav";
@@ -290,6 +291,15 @@ export default function UiKitContent() {
         <ControlsDemo />
       </Block>
 
+      <Block title="Вибір, дата, підказки, таблиця">
+        <Text variant="muted">
+          «Таблетки», коли варіантів мало і їх варто бачити одразу. Поле дати відкриває календар,
+          одиниця стоїть у полі. Підказки під пошуком виглядають як пункти випадного списку. Списки
+          на комп’ютері перемикаються між картками, таблицею й компактним списком.
+        </Text>
+        <PickersDemo />
+      </Block>
+
       <Block title="Модальне вікно і повідомлення">
         <Text variant="muted">
           Вікно для коротких форм і підтверджень. Повідомлення внизу (toast) показує успіх
@@ -354,6 +364,16 @@ export default function UiKitContent() {
               { id: "contacts", label: "Контакти", href: "/ui-kit" },
               { id: "addresses", label: "Адреси", href: "/ui-kit" },
               { id: "prices", label: "Ціни", href: "/ui-kit" },
+            ]}
+          />
+          <TabLinks
+            label="Приклад головних вкладок"
+            variant="primary"
+            activeId="orders"
+            items={[
+              { id: "orders", label: "Замовлення", href: "/ui-kit" },
+              { id: "drafts", label: "Чернетки", href: "/ui-kit", count: 2 },
+              { id: "schedules", label: "Регулярні", href: "/ui-kit" },
             ]}
           />
           <Disclosure summary="Додати контакт">
