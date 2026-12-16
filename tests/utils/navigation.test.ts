@@ -280,7 +280,8 @@ describe("екрани в бічній панелі комп'ютера післ
       "utf8",
     );
     expect(shell).toContain("items={[...sections, ...accountItems]}");
-    expect(shell).toContain("renderMoreMenu([...phoneOverflow, ...accountItems])");
+    // «Ще» телефона: нижнє вікно з тими самими розділами (D313).
+    expect(shell).toContain("items={[...phoneOverflow, ...accountItems]}");
   });
 
   it("екран називається «Експорт даних»", () => {

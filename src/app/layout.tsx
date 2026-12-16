@@ -3,6 +3,7 @@ import "./globals.css";
 import { eUkraine } from "./fonts/eUkraine";
 import ServiceWorkerRegistration from "@/components/shared/pwa/ServiceWorkerRegistration";
 import { APP_DESCRIPTION, APP_NAME } from "@/constants/constants";
+import Toaster from "@/components/shared/toast/Toaster";
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
@@ -31,6 +32,7 @@ export default function RootLayout({
     <html lang="uk" className={eUkraine.variable}>
       <body className="font-brand text-body text-navy antialiased">
         {children}
+        <Toaster />
         <ServiceWorkerRegistration />
       </body>
     </html>

@@ -14,6 +14,7 @@ import Header from "../header/Header";
 import LocationSelect from "../header/LocationSelect";
 import BottomNav from "../navigation/BottomNav";
 import MoreMenu from "../navigation/MoreMenu";
+import MoreSheet from "../navigation/MoreSheet";
 import SideNav from "../navigation/SideNav";
 import UserMenu from "../navigation/UserMenu";
 import OfflineNotification from "../notification/OfflineNotification";
@@ -29,7 +30,7 @@ interface AppShellProps {
 
 /**
  * Оболонка застосунку: шапка, меню за правами ролі й вміст. Телефон (до sm, PWA): нижня панель, її
- * «Ще» відкриває попап із профілем. Ширший екран (від sm до lg): усі розділи в нижній панелі без
+ * «Ще» відкриває нижнє вікно з рештою розділів, профілем і виходом. Ширший екран (від sm до lg): усі розділи в нижній панелі без
  * «Ще», профіль і вихід у мітці користувача в шапці. Комп'ютер (веб, від lg): бічна панель. Пункти
  * меню беруться з матриці прав, див. utils/navigation.
  */
@@ -93,7 +94,15 @@ export default function AppShell({
       <BottomNav
         items={sections}
         phoneOverflowIds={phoneOverflow.map((item) => item.id)}
-        moreContent={renderMoreMenu([...phoneOverflow, ...accountItems])}
+        moreContent={
+          <MoreSheet
+            items={[...phoneOverflow, ...accountItems]}
+            fullName={user.fullName}
+            initial={getInitial(user.fullName)}
+            description={`${roleLabel} · ${locationLabel}`}
+            signOutAction={signOutAction}
+          />
+        }
       />
       <OfflineNotification />
     </div>
