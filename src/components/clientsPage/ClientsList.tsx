@@ -8,6 +8,7 @@ import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import Notification from "../shared/notification/Notification";
 import RowList from "../shared/rowList/RowList";
 import ClientListRow from "./ClientListRow";
+import { CLIENTS_CONTROLS_ID } from "./clientsControls";
 
 interface ClientsListProps {
   initialItems: ClientListItem[];
@@ -71,7 +72,7 @@ export default function ClientsList({
 
   return (
     <div className="flex flex-col gap-4">
-      <RowList label="Клієнти" storageKey="clients">
+      <RowList label="Клієнти" storageKey="clients" switchSlotId={CLIENTS_CONTROLS_ID}>
         {items.map((client) => (
           <ClientListRow key={client.id} client={client} />
         ))}

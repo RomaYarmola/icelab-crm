@@ -1,5 +1,7 @@
 import type { ClientListItem } from "@/server/client-views";
 import { formatPhone } from "@/utils/phone";
+import { todayIso } from "@/utils/isoDate";
+import { dayLabel, formatKgPlain } from "@/utils/productionView";
 import Tag from "../shared/chips/Tag";
 import RowItem from "../shared/rowList/RowItem";
 
@@ -24,6 +26,15 @@ export default function ClientListRow({ client }: { client: ClientListItem }) {
       title={client.name}
       code={client.code}
       lines={details ? [details] : []}
+      // Праворуч обсяг за 30 днів і коли востаннє, як у прототипі (D329).
+      end={
+        client.kgLast30 != null
+          ? {
+              value: `${formatKgPlain(client.kgLast30)} кг`,
+              caption: `за 30 днів${client.lastOrderDate ? ` · ${dayLabel(client.lastOrderDate, todayIso()).toLowerCase()}` : ""}`,
+            }
+          : undefined
+      }
       side={tags.length > 0 ? tags : null}
       isMuted={client.isDeleted}
     />
