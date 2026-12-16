@@ -356,4 +356,40 @@ describe("курсор і фокус", () => {
     expect(offenders).toEqual([]);
     expect(read("src/components/shared/customizedInput/Checkbox.tsx")).toContain("<CheckboxMark");
   });
+
+  it("підказки, вибір і дати лише спільні (D317)", () => {
+    const pages = pageFiles();
+    // Підказки під пошуком (клієнт, міста, відділення, вулиці) лише OptionList, без своїх кнопок.
+    expect(pages.filter(({ text }) => /<button\b/.test(text)).map(({ file }) => file)).toEqual([]);
+    expect(pages.filter(({ text }) => /type="radio"/.test(text)).map(({ file }) => file)).toEqual(
+      [],
+    );
+    expect(read("src/components/ordersPage/ClientPicker.tsx")).toContain("<OptionList");
+    expect(read("src/components/ordersPage/OrderForm.tsx")).toMatch(
+      /<ChoiceGroup\s+name="deliveryMethod"/,
+    );
+    // Одиниця («кг», «₴», «%») у полі, а не в кінці підпису.
+    expect(
+      pages
+        .filter(({ text }) => /label=(\{`|")[^"`\n]*, (кг|₴|%)(`\}|")/.test(text))
+        .map(({ file }) => file),
+    ).toEqual([]);
+    // Поле дати відкриває спільний календар, системну кнопку сховано.
+    const input = read("src/components/shared/customizedInput/CustomizedInput.tsx");
+    expect(input).toContain("<Calendar");
+    expect(input).toContain("[&::-webkit-calendar-picker-indicator]:hidden");
+  });
+
+  it("головні вкладки замовлень з градієнтом, списки з перемикачем вигляду (D317)", () => {
+    expect(read("src/components/draftsPage/OrdersTabs.tsx")).toContain('variant="primary"');
+    expect(read("src/components/shared/tabs/TabLinks.tsx")).toContain("bg-gradient-button");
+    expect(read("src/components/ordersPage/OrdersList.tsx")).toContain(
+      'useListView("orders", "table")',
+    );
+    expect(read("src/components/draftsPage/DraftsContent.tsx")).toContain('storageKey="drafts"');
+    // Вигляд пам'ятає пристрій, а телефон завжди показує картки.
+    const view = read("src/components/shared/table/ViewSwitch.tsx");
+    expect(view).toContain("icelab-view-");
+    expect(view).toContain("hidden md:inline-flex");
+  });
 });

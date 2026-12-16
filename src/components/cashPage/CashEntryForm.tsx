@@ -37,7 +37,8 @@ export default function CashEntryForm({ orderId, remainingSum, action }: CashEnt
       <input type="hidden" name="orderId" value={orderId} />
       <CustomizedInput
         name="amount"
-        label="Прийнято, ₴"
+        label="Прийнято"
+        unit="₴"
         inputMode="decimal"
         autoComplete="off"
         defaultValue={state.values?.amount ?? toField(remainingSum)}

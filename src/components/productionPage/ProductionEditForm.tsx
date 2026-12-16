@@ -41,7 +41,8 @@ export default function ProductionEditForm({
             <CustomizedInput
               key={line.iceTypeId}
               name={`produce:${line.iceTypeId}`}
-              label={`Виготовити ${line.name}, кг`}
+              label={`Виготовити ${line.name}`}
+              unit="кг"
               inputMode="decimal"
               autoComplete="off"
               defaultValue={state.values?.[`produce:${line.iceTypeId}`] ?? line.kgToProduce}
@@ -51,7 +52,8 @@ export default function ProductionEditForm({
         ) : (
           <CustomizedInput
             name="kgToProduce"
-            label="Виготовити, кг"
+            label="Виготовити"
+            unit="кг"
             inputMode="decimal"
             autoComplete="off"
             defaultValue={state.values?.kgToProduce ?? kgToProduce}

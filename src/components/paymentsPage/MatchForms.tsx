@@ -63,7 +63,8 @@ export function ManualMatchForm({
         />
         <CustomizedInput
           name="amount"
-          label="Сума на це замовлення, ₴"
+          label="Сума на це замовлення"
+          unit="₴"
           inputMode="decimal"
           autoComplete="off"
           defaultValue={state.values?.amount ?? unallocated.replace(/\.00$/, "")}

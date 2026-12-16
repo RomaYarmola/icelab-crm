@@ -30,6 +30,9 @@ interface PopupProps {
 /** Відступ між кнопкою і попапом під нею, px. */
 const ANCHOR_GAP = 8;
 
+/** Найменший відступ попапа від країв екрана, px. */
+const VIEWPORT_MARGIN = 12;
+
 const PLACEMENT_CLASS_NAMES = {
   bottom:
     "animate-popup-in top-auto right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-auto",
@@ -88,6 +91,21 @@ export default function Popup({
         }
       }
       dialog.showModal();
+      // Попап ширший за кнопку (календар біля вузького поля) не має вилазити за екран: тримаємо
+      // відступ 12 px від країв, а коли знизу не вміщається, відкриваємо над кнопкою.
+      if (anchor && !matchAnchorWidth) {
+        const rect = dialog.getBoundingClientRect();
+        const viewportWidth = document.documentElement.clientWidth;
+        if (rect.left < VIEWPORT_MARGIN) {
+          dialog.style.left = `${VIEWPORT_MARGIN}px`;
+          dialog.style.right = "auto";
+        } else if (rect.right > viewportWidth - VIEWPORT_MARGIN) {
+          dialog.style.right = `${VIEWPORT_MARGIN}px`;
+        }
+        if (rect.bottom > window.innerHeight - VIEWPORT_MARGIN && anchor.top > rect.height) {
+          dialog.style.top = `${anchor.top - ANCHOR_GAP - rect.height}px`;
+        }
+      }
     }
     if (!isOpen && dialog.open) dialog.close();
   }, [isOpen, anchorRef, matchAnchorWidth]);

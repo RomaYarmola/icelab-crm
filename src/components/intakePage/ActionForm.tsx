@@ -14,6 +14,8 @@ interface ActionFormProps {
   /** Приховані поля форми (ідентифікатор користувача, топік). */
   fields?: Record<string, string>;
   variant?: "fill" | "outline";
+  /** `sm`: невелика кнопка за шириною підпису (рядок компактного списку). */
+  size?: "md" | "sm";
   disabled?: boolean;
 }
 
@@ -24,6 +26,7 @@ export default function ActionForm({
   loadingText,
   fields = {},
   variant = "outline",
+  size = "md",
   disabled = false,
 }: ActionFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
@@ -36,6 +39,8 @@ export default function ActionForm({
       <MainButton
         type="submit"
         variant={variant}
+        size={size}
+        fullWidth={size === "md"}
         disabled={disabled}
         isLoading={isPending}
         loadingText={loadingText}

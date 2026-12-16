@@ -51,6 +51,7 @@ import type {
   OrderFormValues,
   PickedClient,
 } from "./orderFormTypes";
+import ChoiceGroup from "../shared/customizedInput/ChoiceGroup";
 
 /** Нове замовлення: усе дозволено. */
 const CREATE_POLICY: EditPolicy = {
@@ -608,7 +609,8 @@ export default function OrderForm({
         />
         <CustomizedInput
           name="kgSold"
-          label="Продано, кг"
+          label="Продано"
+          unit="кг"
           inputMode="numeric"
           autoComplete="off"
           value={values.kgSold}
@@ -623,7 +625,8 @@ export default function OrderForm({
         <CustomizedInput
           // Поле без назви не надсилається: поки «виготовити» не виправлено вручну, його рахує сервер.
           name={toProduceTouched ? "kgToProduce" : ""}
-          label="Виготовити, кг"
+          label="Виготовити"
+          unit="кг"
           inputMode="numeric"
           autoComplete="off"
           value={toProduceShown}
@@ -708,7 +711,7 @@ export default function OrderForm({
 
       <fieldset disabled={isDisabled} className="flex min-w-0 flex-col gap-4 border-0 p-0">
         <SectionTitle>Доставка</SectionTitle>
-        <CustomizedSelect
+        <ChoiceGroup
           name="deliveryMethod"
           label="Спосіб доставки"
           options={Object.entries(DELIVERY_METHOD_LABELS)
@@ -720,12 +723,13 @@ export default function OrderForm({
             )
             .map(([value, label]) => ({ value, label }))}
           value={values.deliveryMethod}
-          onChange={(event) => set("deliveryMethod", event.target.value)}
+          onChange={(value) => set("deliveryMethod", value)}
         />
         {canSeeMoney && chargesDelivery ? (
           <CustomizedInput
             name="deliveryPrice"
-            label="Платна доставка, ₴"
+            label="Платна доставка"
+            unit="₴"
             inputMode="decimal"
             autoComplete="off"
             value={values.deliveryPrice}
@@ -892,7 +896,8 @@ export default function OrderForm({
         {canSeeMoney && defaults.rentPrice !== "" ? (
           <CustomizedInput
             name="rentPrice"
-            label="Оренда бокса, ₴"
+            label="Оренда бокса"
+            unit="₴"
             inputMode="decimal"
             autoComplete="off"
             value={values.rentPrice}

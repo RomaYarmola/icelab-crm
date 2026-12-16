@@ -11,6 +11,7 @@ import MainLink from "../shared/links/MainLink";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
 import type { PickedClient } from "./orderFormTypes";
+import OptionList from "../shared/optionList/OptionList";
 
 /** Пауза після останньої літери, перед тим як шукати клієнта (як у пошуку списків). */
 const PICKER_DEBOUNCE_MS = 300;
@@ -116,31 +117,26 @@ export default function ClientPicker({
         <Text variant="muted">Нікого не знайдено. Спробуйте інший код чи телефон.</Text>
       ) : null}
       {items.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {items.map((client) => (
-            <li key={client.id}>
-              <button
-                type="button"
-                onClick={() =>
-                  onChange({
-                    id: client.id,
-                    code: client.code,
-                    name: client.name,
-                    legalType: client.legalType,
-                    usualPaymentKind: client.usualPaymentKind,
-                  })
-                }
-                className="flex min-h-11 w-full flex-col gap-0.5 rounded-field border border-grey-border bg-grey-light px-4 py-2 text-left transition active:scale-[99%] lg:hover:border-grey-field"
-              >
-                <span className="text-body font-semibold text-navy">{client.name}</span>
-                <span className="text-body text-grey-text">
-                  {client.code}
-                  {client.primaryPhone ? ` · ${formatPhone(client.primaryPhone)}` : ""}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <OptionList
+          label="Знайдені клієнти"
+          options={items.map((client) => ({
+            key: client.id,
+            code: client.code,
+            title: client.name,
+            subtitle: client.primaryPhone ? formatPhone(client.primaryPhone) : undefined,
+          }))}
+          onSelect={(key) => {
+            const client = items.find((item) => item.id === key);
+            if (!client) return;
+            onChange({
+              id: client.id,
+              code: client.code,
+              name: client.name,
+              legalType: client.legalType,
+              usualPaymentKind: client.usualPaymentKind,
+            });
+          }}
+        />
       ) : null}
       {fromRequest ? (
         <Text variant="muted">

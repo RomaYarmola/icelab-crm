@@ -1,6 +1,6 @@
 import { shiftMonth } from "@/utils/month";
 import PeriodNav from "../shared/navigation/PeriodNav";
-import { monthTitle } from "./monthTitle";
+import { monthTitle } from "@/utils/month";
 
 interface MonthNavProps {
   /** Адреса сторінки без параметрів. */

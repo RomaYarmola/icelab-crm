@@ -5,6 +5,7 @@ import type { NpCityOption, NpWarehouseOption } from "@/server/np/addresses";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Text from "../shared/texts/Text";
 import type { NpPickerActions } from "./clientActions";
+import OptionList from "../shared/optionList/OptionList";
 
 export interface NpPlaceValue {
   cityText: string;
@@ -30,9 +31,6 @@ interface NpPlaceFieldsProps {
 }
 
 const DEBOUNCE_MS = 250;
-
-const optionClassName =
-  "flex min-h-11 w-full flex-col items-start justify-center rounded-field border border-grey-field bg-white px-4 py-2 text-left text-body text-navy transition active:scale-[98%] lg:hover:bg-grey-light";
 
 /**
  * Місто й відділення чи поштомат Нової Пошти з підказками (20.11.2026): пишете частину назви міста,
@@ -129,16 +127,18 @@ export default function NpPlaceFields({
         required
       />
       {cities.length > 0 && !cityRef ? (
-        <ul className="flex flex-col gap-2" aria-label="Підказки міст">
-          {cities.map((option) => (
-            <li key={option.ref}>
-              <button type="button" className={optionClassName} onClick={() => chooseCity(option)}>
-                <span className="font-semibold">{option.name}</span>
-                {option.area ? <span className="text-grey-text">{option.area} область</span> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <OptionList
+          label="Підказки міст"
+          options={cities.map((option) => ({
+            key: option.ref,
+            title: option.name,
+            subtitle: option.area ? `${option.area} область` : undefined,
+          }))}
+          onSelect={(key) => {
+            const option = cities.find((item) => item.ref === key);
+            if (option) chooseCity(option);
+          }}
+        />
       ) : cityText.trim().length >= 2 && !cityRef && !isSearching ? (
         <Text variant="muted">
           Міста не знайдено. Перевірте назву; якщо довідник Нової Пошти порожній, власник оновлює
@@ -166,19 +166,14 @@ export default function NpPlaceFields({
           />
           {cityRef && !warehouseRef ? (
             warehouses.length > 0 ? (
-              <ul className="flex flex-col gap-2" aria-label="Підказки відділень і поштоматів">
-                {warehouses.map((option) => (
-                  <li key={option.ref}>
-                    <button
-                      type="button"
-                      className={optionClassName}
-                      onClick={() => chooseWarehouse(option)}
-                    >
-                      {option.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <OptionList
+                label="Підказки відділень і поштоматів"
+                options={warehouses.map((option) => ({ key: option.ref, title: option.name }))}
+                onSelect={(key) => {
+                  const option = warehouses.find((item) => item.ref === key);
+                  if (option) chooseWarehouse(option);
+                }}
+              />
             ) : (
               <Text variant="muted">Відділень і поштоматів за цим запитом не знайдено.</Text>
             )

@@ -12,6 +12,9 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import OrderListRow from "./OrderListRow";
 import OrdersBulkBar from "./OrdersBulkBar";
+import OrdersTable from "./OrdersTable";
+import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
+import { cn } from "@/utils/cn";
 
 /** Групова зміна статусу (D299): що роль може змінити групою й чим це робиться. */
 export interface OrdersBulk {
@@ -66,6 +69,9 @@ export default function OrdersList({
   const [notice, setNotice] = useState<ReactNode>(null);
   const [runningTo, setRunningTo] = useState<string | null>(null);
   const [isRunning, startRun] = useTransition();
+  // На комп'ютері типово таблиця, як у прототипі; на телефоні завжди картки (D317).
+  const [view, setView] = useListView("orders", "table");
+  const isTable = view === "table";
 
   if (items.length === 0) return <>{empty}</>;
 
@@ -110,6 +116,8 @@ export default function OrdersList({
       count: chosen.filter((order) => targetOf(order) === to).length,
     }))
     .filter((action) => action.count > 0);
+
+  const hasBulkButton = Boolean(bulk) && (selectable.length > 0 || selecting);
 
   function toggleSelecting() {
     setSelecting((current) => !current);
@@ -172,26 +180,51 @@ export default function OrdersList({
 
   return (
     <div className="flex flex-col gap-4">
-      {bulk && (selectable.length > 0 || selecting) ? (
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          {selecting ? (
-            <Text variant="muted">
-              Обрати можна замовлення, які ви можете перевести на наступний крок.
-            </Text>
+      <div
+        className={cn(
+          "flex flex-col gap-2 md:flex-row md:items-center md:justify-between",
+          // На телефоні перемикача вигляду немає: без кнопки вибору рядок порожній.
+          !hasBulkButton && "hidden md:flex",
+        )}
+      >
+        {selecting ? (
+          <Text variant="muted">
+            Обрати можна замовлення, які ви можете перевести на наступний крок.
+          </Text>
+        ) : null}
+        <div className="flex items-center gap-2 md:ml-auto">
+          {hasBulkButton ? (
+            <MainButton
+              variant="outline"
+              size="sm"
+              fullWidth={false}
+              className="w-full md:w-auto"
+              onClick={toggleSelecting}
+              disabled={isRunning}
+            >
+              {selecting ? "Скасувати вибір" : "Обрати замовлення"}
+            </MainButton>
           ) : null}
-          <MainButton
-            variant="outline"
-            size="sm"
-            fullWidth={false}
-            className="w-full lg:ml-auto lg:w-auto"
-            onClick={toggleSelecting}
-            disabled={isRunning}
-          >
-            {selecting ? "Скасувати вибір" : "Обрати замовлення"}
-          </MainButton>
+          <ViewSwitch views={["table", "cards"]} value={view} onChange={setView} />
+        </div>
+      </div>
+      {isTable ? (
+        <div className="hidden md:block">
+          <OrdersTable
+            orders={items}
+            selection={
+              selecting
+                ? {
+                    isChecked: (order) => selected.includes(order.id),
+                    isDisabled: (order) => targetOf(order) === null || isRunning,
+                    onToggle: (order) => toggle(order.id),
+                  }
+                : undefined
+            }
+          />
         </div>
       ) : null}
-      <ul className="grid gap-3 lg:grid-cols-2">
+      <ul className={cn("grid gap-3 lg:grid-cols-2", isTable && "md:hidden")}>
         {items.map((order) => (
           <OrderListRow
             key={order.id}

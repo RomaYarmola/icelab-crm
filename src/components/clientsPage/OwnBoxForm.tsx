@@ -93,7 +93,8 @@ export default function OwnBoxForm({
           />
           <CustomizedInput
             name="emptyWeightKg"
-            label="Вага порожнього, кг"
+            label="Вага порожнього"
+            unit="кг"
             inputMode="decimal"
             autoComplete="off"
             defaultValue={values.emptyWeightKg}

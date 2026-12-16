@@ -76,7 +76,8 @@ export default function OrderBoxSalesField({
             {showPrices ? (
               <CustomizedInput
                 name=""
-                label="Ціна за штуку, ₴"
+                label="Ціна за штуку"
+                unit="₴"
                 inputMode="decimal"
                 autoComplete="off"
                 value={sale.price}

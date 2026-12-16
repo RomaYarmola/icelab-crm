@@ -1,17 +1,28 @@
 "use client";
 
-import { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, useId, useState } from "react";
+import {
+  InputHTMLAttributes,
+  ReactNode,
+  TextareaHTMLAttributes,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/utils/cn";
 import IconButton from "../buttons/IconButton";
+import Calendar from "../calendar/Calendar";
+import CalendarIcon from "../icons/CalendarIcon";
 import EyeIcon from "../icons/EyeIcon";
 import EyeOffIcon from "../icons/EyeOffIcon";
 import IconSwitch from "../icons/IconSwitch";
+import Popup from "../popup/Popup";
 import {
   fieldLabelClassName,
   fieldMessageClassName,
   fieldWrapperClassName,
   getFieldClassName,
 } from "./fieldStyles";
+import { setNativeValue } from "./setNativeValue";
 
 interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "className"> {
   name: string;
@@ -33,6 +44,11 @@ interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement
   onPasswordVisibleChange?: (isVisible: boolean) => void;
   labelClassName?: string;
   fieldClassName?: string;
+  /**
+   * Одиниця справа всередині поля («кг», «₴», «%»), як у дизайні. Екранна читалка чує її в
+   * підписі: «Продано, кг». Лише для `input`.
+   */
+  unit?: string;
   /** Значок зліва в полі (конверт для e-mail, замок для пароля), як у пошуку. Лише для `input`. */
   icon?: ReactNode;
 }
@@ -41,7 +57,8 @@ interface CustomizedInputProps extends Omit<InputHTMLAttributes<HTMLInputElement
  * Поле вводу з підписом, підказкою і помилкою під полем. «Таблетка» 44 px, підпис над полем дрібний (D310).
  * Використовується в усіх формах: з нього складаються логін, користувачі, клієнти, замовлення.
  * Для `type="password"` усередині поля справа з'являється кнопка «показати / сховати пароль»;
- * `icon` ставить значок зліва (екран входу).
+ * `icon` ставить значок зліва (екран входу). Для `type="date"` клік у полі чи кнопка справа відкриває
+ * спільний `Calendar` (D317); дату можна й надрукувати.
  *
  * Вигляд поля (рамка, фокус, тінь) задає `getFieldClassName`, спільний зі списком `CustomizedSelect`.
  */
@@ -59,6 +76,7 @@ export default function CustomizedInput({
   labelClassName = "",
   fieldClassName = "",
   icon,
+  unit,
   ...rest
 }: CustomizedInputProps) {
   const id = useId();
@@ -67,11 +85,37 @@ export default function CustomizedInput({
   const [ownPasswordVisible, setOwnPasswordVisible] = useState(false);
   const isPasswordVisible = isPasswordVisibleProp ?? ownPasswordVisible;
   const isPassword = as === "input" && type === "password";
+  const isDate = as === "input" && type === "date";
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [calendarValue, setCalendarValue] = useState("");
+
+  function openCalendar() {
+    const input = inputRef.current;
+    if (!input || input.disabled || input.readOnly) return;
+    setCalendarValue(input.value);
+    setIsCalendarOpen(true);
+  }
+
+  function pickDate(date: string) {
+    const input = inputRef.current;
+    setIsCalendarOpen(false);
+    if (!input) return;
+    setNativeValue(input, date);
+    input.focus();
+  }
 
   const fieldClasses = getFieldClassName({
     hasError: Boolean(error),
     isMultiline: as === "textarea",
-    className: cn(isPassword && "pr-12", icon && as === "input" && "pl-11.5", fieldClassName),
+    className: cn(
+      (isPassword || isDate) && "pr-12",
+      // Системну кнопку календаря ховаємо: замість неї наш календар (D317).
+      isDate && "[&::-webkit-calendar-picker-indicator]:hidden",
+      unit && as === "input" && "pr-12",
+      icon && as === "input" && "pl-11.5",
+      fieldClassName,
+    ),
   });
 
   const commonProps = {
@@ -86,6 +130,7 @@ export default function CustomizedInput({
     <div className={cn(fieldWrapperClassName, labelClassName)}>
       <label htmlFor={id} className={cn(fieldLabelClassName, isLabelHidden && "sr-only")}>
         {label}
+        {unit ? <span className="sr-only">, {unit}</span> : null}
       </label>
       {as === "textarea" ? (
         <textarea
@@ -102,9 +147,63 @@ export default function CustomizedInput({
           ) : null}
           <input
             {...commonProps}
+            ref={inputRef}
             type={isPassword && isPasswordVisible ? "text" : type}
             {...rest}
+            onMouseDown={(event) => {
+              rest.onMouseDown?.(event);
+              // Клік у полі дати відкриває наш календар; дату можна й надрукувати з клавіатури.
+              if (!isDate || event.button !== 0) return;
+              event.preventDefault();
+              event.currentTarget.focus();
+              openCalendar();
+            }}
+            onKeyDown={(event) => {
+              rest.onKeyDown?.(event);
+              if (isDate && event.altKey && event.key === "ArrowDown") {
+                event.preventDefault();
+                openCalendar();
+              }
+            }}
           />
+          {isDate ? (
+            <>
+              <IconButton
+                label="Відкрити календар"
+                aria-expanded={isCalendarOpen}
+                disabled={rest.disabled}
+                onClick={openCalendar}
+                className="absolute top-1/2 right-0 -translate-y-1/2 text-grey-muted hover:bg-transparent hover:text-navy"
+              >
+                <CalendarIcon className="size-5" />
+              </IconButton>
+              <Popup
+                isOpen={isCalendarOpen}
+                onClose={() => setIsCalendarOpen(false)}
+                label={`Календар: ${label}`}
+                anchorRef={inputRef}
+                className="w-79"
+              >
+                {isCalendarOpen ? (
+                  <Calendar
+                    value={calendarValue}
+                    min={typeof rest.min === "string" ? rest.min : undefined}
+                    max={typeof rest.max === "string" ? rest.max : undefined}
+                    onSelect={pickDate}
+                    onClear={calendarValue && !rest.required ? () => pickDate("") : undefined}
+                  />
+                ) : null}
+              </Popup>
+            </>
+          ) : null}
+          {unit ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-body font-semibold text-grey-muted"
+            >
+              {unit}
+            </span>
+          ) : null}
           {isPassword ? (
             <IconButton
               label={isPasswordVisible ? "Сховати пароль" : "Показати пароль"}

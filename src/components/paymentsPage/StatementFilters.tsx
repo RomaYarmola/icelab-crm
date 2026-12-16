@@ -48,14 +48,16 @@ export default function StatementFilters({
         />
         <CustomizedInput
           name="min"
-          label="Сума від, ₴"
+          label="Сума від"
+          unit="₴"
           inputMode="decimal"
           defaultValue={params.min !== null ? String(params.min) : ""}
           onChange={(event) => update({ [PAYMENT_PARAMS.min]: event.target.value })}
         />
         <CustomizedInput
           name="max"
-          label="Сума до, ₴"
+          label="Сума до"
+          unit="₴"
           inputMode="decimal"
           defaultValue={params.max !== null ? String(params.max) : ""}
           onChange={(event) => update({ [PAYMENT_PARAMS.max]: event.target.value })}

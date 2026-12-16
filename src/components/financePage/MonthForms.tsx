@@ -62,7 +62,8 @@ export function UsdRateForm({ action, month, rate }: ScopedProps & { rate: numbe
       <input type="hidden" name="month" value={month} />
       <CustomizedInput
         name="usdRate"
-        label="Курс долара за місяць, ₴"
+        label="Курс долара за місяць"
+        unit="₴"
         inputMode="decimal"
         autoComplete="off"
         defaultValue={state.values?.usdRate ?? (rate === null ? "" : String(rate))}
