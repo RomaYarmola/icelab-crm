@@ -591,4 +591,17 @@ describe("курсор і фокус", () => {
     expect(card).toContain("border-green");
     expect(read("src/components/productionPage/ProductionBoard.tsx")).toContain("xl:grid-cols-4");
   });
+
+  it("екран «Оплати» як у прототипі (D326)", () => {
+    const content = read("src/components/paymentsPage/PaymentsContent.tsx");
+    expect(content).toContain("count: queueCount");
+    expect(content).toContain("id={PAYMENTS_CONTROLS_ID}");
+    const queue = read("src/components/paymentsPage/QueueTab.tsx");
+    expect(queue).toContain('title="Платежі без замовлення"');
+    expect(queue).toContain('buttonVariant="fill"');
+    expect(queue).toContain("switchSlotId={PAYMENTS_CONTROLS_ID}");
+    expect(read("src/components/shared/rowList/RowList.tsx")).toContain(
+      "<SlotPortal id={switchSlotId}>",
+    );
+  });
 });

@@ -76,7 +76,12 @@ export default function TabLinks({
                   <span
                     className={cn(
                       "inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-small font-semibold",
-                      isActive && isPrimary ? "bg-white/18 text-white" : "bg-blue-soft text-blue",
+                      // Активна вкладка: синій кружечок з білою цифрою, як у прототипі (D326).
+                      isActive && isPrimary
+                        ? "bg-white/18 text-white"
+                        : isActive
+                          ? "bg-blue text-white"
+                          : "bg-blue-soft text-blue",
                     )}
                   >
                     {item.count}
