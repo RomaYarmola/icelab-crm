@@ -662,4 +662,15 @@ describe("курсор і фокус", () => {
     expect(read("src/components/auditPage/AuditFilters.tsx")).toContain("isLabelHidden={isInline}");
     expect(read("src/components/exportPage/ExportAllContent.tsx")).toContain("EXPORT_PARTS");
   });
+
+  it("«Користувачі» й «Довідники» як у прототипі (D336, D337)", () => {
+    const users = read("src/components/usersPage/UsersList.tsx");
+    expect(users).toContain("ROLE_TAGS");
+    expect(users).toContain('"це ви"');
+    expect(read("src/components/usersPage/UsersPageContent.tsx")).toContain("<SearchField");
+    expect(read("src/components/shared/rowList/RowList.tsx")).toContain("heading");
+    const directories = read("src/components/directoriesPage/DirectoriesContent.tsx");
+    expect(directories).toContain("titleAside=");
+    expect(directories).toContain("<PencilIcon");
+  });
 });

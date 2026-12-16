@@ -327,6 +327,7 @@ const PREVIEW_USERS: UserListItem[] = [
     isBookkeeper: false,
     isActive: true,
     createdAt: new Date("2026-11-01"),
+    lastSignInAt: null,
   },
   {
     id: "00000000-0000-4000-8000-000000000002",
@@ -339,6 +340,7 @@ const PREVIEW_USERS: UserListItem[] = [
     isBookkeeper: false,
     isActive: true,
     createdAt: new Date("2026-11-02"),
+    lastSignInAt: null,
   },
   {
     id: "00000000-0000-4000-8000-000000000003",
@@ -351,6 +353,7 @@ const PREVIEW_USERS: UserListItem[] = [
     isBookkeeper: false,
     isActive: false,
     createdAt: new Date("2026-11-03"),
+    lastSignInAt: null,
   },
 ];
 

@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, ne } from "drizzle-orm";
-import { pgSchema, text, uuid } from "drizzle-orm/pg-core";
+import { pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { MIN_PASSWORD_LENGTH } from "@/constants/constants";
 import { withActor } from "@/db/actor";
@@ -37,6 +37,7 @@ export type UserDeps = { db: AnyPgDatabase; admin: AuthAdmin };
 const authUsers = pgSchema("auth").table("users", {
   id: uuid("id").primaryKey(),
   email: text("email"),
+  lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true, mode: "date" }),
 });
 
 /** Користувач для списку й форми редагування (профіль разом з e-mail акаунта). */
@@ -51,6 +52,8 @@ export type UserListItem = {
   isBookkeeper: boolean;
   isActive: boolean;
   createdAt: Date;
+  /** Останній вхід (Supabase Auth); `null`, коли ще не заходив. */
+  lastSignInAt: Date | null;
 };
 
 function selectUsers(db: AnyPgDatabase) {
@@ -58,6 +61,7 @@ function selectUsers(db: AnyPgDatabase) {
     .select({
       id: profiles.id,
       email: authUsers.email,
+      lastSignInAt: authUsers.lastSignInAt,
       fullName: profiles.fullName,
       role: profiles.role,
       locationId: profiles.locationId,
