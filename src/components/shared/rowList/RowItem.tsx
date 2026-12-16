@@ -14,6 +14,8 @@ interface RowItemProps {
   title: ReactNode;
   /** Код поруч із назвою дрібним сірим («АА12», «це ви»). */
   code?: ReactNode;
+  /** Мітки чи кнопка одразу після назви («Перейменувати» в довідниках, D337), вище за посилання. */
+  titleAside?: ReactNode;
   /** Рядки під назвою: дрібний сірий текст. */
   lines?: ReactNode[];
   /** Сума чи кількість праворуч (у картці внизу ліворуч) і підпис під нею. */
@@ -43,6 +45,7 @@ export default function RowItem({
   lead,
   title,
   code,
+  titleAside,
   lines = [],
   end,
   side,
@@ -85,19 +88,38 @@ export default function RowItem({
       {lead ? <span className="shrink-0 text-h3 tabular-nums">{lead}</span> : null}
       {avatar ? <Avatar>{avatar}</Avatar> : null}
       <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
-        <p className="font-semibold break-words text-navy md:group-data-[view=list]/rows:truncate">
-          {href ? (
-            // Посилання розтягнуте на весь рядок: клікабельне все, з клавіатури один Tab.
-            <Link
-              href={href}
-              className="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:shadow-focus"
-            >
-              {titleText}
-            </Link>
-          ) : (
-            titleText
-          )}
-        </p>
+        {titleAside ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="font-semibold break-words text-navy md:group-data-[view=list]/rows:truncate">
+              {href ? (
+                // Посилання розтягнуте на весь рядок: клікабельне все, з клавіатури один Tab.
+                <Link
+                  href={href}
+                  className="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:shadow-focus"
+                >
+                  {titleText}
+                </Link>
+              ) : (
+                titleText
+              )}
+            </p>
+            <span className="relative z-10 flex flex-wrap items-center gap-2">{titleAside}</span>
+          </div>
+        ) : (
+          <p className="font-semibold break-words text-navy md:group-data-[view=list]/rows:truncate">
+            {href ? (
+              // Посилання розтягнуте на весь рядок: клікабельне все, з клавіатури один Tab.
+              <Link
+                href={href}
+                className="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:shadow-focus"
+              >
+                {titleText}
+              </Link>
+            ) : (
+              titleText
+            )}
+          </p>
+        )}
         {lines.map((line, index) => (
           <p
             key={index}

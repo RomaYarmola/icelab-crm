@@ -4,10 +4,14 @@ import { useActionState } from "react";
 import type { Directory, DirectoryItem, DirectoryKind } from "@/server/directories";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
+import IconButton from "../shared/buttons/IconButton";
 import MainButton from "../shared/buttons/MainButton";
 import Tag from "../shared/chips/Tag";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
+import ChevronIcon from "../shared/icons/ChevronIcon";
+import PencilIcon from "../shared/icons/PencilIcon";
+import PlusIcon from "../shared/icons/PlusIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
@@ -71,42 +75,59 @@ function ItemRow({
       <input type="hidden" name="id" value={item.id} />
     </>
   );
+  // Стрілки ліворуч, «Перейменувати» з олівцем одразу після назви, «Приховати» праворуч (D337).
   return (
     <RowItem
+      control={
+        <form action={formAction} className="flex gap-1">
+          {hidden}
+          <IconButton
+            type="submit"
+            name="op"
+            value="up"
+            variant="outline"
+            size="sm"
+            disabled={isFirst || isPending}
+            label={`Вище: ${item.name}`}
+          >
+            <ChevronIcon className="size-4 rotate-180" />
+          </IconButton>
+          <IconButton
+            type="submit"
+            name="op"
+            value="down"
+            variant="outline"
+            size="sm"
+            disabled={isLast || isPending}
+            label={`Нижче: ${item.name}`}
+          >
+            <ChevronIcon className="size-4" />
+          </IconButton>
+        </form>
+      }
       title={item.name}
+      titleAside={
+        <>
+          {item.isService ? <Tag variant="blue">Потрібне системі</Tag> : null}
+          <ModalButton
+            label="Перейменувати"
+            title={item.name}
+            buttonVariant="outline"
+            buttonSize="sm"
+            icon={<PencilIcon className="size-4" />}
+          >
+            <RenameForm kind={kind} item={item} action={action} />
+          </ModalButton>
+        </>
+      }
       isMuted={!item.isActive}
       lines={details ? [details] : undefined}
       side={
         <>
           {item.isActive ? null : <Tag>Приховано</Tag>}
-          {item.isService ? <Tag>Потрібне системі</Tag> : null}
-          <form action={formAction} className="flex flex-wrap gap-2">
-            {hidden}
-            <MainButton
-              type="submit"
-              name="op"
-              value="up"
-              variant="outline"
-              size="sm"
-              fullWidth={false}
-              disabled={isFirst || isPending}
-              aria-label={`Вище: ${item.name}`}
-            >
-              ↑
-            </MainButton>
-            <MainButton
-              type="submit"
-              name="op"
-              value="down"
-              variant="outline"
-              size="sm"
-              fullWidth={false}
-              disabled={isLast || isPending}
-              aria-label={`Нижче: ${item.name}`}
-            >
-              ↓
-            </MainButton>
-            {item.isService ? null : (
+          {item.isService ? null : (
+            <form action={formAction}>
+              {hidden}
               <MainButton
                 type="submit"
                 name="op"
@@ -118,11 +139,8 @@ function ItemRow({
               >
                 {item.isActive ? "Приховати" : "Показати"}
               </MainButton>
-            )}
-          </form>
-          <ModalButton label="Перейменувати" title={item.name} buttonSize="sm">
-            <RenameForm kind={kind} item={item} action={action} />
-          </ModalButton>
+            </form>
+          )}
         </>
       }
       below={<FormMessage state={state} />}
@@ -246,11 +264,27 @@ export default function DirectoriesContent({
           className="hidden lg:block"
         />
         <section aria-labelledby="directory-items" className="flex min-w-0 flex-col gap-4">
-          <SectionTitle id="directory-items">{active.label}</SectionTitle>
-          <Text variant="muted" className="max-w-2xl">
-            {HINTS[active.kind]}
-          </Text>
-          <RowList label={active.label} storageKey="directories">
+          <RowList
+            label={active.label}
+            storageKey="directories"
+            isSwitchHidden
+            heading={
+              <>
+                <div className="flex max-w-2xl flex-col gap-0.5">
+                  <SectionTitle id="directory-items">{active.label}</SectionTitle>
+                  <Text variant="muted">{HINTS[active.kind]}</Text>
+                </div>
+                <ModalButton
+                  label="Додати значення"
+                  title={`Нове значення: ${active.label}`}
+                  buttonVariant="fill"
+                  icon={<PlusIcon className="size-5" />}
+                >
+                  <AddForm key={active.kind} kind={active.kind} action={actions.add} />
+                </ModalButton>
+              </>
+            }
+          >
             {active.items.map((item, index) => (
               <ItemRow
                 key={item.id}
@@ -262,13 +296,6 @@ export default function DirectoriesContent({
               />
             ))}
           </RowList>
-          <ModalButton
-            label="Додати значення"
-            title={`Нове значення: ${active.label}`}
-            className="self-start"
-          >
-            <AddForm key={active.kind} kind={active.kind} action={actions.add} />
-          </ModalButton>
         </section>
       </div>
     </div>

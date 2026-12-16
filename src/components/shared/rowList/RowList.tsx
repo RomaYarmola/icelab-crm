@@ -23,6 +23,11 @@ interface RowListProps {
    * переноситься туди, а власного рядка над списком немає.
    */
   switchSlotId?: string;
+  /**
+   * Заголовок усередині панелі над рядками (D337): назва, підказка й кнопка в одній білій картці,
+   * як «Довідники» в прототипі. На телефоні стоїть над картками на всю ширину.
+   */
+  heading?: ReactNode;
   /** Рядки `RowItem`. */
   children: ReactNode;
 }
@@ -39,6 +44,7 @@ export default function RowList({
   toolbar,
   isSwitchHidden = false,
   switchSlotId,
+  heading,
   children,
 }: RowListProps) {
   const [stored, setView] = useListView(storageKey, fallback);
@@ -66,6 +72,11 @@ export default function RowList({
         </div>
       ) : null}
       <ul aria-label={label} data-view={view} className={rowListClassName}>
+        {heading ? (
+          <li className="col-span-full flex flex-wrap items-center justify-between gap-3 md:group-data-[view=list]/rows:px-4.5 md:group-data-[view=list]/rows:py-4">
+            {heading}
+          </li>
+        ) : null}
         {children}
       </ul>
     </div>

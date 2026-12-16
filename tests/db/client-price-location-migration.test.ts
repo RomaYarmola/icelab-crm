@@ -22,7 +22,7 @@ const BOOTSTRAP = `
   create role authenticated nologin;
   create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, last_sign_in_at timestamptz);
 `;
 
 const cleanups: (() => Promise<void> | void)[] = [];
