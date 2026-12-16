@@ -3,19 +3,18 @@
 import { useActionState } from "react";
 import type { ProductPriceHistoryItem } from "@/server/product-prices";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
-import { formatMoney } from "@/utils/formatNumber";
+import { formatMoney, formatPrice } from "@/utils/formatNumber";
 import { formatIsoDate } from "@/utils/isoDate";
 import { describePeriod, isActiveOn, isUpcoming } from "@/utils/priceView";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
-import Card from "../shared/cards/Card";
+import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Disclosure from "../shared/disclosure/Disclosure";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
-import SubTitle from "../shared/titles/SubTitle";
 
 interface ProductPriceSectionProps {
   /** Код товару без типів (рідкий азот: `nitrogen`). */
@@ -93,51 +92,53 @@ export default function ProductPriceSection({
   return (
     <section aria-labelledby={`price-${productCode}`} className="flex flex-col gap-4">
       <SectionTitle id={`price-${productCode}`}>{title}</SectionTitle>
-      <ul className="grid items-start gap-4 lg:grid-cols-2">
-        <Card as="li" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <SubTitle>Ціна за {unit}</SubTitle>
-            <Text variant="kpi" className="font-extrabold">
-              {current ? `${formatMoney(Number(current.pricePerUnit))}/${unit}` : "Немає ціни"}
-            </Text>
-            {current ? <Text variant="muted">Діє з {formatIsoDate(current.validFrom)}</Text> : null}
-            {upcoming ? (
-              <Text>
-                З {formatIsoDate(upcoming.validFrom)}: {formatMoney(Number(upcoming.pricePerUnit))}/
-                {unit}
-              </Text>
+      <ul aria-label="Ціна" className={priceTileGridClassName}>
+        <li>
+          <KpiCard
+            label={`Ціна за ${unit}`}
+            value={current ? formatPrice(current.pricePerUnit) : "—"}
+            unit={current ? `₴/${unit}` : undefined}
+            sub={
+              current
+                ? `Діє з ${formatIsoDate(current.validFrom)}${
+                    upcoming
+                      ? ` · з ${formatIsoDate(upcoming.validFrom)}: ${formatMoney(Number(upcoming.pricePerUnit))}/${unit}`
+                      : ""
+                  }`
+                : "Немає ціни"
+            }
+          >
+            {canEdit ? (
+              <Disclosure
+                key={prices.map((price) => price.id).join(",")}
+                summary="Нова ціна від дати"
+              >
+                <PriceForm action={action} productCode={productCode} unit={unit} today={today} />
+              </Disclosure>
             ) : null}
-          </div>
-          {canEdit ? (
-            <Disclosure
-              key={prices.map((price) => price.id).join(",")}
-              summary="Нова ціна від дати"
-            >
-              <PriceForm action={action} productCode={productCode} unit={unit} today={today} />
+            <Disclosure variant="plain" summary="Історія цін">
+              {prices.length === 0 ? (
+                <Text variant="muted">Цін ще немає.</Text>
+              ) : (
+                <ul className="flex flex-col gap-1.5">
+                  {prices.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-baseline justify-between gap-x-3"
+                    >
+                      <Text as="span" variant="label">
+                        {formatMoney(Number(row.pricePerUnit))}/{unit}
+                      </Text>
+                      <Text as="span" variant="muted">
+                        {describePeriod(asPrice(row), today)}
+                      </Text>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Disclosure>
-          ) : null}
-          <Disclosure variant="plain" summary="Історія цін">
-            {prices.length === 0 ? (
-              <Text variant="muted">Цін ще немає.</Text>
-            ) : (
-              <ul className="flex flex-col gap-1.5">
-                {prices.map((row) => (
-                  <li
-                    key={row.id}
-                    className="flex flex-wrap items-baseline justify-between gap-x-3"
-                  >
-                    <Text as="span" variant="label">
-                      {formatMoney(Number(row.pricePerUnit))}/{unit}
-                    </Text>
-                    <Text as="span" variant="muted">
-                      {describePeriod(asPrice(row), today)}
-                    </Text>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Disclosure>
-        </Card>
+          </KpiCard>
+        </li>
       </ul>
     </section>
   );

@@ -11,6 +11,11 @@ import CheckboxMark from "../shared/customizedInput/CheckboxMark";
 import ParcelIcon from "../shared/icons/ParcelIcon";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
+import StatPills from "../shared/chips/StatPills";
+import DownloadIcon from "../shared/icons/DownloadIcon";
+import TickIcon from "../shared/icons/TickIcon";
+import StepStrip from "../shared/steps/StepStrip";
+import { pluralUk } from "@/utils/plural";
 import Tag from "../shared/chips/Tag";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
@@ -129,8 +134,52 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
     }
   }
 
+  const madeCount = rows.filter((row) => row.shipment?.ttnNumber).length;
+  const blockedCount = rows.filter(
+    (row) => !row.shipment?.ttnNumber && (row.blockers.length > 0 || row.shipment?.errorText),
+  ).length;
+  // Поточний крок (D319): обрано щось → створити ТТН; усе готове вже з ТТН → друк стікерів.
+  const step = selected.size > 0 ? 2 : selectable.length === 0 && madeCount > 0 ? 3 : 1;
+  const stepState = (index: number) =>
+    index === step ? ("current" as const) : index < step ? ("done" as const) : undefined;
+
   return (
     <div className="flex flex-col gap-4">
+      <StepStrip
+        label="Як створити накладні"
+        steps={[
+          {
+            icon: <TickIcon />,
+            title: "Позначте замовлення",
+            hint: "прапорцем зліва або «Обрати всі»",
+            state: stepState(1),
+          },
+          {
+            icon: <ParcelIcon />,
+            title: "Створіть ТТН",
+            hint: "CRM надішле дані в Нову Пошту",
+            state: stepState(2),
+          },
+          {
+            icon: <DownloadIcon />,
+            title: "Роздрукуйте стікери",
+            hint: "один PDF на всі посилки",
+            state: stepState(3),
+          },
+        ]}
+      />
+      <StatPills
+        label="Відправки за день"
+        items={[
+          {
+            value: rows.length,
+            label: pluralUk(rows.length, ["відправка", "відправки", "відправок"]),
+          },
+          { value: selectable.length, label: "готові до ТТН" },
+          { value: madeCount, label: "з ТТН" },
+          { value: blockedCount, label: "потрібна дія", isWarning: true },
+        ]}
+      />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <MainButton
           onClick={run}

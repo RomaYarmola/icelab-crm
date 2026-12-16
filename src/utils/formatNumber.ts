@@ -23,6 +23,9 @@ export const formatKg = (value: number): string => `${formatNumber(value)} кг`
 /** 2 250 ₴, 99,90 ₴ */
 export const formatMoney = (value: number): string => `${moneyFormatter.format(value)}\u00a0₴`;
 
+/** Ціна без знака гривні для плиток, де одиниця окремо: «58», «12,50». */
+export const formatPrice = (value: string | number): string => moneyFormatter.format(Number(value));
+
 /** 75 ₴/кг. Ціну з бази (рядок «75.00») приймаємо як є. */
 export const formatPricePerKg = (value: string | number): string =>
   `${formatMoney(Number(value))}/кг`;

@@ -1,8 +1,14 @@
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 
+/** Сітка плиток із формами всередині (прайс): плитки не тягнуться по висоті за сусідньою. */
+export const priceTileGridClassName =
+  "grid items-start gap-2.5 sm:grid-cols-2 lg:gap-3 xl:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]";
+
 interface KpiCardProps {
   label: string;
+  /** Значок у кружечку перед підписом, як в аналітиці прототипу. */
+  icon?: ReactNode;
   value: ReactNode;
   /** Одиниця поруч із числом дрібніше: «кг», «₴». */
   unit?: string;
@@ -20,6 +26,7 @@ interface KpiCardProps {
  */
 export default function KpiCard({
   label,
+  icon,
   value,
   unit,
   sub,
@@ -44,9 +51,17 @@ export default function KpiCard({
         />
       ) : null}
       <p
-        className={cn("truncate text-small font-medium", accent ? "text-ice/80" : "text-grey-text")}
+        className={cn(
+          "flex min-w-0 items-center gap-2.5 text-small font-medium",
+          accent ? "text-ice/80" : "text-grey-text",
+        )}
       >
-        {label}
+        {icon ? (
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-soft text-blue *:size-4.5">
+            {icon}
+          </span>
+        ) : null}
+        <span className="truncate">{label}</span>
       </p>
       <p className={cn("whitespace-nowrap tabular-nums", accent ? "text-kpi-main" : "text-kpi")}>
         {value}

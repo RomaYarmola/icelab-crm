@@ -1,5 +1,5 @@
 import type { AuditEntryView } from "@/server/audit";
-import { formatDateTime } from "@/utils/formatDate";
+import { formatDateTime, formatTime } from "@/utils/formatDate";
 import Disclosure from "../shared/disclosure/Disclosure";
 import RowItem from "../shared/rowList/RowItem";
 
@@ -10,6 +10,8 @@ interface AuditEntryCardProps {
    * замовлення чи клієнта це зайве, там лише вид запису («Позиція замовлення»).
    */
   showSubject: boolean;
+  /** Журнал по днях: дата вже в заголовку дня, у рядку лише час. */
+  isGroupedByDay?: boolean;
 }
 
 type AuditChange = AuditEntryView["changes"][number];
@@ -35,7 +37,11 @@ function ChangeText({ change }: { change: AuditChange }) {
  * Один запис журналу (D89–D90, D318) рядком, як у прототипі: про що запис (рядок веде туди), що
  * зроблено, хто й коли, і перша зміна «було → стало». Решта полів у розкривному блоці.
  */
-export default function AuditEntryCard({ entry, showSubject }: AuditEntryCardProps) {
+export default function AuditEntryCard({
+  entry,
+  showSubject,
+  isGroupedByDay = false,
+}: AuditEntryCardProps) {
   const [first, ...rest] = entry.changes;
   const showFirstInline = entry.action === "update" && first !== undefined;
   const hidden = showFirstInline ? rest : entry.changes;
@@ -47,7 +53,7 @@ export default function AuditEntryCard({ entry, showSubject }: AuditEntryCardPro
       href={showSubject ? (entry.href ?? undefined) : undefined}
       lines={[
         entry.summary,
-        `${entry.actorName} · ${formatDateTime(entry.at)}`,
+        `${entry.actorName} · ${isGroupedByDay ? formatTime(entry.at) : formatDateTime(entry.at)}`,
         ...(showFirstInline ? [<ChangeText key="first" change={first} />] : []),
       ]}
       below={

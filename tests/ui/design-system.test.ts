@@ -428,4 +428,26 @@ describe("курсор і фокус", () => {
     // На телефоні завжди картки: вигляд «список» вмикається лише від md.
     expect(read("src/components/shared/rowList/RowList.tsx")).toContain("md:data-[view=list]:flex");
   });
+
+  it("невеликі блоки з наявних даних (D319)", () => {
+    const shipments = read("src/components/shipmentsPage/ShipmentDayList.tsx");
+    expect(shipments).toContain("<StepStrip");
+    expect(shipments).toContain("<StatPills");
+    expect(read("src/components/intakePage/IntakeContent.tsx")).toContain("<StepStrip");
+    expect(read("src/components/npPage/NpSettingsContent.tsx")).toContain("Потребує уваги");
+    expect(read("src/components/auditPage/AuditList.tsx")).toContain("<RowGroupHeader");
+    for (const file of [
+      "src/components/pricesPage/PricesPageContent.tsx",
+      "src/components/pricesPage/BoxPricesSection.tsx",
+      "src/components/pricesPage/ProductPriceSection.tsx",
+      "src/components/analyticsPage/AnalyticsContent.tsx",
+    ]) {
+      expect(read(file), file).toContain("<KpiCard");
+    }
+    expect(read("src/components/pricesPage/ProductsSection.tsx")).toContain("<RowItem");
+    expect(read("src/components/directoriesPage/DirectoriesContent.tsx")).toContain(
+      'variant="side"',
+    );
+    expect(read("src/components/analyticsPage/AnalyticsContent.tsx")).toContain("<ProgressBar");
+  });
 });

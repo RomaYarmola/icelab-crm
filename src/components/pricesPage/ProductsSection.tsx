@@ -5,7 +5,8 @@ import type { ProductView } from "@/server/products";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
-import Card from "../shared/cards/Card";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import Tag from "../shared/chips/Tag";
 import Checkbox from "../shared/customizedInput/Checkbox";
 import Switch from "../shared/customizedInput/Switch";
@@ -16,7 +17,6 @@ import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
-import SubTitle from "../shared/titles/SubTitle";
 
 interface ProductsSectionProps {
   products: ProductView[];
@@ -130,29 +130,40 @@ export default function ProductsSection({
         Усе, що ми продаємо. Лід і бокси мають свої довідники (типи льоду й тари), інші товари
         додаються тут.
       </Text>
-      <ul className="grid items-start gap-4 lg:grid-cols-2">
+      <RowList label="Товари" storageKey="products">
         {products.map((product) => (
-          <Card as="li" key={product.id} className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-3">
-              <SubTitle className="min-w-0 break-words">{product.name}</SubTitle>
-              <div className="flex shrink-0 flex-wrap justify-end gap-1">
+          <RowItem
+            key={product.id}
+            title={product.name}
+            isMuted={!product.isActive}
+            lines={[
+              `Рахуємо в ${product.unit === "кг" ? "кілограмах" : "штуках"}${
+                product.producedByWorkshop ? ", виробляє цех" : ""
+              }`,
+              `Доставка: ${deliveryText(product)}`,
+            ]}
+            side={
+              <>
                 <Tag>{KIND_LABELS[product.kind]}</Tag>
-                {product.isActive ? null : <Tag>Неактивний</Tag>}
-              </div>
-            </div>
-            <Text variant="muted">
-              Рахуємо в {product.unit === "кг" ? "кілограмах" : "штуках"}
-              {product.producedByWorkshop ? ", виробляє цех" : ""}.
-            </Text>
-            <Text variant="muted">Доставка: {deliveryText(product)}.</Text>
-            {canEdit && product.kind === "other" ? (
-              <Disclosure variant="plain" summary="Змінити">
-                <ProductForm product={product} action={updateAction} submitLabel="Зберегти товар" />
-              </Disclosure>
-            ) : null}
-          </Card>
+                <Tag variant={product.isActive ? "green" : "neutral"}>
+                  {product.isActive ? "Активний" : "Неактивний"}
+                </Tag>
+              </>
+            }
+            below={
+              canEdit && product.kind === "other" ? (
+                <Disclosure variant="plain" summary="Змінити">
+                  <ProductForm
+                    product={product}
+                    action={updateAction}
+                    submitLabel="Зберегти товар"
+                  />
+                </Disclosure>
+              ) : undefined
+            }
+          />
         ))}
-      </ul>
+      </RowList>
       {canEdit ? (
         <Disclosure summary="Додати товар">
           <ProductForm action={createAction} submitLabel="Додати товар" />

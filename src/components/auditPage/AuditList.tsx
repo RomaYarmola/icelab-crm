@@ -1,12 +1,15 @@
 "use client";
 
-import { ReactNode, useState, useTransition } from "react";
+import { Fragment, ReactNode, useState, useTransition } from "react";
 import type { LoadMoreAuditResult } from "@/app/(app)/audit/actions";
 import type { AuditEntryView } from "@/server/audit";
 import { type AuditListFilters, toAuditQuery } from "@/utils/auditParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import Notification from "../shared/notification/Notification";
+import RowGroupHeader from "../shared/rowList/RowGroupHeader";
 import RowList from "../shared/rowList/RowList";
+import { formatLongDate } from "@/utils/formatDate";
+import { addDays, todayIso } from "@/utils/isoDate";
 import AuditEntryCard from "./AuditEntryCard";
 
 interface AuditListProps {
@@ -19,6 +22,23 @@ interface AuditListProps {
   ) => Promise<LoadMoreAuditResult>;
   /** Що показати, коли записів немає. */
   empty: ReactNode;
+}
+
+/** Записи по днях (D319), як у прототипі: «Сьогодні, 16 грудня», далі записи цього дня. */
+function groupByDay(entries: AuditEntryView[]) {
+  const today = todayIso();
+  const groups: { day: string; title: string; entries: AuditEntryView[] }[] = [];
+  for (const entry of entries) {
+    const day = todayIso(new Date(entry.at));
+    let group = groups.at(-1);
+    if (group?.day !== day) {
+      const prefix = day === today ? "Сьогодні, " : day === addDays(today, -1) ? "Вчора, " : "";
+      group = { day, title: `${prefix}${formatLongDate(entry.at)}`, entries: [] };
+      groups.push(group);
+    }
+    group.entries.push(entry);
+  }
+  return groups;
 }
 
 /**
@@ -59,8 +79,13 @@ export default function AuditList({
   return (
     <div className="flex flex-col gap-4">
       <RowList label="Журнал змін" storageKey="journal">
-        {items.map((entry) => (
-          <AuditEntryCard key={entry.id} entry={entry} showSubject />
+        {groupByDay(items).map((group) => (
+          <Fragment key={group.day}>
+            <RowGroupHeader title={group.title} summary={group.entries.length} />
+            {group.entries.map((entry) => (
+              <AuditEntryCard key={entry.id} entry={entry} showSubject isGroupedByDay />
+            ))}
+          </Fragment>
         ))}
       </RowList>
       {error ? <Notification variant="error">{error}</Notification> : null}

@@ -8,6 +8,10 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
+import ChatIcon from "../shared/icons/ChatIcon";
+import OrdersIcon from "../shared/icons/OrdersIcon";
+import TickIcon from "../shared/icons/TickIcon";
+import StepStrip from "../shared/steps/StepStrip";
 import ActionForm from "./ActionForm";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
@@ -32,6 +36,18 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
 
   return (
     <div className="flex flex-col gap-8">
+      <StepStrip
+        label="Як заявка стає замовленням"
+        steps={[
+          { icon: <ChatIcon />, title: "Клієнт пише боту або в групу" },
+          { icon: <OrdersIcon />, title: "CRM робить чернетку замовлення" },
+          {
+            icon: <TickIcon />,
+            title: "Менеджер підтверджує в «Чернетках»",
+            state: "current",
+          },
+        ]}
+      />
       <section aria-labelledby="intake-bot" className="flex max-w-xl flex-col gap-3">
         <SectionTitle id="intake-bot">Бот</SectionTitle>
         {status.hasToken && status.hasWebhookSecret ? (

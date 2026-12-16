@@ -1,13 +1,12 @@
 import type { DefaultPriceHistoryItem } from "@/server/prices";
 import { formatIsoDate } from "@/utils/isoDate";
-import { formatPricePerKg } from "@/utils/formatNumber";
+import { formatPrice, formatPricePerKg } from "@/utils/formatNumber";
 import { effectivePriceFor, groupDefaultPrices } from "@/utils/priceView";
 import type { FormAction } from "../clientsPage/clientActions";
-import Card from "../shared/cards/Card";
+import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
 import Disclosure from "../shared/disclosure/Disclosure";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
-import SubTitle from "../shared/titles/SubTitle";
 import type { BoxPriceHistoryItem, ProductPriceHistoryItem } from "@/server/product-prices";
 import type { ProductView } from "@/server/products";
 import ProductPriceSection from "./ProductPriceSection";
@@ -65,41 +64,39 @@ export default function PricesPageContent({
       </Text>
       {canEdit ? null : <Notification variant="info">Прайс змінює власник.</Notification>}
 
-      <ul className="grid items-start gap-4 lg:grid-cols-2">
+      <ul aria-label="Ціни на лід" className={priceTileGridClassName}>
         {iceTypes.map((iceType) => {
           const own = prices.filter((price) => price.iceTypeId === iceType.id);
           const effective = effectivePriceFor(iceType.id, [], own, today);
           return (
-            <Card as="li" key={iceType.id} className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1">
-                <SubTitle>{iceType.name}</SubTitle>
-                <Text variant="kpi" className="font-extrabold">
-                  {effective.current
-                    ? formatPricePerKg(effective.current.pricePerKg)
-                    : "Немає ціни"}
-                </Text>
-                {effective.current ? (
-                  <Text variant="muted">Діє з {formatIsoDate(effective.current.validFrom)}</Text>
+            <li key={iceType.id}>
+              <KpiCard
+                label={iceType.name}
+                value={effective.current ? formatPrice(effective.current.pricePerKg) : "—"}
+                unit={effective.current ? "₴/кг" : undefined}
+                sub={
+                  effective.current
+                    ? `Діє з ${formatIsoDate(effective.current.validFrom)}${
+                        effective.upcoming
+                          ? ` · з ${formatIsoDate(effective.upcoming.validFrom)}: ${formatPricePerKg(effective.upcoming.pricePerKg)}`
+                          : ""
+                      }`
+                    : "Немає ціни"
+                }
+              >
+                {canEdit ? (
+                  <Disclosure
+                    key={own.map((price) => price.id).join(",")}
+                    summary="Нова ціна від дати"
+                  >
+                    <PriceChangeForm action={action} fixedIceTypeId={iceType.id} today={today} />
+                  </Disclosure>
                 ) : null}
-                {effective.upcoming ? (
-                  <Text>
-                    З {formatIsoDate(effective.upcoming.validFrom)}:{" "}
-                    {formatPricePerKg(effective.upcoming.pricePerKg)}
-                  </Text>
-                ) : null}
-              </div>
-              {canEdit ? (
-                <Disclosure
-                  key={own.map((price) => price.id).join(",")}
-                  summary="Нова ціна від дати"
-                >
-                  <PriceChangeForm action={action} fixedIceTypeId={iceType.id} today={today} />
+                <Disclosure variant="plain" summary="Історія цін">
+                  <PriceHistory groups={groupDefaultPrices(own)} today={today} />
                 </Disclosure>
-              ) : null}
-              <Disclosure variant="plain" summary="Історія цін">
-                <PriceHistory groups={groupDefaultPrices(own)} today={today} />
-              </Disclosure>
-            </Card>
+              </KpiCard>
+            </li>
           );
         })}
       </ul>

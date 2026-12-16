@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import StatPills from "../shared/chips/StatPills";
 import Tag from "../shared/chips/Tag";
+import ProgressBar from "../shared/charts/ProgressBar";
+import DownloadIcon from "../shared/icons/DownloadIcon";
+import ParcelIcon from "../shared/icons/ParcelIcon";
+import TickIcon from "../shared/icons/TickIcon";
+import RowGroupHeader from "../shared/rowList/RowGroupHeader";
+import StepStrip from "../shared/steps/StepStrip";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
 import ChoiceGroup from "../shared/customizedInput/ChoiceGroup";
@@ -98,6 +105,7 @@ export default function PickersDemo() {
         ]}
       />
       <RowList label="Приклад списку рядками" storageKey="ui-kit">
+        <RowGroupHeader title="Сьогодні, 16 грудня" summary={ROWS.length} />
         {ROWS.map((row) => (
           <RowItem
             key={row.id}
@@ -110,6 +118,36 @@ export default function PickersDemo() {
           />
         ))}
       </RowList>
+      <StepStrip
+        label="Приклад смуги кроків"
+        steps={[
+          {
+            icon: <TickIcon />,
+            title: "Позначте замовлення",
+            hint: "прапорцем зліва",
+            state: "done",
+          },
+          {
+            icon: <ParcelIcon />,
+            title: "Створіть ТТН",
+            hint: "дані підуть у Нову Пошту",
+            state: "current",
+          },
+          { icon: <DownloadIcon />, title: "Роздрукуйте стікери", hint: "один PDF" },
+        ]}
+      />
+      <StatPills
+        label="Приклад лічильників"
+        items={[
+          { value: 3, label: "відправки" },
+          { value: 2, label: "готові до ТТН" },
+          { value: 1, label: "потрібна дія", isWarning: true },
+        ]}
+      />
+      <div className="flex max-w-sm flex-col gap-1.5">
+        <Text variant="muted">Смужка частки: 60 з 100</Text>
+        <ProgressBar value={60} max={100} />
+      </div>
     </div>
   );
 }

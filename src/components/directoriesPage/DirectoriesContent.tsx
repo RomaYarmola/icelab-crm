@@ -5,17 +5,17 @@ import type { Directory, DirectoryItem, DirectoryKind } from "@/server/directori
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
-import Card from "../shared/cards/Card";
 import Tag from "../shared/chips/Tag";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Disclosure from "../shared/disclosure/Disclosure";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
+import RowItem from "../shared/rowList/RowItem";
+import RowList from "../shared/rowList/RowList";
 import TabLinks from "../shared/tabs/TabLinks";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
-import SubTitle from "../shared/titles/SubTitle";
 
 interface DirectoriesContentProps {
   directories: Directory[];
@@ -71,79 +71,78 @@ function ItemRow({
     </>
   );
   return (
-    <Card as="li" className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <SubTitle className={item.isActive ? "break-words" : "break-words text-grey-text"}>
-            {item.name}
-          </SubTitle>
-          {details ? <Text variant="muted">{details}</Text> : null}
-        </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+    <RowItem
+      title={item.name}
+      isMuted={!item.isActive}
+      lines={details ? [details] : undefined}
+      side={
+        <>
           {item.isActive ? null : <Tag>Приховано</Tag>}
           {item.isService ? <Tag>Потрібне системі</Tag> : null}
-        </div>
-      </div>
-
-      <form action={formAction} className="flex flex-wrap gap-2">
-        {hidden}
-        <MainButton
-          type="submit"
-          name="op"
-          value="up"
-          variant="outline"
-          size="sm"
-          fullWidth={false}
-          disabled={isFirst || isPending}
-          aria-label={`Вище: ${item.name}`}
-        >
-          ↑
-        </MainButton>
-        <MainButton
-          type="submit"
-          name="op"
-          value="down"
-          variant="outline"
-          size="sm"
-          fullWidth={false}
-          disabled={isLast || isPending}
-          aria-label={`Нижче: ${item.name}`}
-        >
-          ↓
-        </MainButton>
-        {item.isService ? null : (
-          <MainButton
-            type="submit"
-            name="op"
-            value={item.isActive ? "hide" : "show"}
-            variant="outline"
-            size="sm"
-            fullWidth={false}
-            disabled={isPending}
-          >
-            {item.isActive ? "Приховати" : "Показати"}
-          </MainButton>
-        )}
-      </form>
-
-      <Disclosure variant="plain" summary="Перейменувати">
-        <Form action={formAction}>
-          {hidden}
-          <input type="hidden" name="op" value="rename" />
-          <CustomizedInput
-            name="name"
-            label="Нова назва"
-            autoComplete="off"
-            defaultValue={item.name}
-            required
-          />
-          <MainButton type="submit" isLoading={isPending} loadingText="Зберігаємо…">
-            Зберегти назву
-          </MainButton>
-        </Form>
-      </Disclosure>
-      <FormMessage state={state} />
-    </Card>
+          <form action={formAction} className="flex flex-wrap gap-2">
+            {hidden}
+            <MainButton
+              type="submit"
+              name="op"
+              value="up"
+              variant="outline"
+              size="sm"
+              fullWidth={false}
+              disabled={isFirst || isPending}
+              aria-label={`Вище: ${item.name}`}
+            >
+              ↑
+            </MainButton>
+            <MainButton
+              type="submit"
+              name="op"
+              value="down"
+              variant="outline"
+              size="sm"
+              fullWidth={false}
+              disabled={isLast || isPending}
+              aria-label={`Нижче: ${item.name}`}
+            >
+              ↓
+            </MainButton>
+            {item.isService ? null : (
+              <MainButton
+                type="submit"
+                name="op"
+                value={item.isActive ? "hide" : "show"}
+                variant="outline"
+                size="sm"
+                fullWidth={false}
+                disabled={isPending}
+              >
+                {item.isActive ? "Приховати" : "Показати"}
+              </MainButton>
+            )}
+          </form>
+        </>
+      }
+      below={
+        <>
+          <Disclosure variant="plain" summary="Перейменувати">
+            <Form action={formAction}>
+              {hidden}
+              <input type="hidden" name="op" value="rename" />
+              <CustomizedInput
+                name="name"
+                label="Нова назва"
+                autoComplete="off"
+                defaultValue={item.name}
+                required
+              />
+              <MainButton type="submit" isLoading={isPending} loadingText="Зберігаємо…">
+                Зберегти назву
+              </MainButton>
+            </Form>
+          </Disclosure>
+          <FormMessage state={state} />
+        </>
+      }
+    />
   );
 }
 
@@ -207,6 +206,12 @@ export default function DirectoriesContent({
   actions,
   tabPrefix = "/directories?kind=",
 }: DirectoriesContentProps) {
+  const tabItems = directories.map((directory) => ({
+    id: directory.kind,
+    label: directory.label,
+    href: `${tabPrefix}${directory.kind}`,
+    count: directory.items.length,
+  }));
   const active = directories.find((directory) => directory.kind === activeKind) ?? directories[0]!;
   return (
     <div className="flex flex-col gap-6">
@@ -218,37 +223,38 @@ export default function DirectoriesContent({
         </Text>
       </section>
 
-      <TabLinks
-        label="Довідники"
-        activeId={active.kind}
-        items={directories.map((directory) => ({
-          id: directory.kind,
-          label: directory.label,
-          href: `${tabPrefix}${directory.kind}`,
-        }))}
-      />
+      <TabLinks label="Довідники" activeId={active.kind} items={tabItems} className="lg:hidden" />
 
-      <section aria-labelledby="directory-items" className="flex flex-col gap-4">
-        <SectionTitle id="directory-items">{active.label}</SectionTitle>
-        <Text variant="muted" className="max-w-2xl">
-          {HINTS[active.kind]}
-        </Text>
-        <ul className="grid items-start gap-3 lg:grid-cols-2">
-          {active.items.map((item, index) => (
-            <ItemRow
-              key={item.id}
-              kind={active.kind}
-              item={item}
-              isFirst={index === 0}
-              isLast={index === active.items.length - 1}
-              action={actions.update}
-            />
-          ))}
-        </ul>
-        <Disclosure summary="Додати значення">
-          <AddForm key={active.kind} kind={active.kind} action={actions.add} />
-        </Disclosure>
-      </section>
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
+        <TabLinks
+          label="Довідники"
+          activeId={active.kind}
+          items={tabItems}
+          variant="side"
+          className="hidden lg:block"
+        />
+        <section aria-labelledby="directory-items" className="flex min-w-0 flex-col gap-4">
+          <SectionTitle id="directory-items">{active.label}</SectionTitle>
+          <Text variant="muted" className="max-w-2xl">
+            {HINTS[active.kind]}
+          </Text>
+          <RowList label={active.label} storageKey="directories">
+            {active.items.map((item, index) => (
+              <ItemRow
+                key={item.id}
+                kind={active.kind}
+                item={item}
+                isFirst={index === 0}
+                isLast={index === active.items.length - 1}
+                action={actions.update}
+              />
+            ))}
+          </RowList>
+          <Disclosure summary="Додати значення">
+            <AddForm key={active.kind} kind={active.kind} action={actions.add} />
+          </Disclosure>
+        </section>
+      </div>
     </div>
   );
 }

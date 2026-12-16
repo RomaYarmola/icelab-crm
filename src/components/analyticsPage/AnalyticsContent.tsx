@@ -2,6 +2,13 @@ import type { Analytics, Metrics, SliceRow } from "@/server/analytics";
 import { formatMoney } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
 import Card from "../shared/cards/Card";
+import KpiCard from "../shared/cards/KpiCard";
+import ProgressBar from "../shared/charts/ProgressBar";
+import ClientsIcon from "../shared/icons/ClientsIcon";
+import FinanceIcon from "../shared/icons/FinanceIcon";
+import FlakeIcon from "../shared/icons/FlakeIcon";
+import OrdersIcon from "../shared/icons/OrdersIcon";
+import { formatNumber, formatPrice } from "@/utils/formatNumber";
 import Tag from "../shared/chips/Tag";
 import Disclosure from "../shared/disclosure/Disclosure";
 import EmptyState from "../shared/emptyState/EmptyState";
@@ -17,14 +24,19 @@ const kg = (value: number) => `${value.toLocaleString("uk-UA", { maximumFraction
 
 const summary = (row: Metrics) => `${kg(row.kg)} · ${money(row.uah)} · замовлень ${row.orders}`;
 
+/** Розріз рядками зі смужкою частки від найбільшого (D319), як у прототипі. */
 function Slice({ title, rows }: { title: string; rows: SliceRow[] }) {
+  const max = Math.max(0, ...rows.map((row) => Number(row.uah)));
   return (
     <Disclosure summary={`${title} · ${rows.length}`}>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-3">
         {rows.map((row) => (
-          <li key={row.key} className="flex flex-col gap-0.5">
-            <Text className="font-semibold">{row.label}</Text>
-            <Text variant="muted">{summary(row)}</Text>
+          <li key={row.key} className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <Text className="font-semibold">{row.label}</Text>
+              <Text variant="muted">{summary(row)}</Text>
+            </div>
+            <ProgressBar value={Number(row.uah)} max={max} />
           </li>
         ))}
       </ul>
@@ -47,14 +59,41 @@ export default function AnalyticsContent({ data }: { data: Analytics }) {
         <>
           <section aria-labelledby="analytics-total" className="flex flex-col gap-3">
             <SectionTitle id="analytics-total">Разом за період</SectionTitle>
-            <Card className="flex flex-col gap-1">
-              <Text className="font-semibold">{summary(data.totals)}</Text>
-              {data.ownOnly ? (
-                <Text variant="muted">
-                  Підсумки й графіки по всій компанії; клієнти нижче лише ваші.
-                </Text>
-              ) : null}
-            </Card>
+            <ul aria-label="Разом за період" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <li>
+                <KpiCard
+                  icon={<FlakeIcon />}
+                  label="Кілограми"
+                  value={formatNumber(data.totals.kg)}
+                  unit="кг"
+                />
+              </li>
+              <li>
+                <KpiCard
+                  icon={<FinanceIcon />}
+                  label="Виручка"
+                  value={formatPrice(data.totals.uah)}
+                  unit="₴"
+                />
+              </li>
+              <li>
+                <KpiCard icon={<OrdersIcon />} label="Замовлень" value={data.totals.orders} />
+              </li>
+              <li>
+                <KpiCard
+                  icon={<ClientsIcon />}
+                  label={
+                    data.ownOnly ? "Моїх клієнтів із замовленнями" : "Клієнтів із замовленнями"
+                  }
+                  value={data.clients.length}
+                />
+              </li>
+            </ul>
+            {data.ownOnly ? (
+              <Text variant="muted">
+                Підсумки й графіки по всій компанії; клієнти нижче лише ваші.
+              </Text>
+            ) : null}
           </section>
 
           <section aria-labelledby="analytics-months" className="flex flex-col gap-4">
