@@ -16,6 +16,8 @@ interface KpiCardProps {
   sub?: ReactNode;
   /** Головна картка ряду: темний градієнт і більше число. */
   accent?: boolean;
+  /** `danger`: число червоним (недостача, як «Різниця» на «Готівці», D327). */
+  tone?: "default" | "danger";
   className?: string;
   /** Дії картки (кнопки, що відкривають вікна): рядком під поясненням (D320). */
   children?: ReactNode;
@@ -32,6 +34,7 @@ export default function KpiCard({
   unit,
   sub,
   accent = false,
+  tone = "default",
   className,
   children,
 }: KpiCardProps) {
@@ -64,7 +67,13 @@ export default function KpiCard({
         ) : null}
         <span className="truncate">{label}</span>
       </p>
-      <p className={cn("whitespace-nowrap tabular-nums", accent ? "text-kpi-main" : "text-kpi")}>
+      <p
+        className={cn(
+          "whitespace-nowrap tabular-nums",
+          accent ? "text-kpi-main" : "text-kpi",
+          tone === "danger" && !accent && "text-red-error",
+        )}
+      >
         {value}
         {unit ? (
           <small

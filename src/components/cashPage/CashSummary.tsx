@@ -1,8 +1,6 @@
 import type { CashDaySummary } from "@/server/cash";
-import { formatMoney } from "@/utils/formatNumber";
+import { formatMoney, formatPrice } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
-import Text from "../shared/texts/Text";
-import SubTitle from "../shared/titles/SubTitle";
 import KpiCard from "../shared/cards/KpiCard";
 import KpiGrid from "../shared/cards/KpiGrid";
 
@@ -13,26 +11,29 @@ interface CashSummaryProps {
 const money = (value: string) => formatMoney(parseDecimal(value));
 
 /**
- * Каса за день (ТЗ 6.6): «мало надійти», «внесено», «різниця» по готівкових замовленнях дня і, окремо,
- * скільки прийнято саме цього дня та хто приймав. Суми загальні, без цін за кг.
+ * Каса за день (ТЗ 6.6), як у прототипі (D327): «мало надійти» головною карткою, «внесено» з
+ * підписом, скільки прийнято саме цього дня й хто приймав, і «різниця» червоним, коли не все здали.
+ * Суми загальні, без цін за кг.
  */
 export default function CashSummary({ summary }: CashSummaryProps) {
+  // Різниця на сервері невід'ємна (мало надійти мінус внесено): недостачу показуємо з мінусом.
+  const shortage = parseDecimal(summary.differenceSum);
+  const received = `прийнято цього дня: ${money(summary.receivedOnDaySum)}${
+    summary.byReceiver.length > 0
+      ? ` (${summary.byReceiver.map((item) => `${item.name}: ${money(item.sumReceived)}`).join(", ")})`
+      : ""
+  }`;
   return (
-    <section aria-labelledby="cash-summary" className="flex flex-col gap-3">
-      <SubTitle id="cash-summary">Каса за день</SubTitle>
-      <KpiGrid>
-        <KpiCard accent label="Мало надійти" value={money(summary.expectedSum)} />
-        <KpiCard label="Внесено" value={money(summary.enteredSum)} />
-        <KpiCard label="Різниця" value={money(summary.differenceSum)} />
-      </KpiGrid>
-      <Text variant="muted">
-        Прийнято цього дня: {money(summary.receivedOnDaySum)}
-        {summary.byReceiver.length > 0
-          ? ` (${summary.byReceiver
-              .map((item) => `${item.name}: ${money(item.sumReceived)}`)
-              .join(", ")})`
-          : ""}
-      </Text>
-    </section>
+    <KpiGrid label="Каса за день">
+      <KpiCard accent label="Мало надійти" value={formatPrice(summary.expectedSum)} unit="₴" />
+      <KpiCard label="Внесено" value={formatPrice(summary.enteredSum)} unit="₴" sub={received} />
+      <KpiCard
+        label="Різниця"
+        value={shortage > 0 ? `− ${formatPrice(shortage)}` : "0"}
+        unit="₴"
+        tone={shortage > 0 ? "danger" : "default"}
+        sub={shortage > 0 ? "ще не здали" : "усе здано"}
+      />
+    </KpiGrid>
   );
 }
