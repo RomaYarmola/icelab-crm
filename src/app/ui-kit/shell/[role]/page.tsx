@@ -435,7 +435,11 @@ export default async function ShellPreviewPage({
           locationLabel={user.locationName ?? "Усі локації"}
         />
       ) : screen === "users" ? (
-        <UsersPageContent users={PREVIEW_USERS} />
+        <UsersPageContent
+          users={PREVIEW_USERS}
+          roles={previewRoles(PREVIEW_USERS)}
+          total={PREVIEW_USERS.length}
+        />
       ) : screen === "new-user" ? (
         <NewUserContent locations={PREVIEW_LOCATIONS} action={previewFormAction} />
       ) : screen === "user" ? (
@@ -544,7 +548,7 @@ export default async function ShellPreviewPage({
       ) : screen === "intake" ? (
         <IntakePreview formAction={previewFormAction} />
       ) : screen === "np-day" ? (
-        <ShipmentDayPreview createStep={previewShipmentStep} />
+        <ShipmentDayPreview createStep={previewShipmentStep} saveRecipient={previewFormAction} />
       ) : screen === "np-shipment" ? (
         <ShipmentPreview formAction={previewFormAction} />
       ) : screen === "np" ? (
@@ -569,4 +573,13 @@ export default async function ShellPreviewPage({
       )}
     </AppShell>
   );
+}
+
+/** Фільтр ролей прев'ю, як на сторінці «Користувачі». */
+function previewRoles(users: typeof PREVIEW_USERS) {
+  return USER_ROLES.map((value) => ({
+    value,
+    label: ROLE_LABELS[value],
+    count: users.filter((user) => user.role === value).length,
+  })).filter((option) => option.count > 0);
 }

@@ -509,4 +509,25 @@ describe("курсор і фокус", () => {
       expect(read(file), file).toContain("<Fab");
     }
   });
+
+  it("решта вікон і невеликих блоків прототипу (D321)", () => {
+    const debts = read("src/components/paymentsPage/DebtsTab.tsx");
+    expect(debts).toContain("<StatSummary");
+    expect(debts).toContain("За терміном");
+    expect(debts).toContain("Борг: ${debt.clientName}");
+    expect(read("src/components/usersPage/UsersPageContent.tsx")).toContain("<FilterChips");
+    expect(read("src/components/usersPage/UsersList.tsx")).toContain('title="Новий пароль"');
+    expect(read("src/components/intakePage/IntakeContent.tsx")).toContain("<TelegramCodeButton");
+    const month = read("src/components/financePage/MonthPageContent.tsx");
+    expect(month).toContain("<ScopeEntries");
+    expect(month).not.toContain("Суми: ");
+    const shipments = read("src/components/shipmentsPage/ShipmentDayList.tsx");
+    expect(shipments).toContain("Готово: створено ${createdCount} ТТН");
+    expect(shipments).toContain('title="Дані отримувача"');
+    for (const route of ["(.)scan", "(.)clients/[id]"]) {
+      expect(read(`src/app/(app)/@modal/${route}/page.tsx`)).toContain("<RouteModal");
+    }
+    // Кружечок з літерою один на всі екрани.
+    expect(read("src/components/shared/rowList/RowItem.tsx")).toContain("<Avatar>");
+  });
 });

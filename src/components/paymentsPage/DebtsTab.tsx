@@ -13,15 +13,19 @@ import {
 import { formatMoney } from "@/utils/formatNumber";
 import { formatIsoDate } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
+import { pluralUk } from "@/utils/plural";
 import MainButton from "../shared/buttons/MainButton";
+import Avatar from "../shared/avatar/Avatar";
 import Card from "../shared/cards/Card";
+import StatSummary from "../shared/cards/StatSummary";
+import SegmentedControl from "../shared/chips/SegmentedControl";
+import ModalButton from "../shared/modal/ModalButton";
 import CheckboxMark from "../shared/customizedInput/CheckboxMark";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Disclosure from "../shared/disclosure/Disclosure";
 import EmptyState from "../shared/emptyState/EmptyState";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
-import SubTitle from "../shared/titles/SubTitle";
 import Notification from "../shared/notification/Notification";
 import type { PaymentActions } from "./paymentTypes";
 
@@ -34,11 +38,13 @@ interface DebtsTabProps {
 }
 
 /**
- * Вкладка «Борги» (ТЗ 6.10, D196, D197): клієнти з відправленими, але не оплаченими замовленнями
- * (поріг у днях від відправки чи видачі). Для кожного клієнта можна відзначити замовлення й отримати
- * готове повідомлення з сумою й номерами для призначення платежу: його копіюють у месенджер.
+ * Вкладка «Борги» (ТЗ 6.10, D196, D197, D321): клієнти з відправленими, але не оплаченими
+ * замовленнями (поріг у днях від відправки чи видачі). Угорі підсумок і порядок «за сумою / за
+ * терміном», далі картки боржників. У вікні «Деталі» можна відзначити замовлення й отримати готове
+ * повідомлення з сумою й номерами для призначення платежу: його копіюють у месенджер.
  */
 export default function DebtsTab({ debts, requisites, debtDays, createLinks }: DebtsTabProps) {
+  const [sort, setSort] = useState<DebtSort>("sum");
   if (debts.length === 0) {
     return (
       <EmptyState
@@ -47,21 +53,117 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
       />
     );
   }
+  const total = debts.reduce((sum, debt) => sum + parseDecimal(debt.total), 0);
+  // Сервер віддає від найбільшого боргу; «за терміном» від найстаршого неоплаченого замовлення.
+  const sorted = sort === "sum" ? debts : [...debts].sort((a, b) => oldestDays(b) - oldestDays(a));
   return (
-    <ul className="flex flex-col gap-4">
-      {debts.map((debt) => (
-        <DebtCard
-          key={debt.clientId}
-          debt={debt}
-          requisites={requisites}
-          createLinks={createLinks}
+    <div className="flex flex-col gap-4">
+      <StatSummary
+        items={[
+          { label: "Боржників", value: debts.length },
+          { label: "Разом борг", value: formatMoney(total) },
+        ]}
+      >
+        <SegmentedControl
+          label="Порядок боржників"
+          options={SORT_OPTIONS}
+          value={sort}
+          onChange={setSort}
+          fullWidth
         />
-      ))}
-    </ul>
+      </StatSummary>
+      <Notification variant="info" title="Що вважається боргом">
+        Відправлене чи видане замовлення, не оплачене {debtDays} дн. і більше, з будь-яким способом
+        оплати.
+      </Notification>
+      <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        {sorted.map((debt) => (
+          <DebtCard
+            key={debt.clientId}
+            debt={debt}
+            requisites={requisites}
+            createLinks={createLinks}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
+type DebtSort = "sum" | "age";
+
+const SORT_OPTIONS = [
+  { value: "sum", label: "За сумою" },
+  { value: "age", label: "За терміном" },
+] as const;
+
+const oldestDays = (debt: ClientDebt) => Math.max(...debt.orders.map((order) => order.days));
+
+/** Скільки номерів замовлень видно на картці; решта числом «+3». */
+const VISIBLE_NUMBERS = 6;
+
+/**
+ * Картка боржника як `.debt-c` у прототипі (D321): хто, скільки днів, номери замовлень і сума.
+ * «Деталі» відкривають вікно з вибором замовлень і повідомленням для клієнта.
+ */
 function DebtCard({
+  debt,
+  requisites,
+  createLinks,
+}: {
+  debt: ClientDebt;
+  requisites: string | null;
+  createLinks: DebtsTabProps["createLinks"];
+}) {
+  const days = oldestDays(debt);
+  const hidden = debt.orders.length - VISIBLE_NUMBERS;
+  return (
+    <Card as="li" className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <Avatar>{debt.clientName.slice(0, 1)}</Avatar>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="font-semibold break-words text-navy">{debt.clientName}</p>
+          <Text as="span" variant="muted">
+            {debt.clientCode}
+          </Text>
+        </div>
+        <Tag variant={days > 14 ? "red" : days > 7 ? "amber" : "neutral"} className="shrink-0">
+          {days} {pluralUk(days, ["день", "дні", "днів"])}
+        </Tag>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Text as="span" variant="muted">
+          {debt.orders.length}{" "}
+          {pluralUk(debt.orders.length, ["замовлення", "замовлення", "замовлень"])}
+        </Text>
+        <div className="flex flex-wrap gap-1.5">
+          {debt.orders.slice(0, VISIBLE_NUMBERS).map((order) => (
+            <Tag key={order.id} variant="neutral">
+              № {order.number ?? "—"}
+            </Tag>
+          ))}
+          {hidden > 0 ? <Tag variant="neutral">+{hidden}</Tag> : null}
+        </div>
+      </div>
+      <div className="mt-auto flex items-end justify-between gap-3 border-t border-grey-border pt-3">
+        <div className="flex flex-col">
+          <Text as="span" variant="muted">
+            Борг
+          </Text>
+          <span className="text-h2 text-navy tabular-nums">
+            {formatMoney(parseDecimal(debt.total))}
+          </span>
+        </div>
+        <ModalButton label="Деталі" title={`Борг: ${debt.clientName}`} buttonSize="sm">
+          <DebtDetails debt={debt} requisites={requisites} createLinks={createLinks} />
+        </ModalButton>
+      </div>
+    </Card>
+  );
+}
+
+/** Вікно боргу: які замовлення взяти, посилання на оплату й готове повідомлення клієнтові. */
+export function DebtDetails({
   debt,
   requisites,
   createLinks,
@@ -123,12 +225,10 @@ function DebtCard({
   };
 
   return (
-    <Card as="li" className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <SubTitle className="min-w-0 break-words">{debt.clientName}</SubTitle>
-        <Tag className="shrink-0">{debt.clientCode}</Tag>
-      </div>
-      <Text className="font-semibold">Борг: {formatMoney(parseDecimal(debt.total))}</Text>
+    <div className="flex flex-col gap-3">
+      <Text className="font-semibold">
+        {debt.clientCode} · борг {formatMoney(parseDecimal(debt.total))}
+      </Text>
       <fieldset className="flex flex-col gap-1">
         <legend className="sr-only">Замовлення для повідомлення</legend>
         {debt.orders.map((order) => (
@@ -235,6 +335,6 @@ function DebtCard({
       ) : (
         <Text variant="muted">Відзначте хоча б одне замовлення.</Text>
       )}
-    </Card>
+    </div>
   );
 }

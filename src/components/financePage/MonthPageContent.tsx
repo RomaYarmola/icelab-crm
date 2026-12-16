@@ -11,12 +11,12 @@ import FinanceTabs from "./FinanceTabs";
 import {
   CategoryForm,
   CommissionForm,
-  EntriesForm,
   MonthStateForm,
   NewCategoryForm,
   UsdRateForm,
 } from "./MonthForms";
 import MonthNav from "./MonthNav";
+import ScopeEntries from "./ScopeEntries";
 import KpiCard from "../shared/cards/KpiCard";
 
 export interface MonthActions {
@@ -98,11 +98,7 @@ export default function MonthPageContent({ data, actions }: MonthPageContentProp
         <>
           <section aria-labelledby="month-input" className="flex flex-col gap-3">
             <SectionTitle id="month-input">Внести за місяць</SectionTitle>
-            {data.scopes.map((scope) => (
-              <Disclosure key={`${month}:${scope.locationId}`} summary={`Суми: ${scope.name}`}>
-                <EntriesForm action={actions.saveEntries} month={month} scope={scope} />
-              </Disclosure>
-            ))}
+            <ScopeEntries action={actions.saveEntries} month={month} scopes={data.scopes} />
             <div className="flex flex-wrap gap-2">
               <ModalButton label="Курс долара" title="Курс долара" buttonSize="sm">
                 <UsdRateForm

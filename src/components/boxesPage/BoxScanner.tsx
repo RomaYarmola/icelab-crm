@@ -238,6 +238,9 @@ export default function BoxScanner() {
     };
   }, [refreshQueue, sync]);
 
+  // Сканер закрили (вікно, перехід в інший розділ): камера вимикається разом із ним (D321).
+  useEffect(() => () => stopRef.current?.(), []);
+
   useEffect(() => {
     if (!flash) return;
     const timer = setTimeout(() => setFlash(null), 400);

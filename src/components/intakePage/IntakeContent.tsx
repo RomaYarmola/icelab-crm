@@ -13,6 +13,7 @@ import OrdersIcon from "../shared/icons/OrdersIcon";
 import TickIcon from "../shared/icons/TickIcon";
 import StepStrip from "../shared/steps/StepStrip";
 import ActionForm from "./ActionForm";
+import TelegramCodeButton from "./TelegramCodeButton";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
 import type { IntakeActions } from "./intakeTypes";
@@ -146,13 +147,11 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
                     {user.isLinked ? "Підключено" : "Не підключено"}
                   </Tag>
                   {user.isConfirmer ? <Tag variant="blue">Підтверджує заявки</Tag> : null}
-                  <ActionForm
+                  <TelegramCodeButton
                     action={actions.createCode}
-                    fields={{ profileId: user.id }}
-                    label={user.isLinked ? "Підключити заново" : "Створити код"}
-                    loadingText="Створюємо…"
-                    variant={user.isLinked ? "outline" : "fill"}
-                    size="sm"
+                    profileId={user.id}
+                    userName={user.fullName}
+                    isLinked={user.isLinked}
                     disabled={!status.hasToken}
                   />
                   {user.role !== "owner" && user.role !== "manager" ? null : (

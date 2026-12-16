@@ -12,6 +12,9 @@ const row = (i: number, overrides: Partial<ShipmentDayRow> = {}): ShipmentDayRow
   locationName: "Київ",
   status: "confirmed",
   recipient: "Коваль Олена, +380501234567",
+  recipientName: "Коваль Олена",
+  recipientPhone: "+380501234567",
+  needsPhone: false,
   addressText: "Київ, відділення № 5",
   weightKg: 36,
   seats: 2,
@@ -30,7 +33,13 @@ const ROWS: ShipmentDayRow[] = [
     selectable: false,
     needsAddress: true,
     addressText: "Березівка, відділення № 3",
-    blockers: ["Адреса потребує уточнення: підберіть місто й відділення в довіднику."],
+    blockers: [
+      "Адреса потребує уточнення: підберіть місто й відділення в довіднику.",
+      "Вкажіть телефон одержувача у форматі +380.",
+    ],
+    recipient: "Коваль Олена",
+    recipientPhone: null,
+    needsPhone: true,
   }),
   row(4, {
     selectable: false,
@@ -46,12 +55,12 @@ const ROWS: ShipmentDayRow[] = [
 ];
 
 /** «ТТН на день» з вигаданими даними для каталогу `/ui-kit`. */
-export default function ShipmentDayPreview({ createStep }: ShipmentDayActions) {
+export default function ShipmentDayPreview({ createStep, saveRecipient }: ShipmentDayActions) {
   return (
     <ShipmentDayContent
       day={{ date: "2026-11-17", rows: ROWS }}
       today="2026-11-17"
-      actions={{ createStep }}
+      actions={{ createStep, saveRecipient }}
     />
   );
 }
