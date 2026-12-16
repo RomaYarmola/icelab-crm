@@ -2,7 +2,7 @@ import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 
 export type TagVariant =
-  "outline" | "plain" | "neutral" | "blue" | "green" | "amber" | "red" | "navy";
+  "outline" | "plain" | "neutral" | "blue" | "green" | "amber" | "red" | "navy" | "glass";
 
 interface TagProps {
   children: ReactNode;
@@ -24,6 +24,8 @@ const variants: Record<TagVariant, string> = {
     "h-6 rounded-full bg-status-in-production px-2.5 text-small text-status-in-production-text",
   red: "h-6 rounded-full bg-status-cancelled px-2.5 text-small text-status-cancelled-text",
   navy: "h-6 rounded-full bg-navy px-2.5 text-small text-white",
+  // На темній головній картці (D324): напівпрозора «таблетка», як у прототипі.
+  glass: "h-6 rounded-full border border-white/25 bg-white/15 px-2.5 text-small text-white",
 };
 
 /**

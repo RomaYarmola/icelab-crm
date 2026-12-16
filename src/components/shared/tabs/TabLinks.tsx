@@ -16,7 +16,8 @@ interface TabLinksProps {
   label: string;
   /**
    * `plain`: вкладки за шириною підписів, активна на тлі `ice` (розділи сторінки). `primary`:
-   * головні розділи екрана на всю ширину, активна з градієнтом бренду (замовлення, D317).
+   * головні розділи екрана, активна з градієнтом бренду (замовлення, D317); за шириною підписів,
+   * як у прототипі (D324).
    */
   variant?: "plain" | "primary" | "side";
   className?: string;
@@ -43,18 +44,12 @@ export default function TabLinks({
       aria-label={label}
       className={cn(
         "max-w-full overflow-x-auto rounded-full border border-grey-border bg-white p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        isPrimary ? "w-full" : "w-fit",
+        "w-fit",
         isSide && "w-full rounded-card p-2",
         className,
       )}
     >
-      <ul
-        className={cn(
-          "flex gap-1",
-          isPrimary ? "w-full *:flex-1" : "min-w-max",
-          isSide && "min-w-0 flex-col",
-        )}
-      >
+      <ul className={cn("flex gap-1", "min-w-max", isSide && "min-w-0 flex-col")}>
         {items.map((item) => {
           const isActive = item.id === activeId;
           return (

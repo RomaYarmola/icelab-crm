@@ -22,6 +22,8 @@ export interface TableGroup<T> {
   key: string;
   /** Рядок групи: «Сьогодні, 16 грудня». */
   title: ReactNode;
+  /** Сірим поруч із назвою: «4 замовлення» (D324). */
+  note?: ReactNode;
   /** Праворуч у рядку групи: «3 замовлення · 120 кг». */
   summary?: ReactNode;
   rows: T[];
@@ -139,6 +141,9 @@ export default function DataTable<T>({
               >
                 <span className="flex items-baseline gap-2.5">
                   <span className="font-bold text-navy">{group.title}</span>
+                  {group.note ? (
+                    <span className="text-small text-grey-muted">{group.note}</span>
+                  ) : null}
                   {group.summary ? (
                     <span className="ml-auto font-bold text-navy tabular-nums">
                       {group.summary}

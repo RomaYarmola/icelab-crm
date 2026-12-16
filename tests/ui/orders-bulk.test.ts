@@ -4,7 +4,7 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import OrderListRow from "@/components/ordersPage/OrderListRow";
-import OrdersList from "@/components/ordersPage/OrdersList";
+import OrdersList, { canSelectOrders } from "@/components/ordersPage/OrdersList";
 import { bulkTargetsFor } from "@/server/order-rules";
 import type { OrderListItem } from "@/server/order-views";
 
@@ -39,6 +39,8 @@ const filters = {
   deliveryMethod: "",
   search: "",
 } as ComponentProps<typeof OrdersList>["filters"];
+
+const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 
 const list = (props: Partial<ComponentProps<typeof OrdersList>> = {}) =>
   renderToStaticMarkup(
@@ -86,16 +88,14 @@ describe("список із груповою зміною", () => {
 
   it("кнопка «Обрати замовлення» є, коли роль може змінити хоч одне замовлення зі списку", () => {
     // Менеджер підтверджує чернетки й відправляє запаковані, але не передає у виробництво.
-    expect(list({ bulk, initialItems: [{ ...item, status: "draft" }] })).toContain(
-      "Обрати замовлення",
-    );
+    // Кнопка стоїть у рядку вкладок (D324), тож перевіряємо саме правило.
+    expect(canSelectOrders([{ ...item, status: "draft" }], bulk)).toBe(true);
+    expect(read("src/components/ordersPage/OrdersList.tsx")).toContain("Обрати замовлення");
   });
 
   it("кнопки немає без груповості (роль без кроків) чи коли змінювати нічого", () => {
-    expect(list({ initialItems: [{ ...item, status: "draft" }] })).not.toContain(
-      "Обрати замовлення",
-    );
-    expect(list({ bulk })).not.toContain("Обрати замовлення");
+    expect(canSelectOrders([{ ...item, status: "draft" }], undefined)).toBe(false);
+    expect(canSelectOrders([item], bulk)).toBe(false);
   });
 
   it("до натискання панелі дій немає, рядки ведуть на картки", () => {
@@ -106,8 +106,6 @@ describe("список із груповою зміною", () => {
 });
 
 describe("панель дій", () => {
-  const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
-
   it("на телефоні лежить над нижньою панеллю меню й не перекриває її", () => {
     const bar = read("src/components/ordersPage/OrdersBulkBar.tsx");
     expect(bar).toContain("sticky");
