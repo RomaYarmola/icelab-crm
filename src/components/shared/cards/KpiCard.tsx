@@ -17,6 +17,7 @@ interface KpiCardProps {
   /** Головна картка ряду: темний градієнт і більше число. */
   accent?: boolean;
   className?: string;
+  /** Дії картки (кнопки, що відкривають вікна): рядком під поясненням (D320). */
   children?: ReactNode;
 }
 
@@ -79,7 +80,7 @@ export default function KpiCard({
       {sub ? (
         <p className={cn("text-small", accent ? "text-ice/80" : "text-grey-muted")}>{sub}</p>
       ) : null}
-      {children}
+      {children ? <div className="flex flex-wrap gap-2 pt-1.5">{children}</div> : null}
     </div>
   );
 }

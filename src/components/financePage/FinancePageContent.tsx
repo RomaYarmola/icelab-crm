@@ -6,6 +6,7 @@ import type { FormAction } from "../clientsPage/clientActions";
 import DeleteRecordForm from "../clientsPage/DeleteRecordForm";
 import Card from "../shared/cards/Card";
 import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import TabLinks from "../shared/tabs/TabLinks";
 import Text from "../shared/texts/Text";
@@ -138,70 +139,72 @@ export default function FinancePageContent({ data, actions }: FinancePageContent
             </>
           }
         />
-        <Disclosure summary="Додати прихід CO2">
-          <Co2Form
-            key={location.id}
-            action={actions.addReceipt}
-            locationId={location.id}
-            submitLabel="Зберегти прихід"
-            fields={[
-              { name: "receivedOn", label: "Дата приходу", type: "date", initial: today },
-              { name: "kg", label: "CO2, кг", decimal: true },
-              { name: "pricePerKg", label: "Ціна, ₴/кг", decimal: true },
-              note,
-            ]}
-          />
-        </Disclosure>
-        <Disclosure summary="Записати списаний лід">
-          <Co2Form
-            key={location.id}
-            action={actions.addWriteoff}
-            locationId={location.id}
-            submitLabel="Зберегти списання"
-            fields={[
-              { name: "writtenOffOn", label: "Дата", type: "date", initial: today },
-              { name: "kg", label: "Викинули льоду, кг", decimal: true },
-              note,
-            ]}
-          />
-        </Disclosure>
-        {data.startedOn ? (
-          <Disclosure summary="Виправити залишок">
+        <div className="flex flex-wrap gap-2">
+          <ModalButton label="Додати прихід CO2" title="Прихід CO2" buttonSize="sm">
             <Co2Form
               key={location.id}
-              action={actions.setStock}
+              action={actions.addReceipt}
               locationId={location.id}
-              submitLabel="Виправити залишок"
+              submitLabel="Зберегти прихід"
               fields={[
-                {
-                  name: "actualKg",
-                  label: "Скільки CO2 є насправді, кг",
-                  decimal: true,
-                  hint: `За розрахунком зараз ${formatKg(data.stockKg)}. Збережемо різницю.`,
-                },
-                { name: "note", label: "Причина" },
+                { name: "receivedOn", label: "Дата приходу", type: "date", initial: today },
+                { name: "kg", label: "CO2, кг", decimal: true },
+                { name: "pricePerKg", label: "Ціна, ₴/кг", decimal: true },
+                note,
               ]}
             />
-          </Disclosure>
-        ) : null}
-        <Disclosure summary="Змінити норму">
-          <Co2Form
-            key={location.id}
-            action={actions.setNorm}
-            locationId={location.id}
-            submitLabel="Зберегти норму"
-            fields={[
-              { name: "norm", label: "CO2 на 1 кг льоду, кг", decimal: true },
-              {
-                name: "validFrom",
-                label: "Діє з дати",
-                type: "date",
-                initial: today,
-                hint: "Лід до цієї дати рахується за попередньою нормою.",
-              },
-            ]}
-          />
-        </Disclosure>
+          </ModalButton>
+          <ModalButton label="Записати списаний лід" title="Списаний лід" buttonSize="sm">
+            <Co2Form
+              key={location.id}
+              action={actions.addWriteoff}
+              locationId={location.id}
+              submitLabel="Зберегти списання"
+              fields={[
+                { name: "writtenOffOn", label: "Дата", type: "date", initial: today },
+                { name: "kg", label: "Викинули льоду, кг", decimal: true },
+                note,
+              ]}
+            />
+          </ModalButton>
+          {data.startedOn ? (
+            <ModalButton label="Виправити залишок" title="Виправити залишок CO2" buttonSize="sm">
+              <Co2Form
+                key={location.id}
+                action={actions.setStock}
+                locationId={location.id}
+                submitLabel="Виправити залишок"
+                fields={[
+                  {
+                    name: "actualKg",
+                    label: "Скільки CO2 є насправді, кг",
+                    decimal: true,
+                    hint: `За розрахунком зараз ${formatKg(data.stockKg)}. Збережемо різницю.`,
+                  },
+                  { name: "note", label: "Причина" },
+                ]}
+              />
+            </ModalButton>
+          ) : null}
+          <ModalButton label="Змінити норму" title="Норма CO2" buttonSize="sm">
+            <Co2Form
+              key={location.id}
+              action={actions.setNorm}
+              locationId={location.id}
+              submitLabel="Зберегти норму"
+              fields={[
+                { name: "norm", label: "CO2 на 1 кг льоду, кг", decimal: true },
+                {
+                  name: "validFrom",
+                  label: "Діє з дати",
+                  type: "date",
+                  initial: today,
+                  hint: "Лід до цієї дати рахується за попередньою нормою.",
+                },
+              ]}
+            />
+          </ModalButton>
+        </div>
       </section>
 
       <section aria-labelledby="co2-months" className="flex flex-col gap-3">

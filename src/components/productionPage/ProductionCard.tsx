@@ -186,16 +186,12 @@ export default function ProductionCard({
             <>
               <a
                 href={mapSearchUrl(card.mapQuery)}
-                target="_blank"
-                rel="noopener noreferrer"
                 className={getButtonClassName({ variant: "outline", size: "sm" })}
               >
                 Карта
               </a>
               <a
                 href={mapRouteUrl(card.mapQuery)}
-                target="_blank"
-                rel="noopener noreferrer"
                 className={getButtonClassName({ variant: "outline", size: "sm" })}
               >
                 Маршрут

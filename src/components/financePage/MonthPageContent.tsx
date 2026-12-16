@@ -3,6 +3,7 @@ import { formatDateTime } from "@/utils/formatDate";
 import { formatKg, formatMoney } from "@/utils/formatNumber";
 import type { FormAction } from "../clientsPage/clientActions";
 import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import MainLink from "../shared/links/MainLink";
 import Notification from "../shared/notification/Notification";
 import SectionTitle from "../shared/titles/SectionTitle";
@@ -85,14 +86,14 @@ export default function MonthPageContent({ data, actions }: MonthPageContentProp
       </section>
 
       {closedAt ? (
-        <Disclosure summary="Відкрити місяць">
+        <ModalButton label="Відкрити місяць" title="Відкрити місяць" className="self-start">
           <MonthStateForm
             action={actions.reopen}
             month={month}
             label="Відкрити місяць"
             hint="Цифри знову рахуватимуться з поточних даних. Зафіксовані лишаться в журналі змін."
           />
-        </Disclosure>
+        </ModalButton>
       ) : (
         <>
           <section aria-labelledby="month-input" className="flex flex-col gap-3">
@@ -102,58 +103,68 @@ export default function MonthPageContent({ data, actions }: MonthPageContentProp
                 <EntriesForm action={actions.saveEntries} month={month} scope={scope} />
               </Disclosure>
             ))}
-            <Disclosure summary="Курс долара">
-              <UsdRateForm
-                key={month}
-                action={actions.setUsdRate}
-                month={month}
-                rate={report.usdRate}
-              />
-            </Disclosure>
-            <Disclosure summary="Ставки комісійних">
-              <div className="flex flex-col gap-5">
-                {data.managers.map((manager) => (
-                  <CommissionForm
-                    key={`${month}:${manager.profileId}`}
-                    action={actions.setCommissionRate}
-                    month={month}
-                    manager={manager}
-                  />
-                ))}
-              </div>
-            </Disclosure>
+            <div className="flex flex-wrap gap-2">
+              <ModalButton label="Курс долара" title="Курс долара" buttonSize="sm">
+                <UsdRateForm
+                  key={month}
+                  action={actions.setUsdRate}
+                  month={month}
+                  rate={report.usdRate}
+                />
+              </ModalButton>
+              <ModalButton
+                label="Ставки комісійних"
+                title="Ставки комісійних"
+                buttonSize="sm"
+                closeOnSuccess={false}
+              >
+                <div className="flex flex-col gap-5">
+                  {data.managers.map((manager) => (
+                    <CommissionForm
+                      key={`${month}:${manager.profileId}`}
+                      action={actions.setCommissionRate}
+                      month={month}
+                      manager={manager}
+                    />
+                  ))}
+                </div>
+              </ModalButton>
+            </div>
           </section>
 
           {isFinished ? (
-            <Disclosure summary="Закрити місяць">
+            <ModalButton label="Закрити місяць" title="Закрити місяць" className="self-start">
               <MonthStateForm
                 action={actions.close}
                 month={month}
                 label="Закрити місяць"
                 hint="Цифри зафіксуються: пізніші виправлення замовлень, CO2 чи цін їх не змінять."
               />
-            </Disclosure>
+            </ModalButton>
           ) : null}
         </>
       )}
 
       <section aria-labelledby="month-categories" className="flex flex-col gap-3">
         <SectionTitle id="month-categories">Статті</SectionTitle>
-        <Disclosure summary="Додати статтю">
+        <ModalButton label="Додати статтю" title="Нова стаття" className="self-start">
           <NewCategoryForm action={actions.addCategory} />
-        </Disclosure>
+        </ModalButton>
         <Disclosure variant="plain" summary={`Усі статті (${data.categories.length})`}>
           <div className="flex flex-col gap-3">
             {data.categories.map((category) => (
-              <Disclosure
+              <ModalButton
                 key={category.id}
-                variant="plain"
-                summary={`${category.name}${category.kind === "income" ? " (дохід)" : ""}${
+                label={`${category.name}${category.kind === "income" ? " (дохід)" : ""}${
                   category.isActive ? "" : ", вимкнена"
                 }`}
+                title={category.name}
+                buttonVariant="ghost"
+                buttonSize="sm"
+                className="self-start"
               >
                 <CategoryForm action={actions.updateCategory} category={category} />
-              </Disclosure>
+              </ModalButton>
             ))}
           </div>
         </Disclosure>

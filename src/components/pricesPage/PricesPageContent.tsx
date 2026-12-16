@@ -4,7 +4,7 @@ import { formatPrice, formatPricePerKg } from "@/utils/formatNumber";
 import { effectivePriceFor, groupDefaultPrices } from "@/utils/priceView";
 import type { FormAction } from "../clientsPage/clientActions";
 import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import type { BoxPriceHistoryItem, ProductPriceHistoryItem } from "@/server/product-prices";
@@ -85,16 +85,22 @@ export default function PricesPageContent({
                 }
               >
                 {canEdit ? (
-                  <Disclosure
-                    key={own.map((price) => price.id).join(",")}
-                    summary="Нова ціна від дати"
+                  <ModalButton
+                    label="Нова ціна"
+                    title={`Нова ціна: ${iceType.name}`}
+                    buttonSize="sm"
                   >
                     <PriceChangeForm action={action} fixedIceTypeId={iceType.id} today={today} />
-                  </Disclosure>
+                  </ModalButton>
                 ) : null}
-                <Disclosure variant="plain" summary="Історія цін">
+                <ModalButton
+                  label="Історія"
+                  title={`Історія цін: ${iceType.name}`}
+                  buttonVariant="ghost"
+                  buttonSize="sm"
+                >
                   <PriceHistory groups={groupDefaultPrices(own)} today={today} />
-                </Disclosure>
+                </ModalButton>
               </KpiCard>
             </li>
           );

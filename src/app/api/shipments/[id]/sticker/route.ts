@@ -26,7 +26,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       headers: {
         ...noStore,
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="ttn-${shipment.ttnNumber}.pdf"`,
+        "Content-Disposition": `attachment; filename="ttn-${shipment.ttnNumber}.pdf"`,
         "Content-Length": String(pdf.length),
       },
     });

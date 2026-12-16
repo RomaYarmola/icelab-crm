@@ -7,6 +7,7 @@ import {
   hasActiveSearch,
 } from "@/utils/clientListParams";
 import { INLINE_HINTS } from "@/constants/hints";
+import Fab from "../shared/buttons/Fab";
 import ButtonLink from "../shared/buttons/ButtonLink";
 import EmptyState from "../shared/emptyState/EmptyState";
 import ExportButton from "../shared/export/ExportButton";
@@ -46,13 +47,15 @@ export default function ClientsPageContent({
 }: ClientsPageContentProps) {
   const isFiltered = hasActiveSearch(filters);
   const newClientButton = canCreate ? (
-    <ButtonLink href="/clients/new" className="w-full lg:w-auto">
+    // На телефоні нового клієнта відкриває кругла кнопка «+» (D320).
+    <ButtonLink href="/clients/new" className="hidden w-full md:inline-flex lg:w-auto">
       Новий клієнт
     </ButtonLink>
   ) : null;
 
   return (
     <div className="flex flex-col gap-4">
+      {canCreate ? <Fab href="/clients/new" label="Новий клієнт" /> : null}
       {/* Кнопка першою в розмітці (на телефоні над пошуком), на комп'ютері справа від нього. */}
       <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
         {newClientButton}

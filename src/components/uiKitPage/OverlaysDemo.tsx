@@ -3,11 +3,15 @@
 import { useState } from "react";
 import MainButton from "../shared/buttons/MainButton";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
+import DetailList from "../shared/detailList/DetailList";
 import Modal from "../shared/modal/Modal";
+import ModalButton from "../shared/modal/ModalButton";
+import FilterSelect from "../shared/search/FilterSelect";
+import FiltersButton from "../shared/search/FiltersButton";
 import Text from "../shared/texts/Text";
 import { showToast } from "../shared/toast/toastStore";
 
-/** Модальне вікно й повідомлення внизу екрана в дії. */
+/** Модальне вікно, кнопка з вікном, бічна панель, фільтри й повідомлення внизу екрана в дії. */
 export default function OverlaysDemo() {
   const [openSize, setOpenSize] = useState<"md" | "wide" | null>(null);
 
@@ -19,6 +23,26 @@ export default function OverlaysDemo() {
       <MainButton variant="outline" onClick={() => setOpenSize("wide")}>
         Відкрити широке вікно
       </MainButton>
+      {/* Кнопка, що відкриває вікно (D320): так у CRM нова ціна, прийом готівки, сторно тощо. */}
+      <ModalButton label="Кнопка з вікном" title="Нова ціна: Лід 16 мм">
+        <Text>Вміст будується лише у відкритому вікні, успіх форми закриває вікно.</Text>
+      </ModalButton>
+      <ModalButton label="Бічна панель" title="Зміна: Замовлення № 3472" variant="side">
+        <DetailList
+          items={[
+            { label: "Статус", value: "Чернетка → Підтверджено" },
+            { label: "Кг", value: "40 → 60" },
+          ]}
+        />
+      </ModalButton>
+      <FiltersButton activeCount={1}>
+        <FilterSelect
+          paramName="demo"
+          label="Статус"
+          allLabel="Усі статуси"
+          options={[{ value: "new", label: "Нове" }]}
+        />
+      </FiltersButton>
       <MainButton variant="outline" onClick={() => showToast("Зміни збережено.")}>
         Показати повідомлення (toast)
       </MainButton>

@@ -145,9 +145,11 @@ describe("форма замовлення (PR 3)", () => {
     expect(form).toContain("disabled={!isCreate && !policy.produce}");
   });
 
-  it("зберегти без клієнта не можна, нового клієнта створюють у сусідній вкладці", () => {
+  it("зберегти без клієнта не можна, нового клієнта створюють у тій самій вкладці (D320)", () => {
     expect(form).toContain("disabled={isCreate && !client}");
-    expect(read("src/components/ordersPage/ClientPicker.tsx")).toContain("isExternal");
+    const picker = read("src/components/ordersPage/ClientPicker.tsx");
+    expect(picker).toContain('href="/clients/new"');
+    expect(picker).not.toContain("isExternal");
   });
 
   it("сторінки створення й зміни закриті за правами, а не лише прихованою кнопкою", () => {
@@ -197,9 +199,11 @@ describe("форма замовлення (PR 3)", () => {
     expect(form).toContain("disabled={!isCreate && !policy.produce}");
   });
 
-  it("зберегти без клієнта не можна, нового клієнта створюють у сусідній вкладці", () => {
+  it("зберегти без клієнта не можна, нового клієнта створюють у тій самій вкладці (D320)", () => {
     expect(form).toContain("disabled={isCreate && !client}");
-    expect(read("src/components/ordersPage/ClientPicker.tsx")).toContain("isExternal");
+    const picker = read("src/components/ordersPage/ClientPicker.tsx");
+    expect(picker).toContain('href="/clients/new"');
+    expect(picker).not.toContain("isExternal");
   });
 
   it("сторінки створення й зміни закриті за правами, а не лише прихованою кнопкою", () => {

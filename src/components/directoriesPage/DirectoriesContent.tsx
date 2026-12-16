@@ -8,7 +8,7 @@ import MainButton from "../shared/buttons/MainButton";
 import Tag from "../shared/chips/Tag";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
-import Disclosure from "../shared/disclosure/Disclosure";
+import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import RowItem from "../shared/rowList/RowItem";
@@ -119,30 +119,44 @@ function ItemRow({
               </MainButton>
             )}
           </form>
+          <ModalButton label="Перейменувати" title={item.name} buttonSize="sm">
+            <RenameForm kind={kind} item={item} action={action} />
+          </ModalButton>
         </>
       }
-      below={
-        <>
-          <Disclosure variant="plain" summary="Перейменувати">
-            <Form action={formAction}>
-              {hidden}
-              <input type="hidden" name="op" value="rename" />
-              <CustomizedInput
-                name="name"
-                label="Нова назва"
-                autoComplete="off"
-                defaultValue={item.name}
-                required
-              />
-              <MainButton type="submit" isLoading={isPending} loadingText="Зберігаємо…">
-                Зберегти назву
-              </MainButton>
-            </Form>
-          </Disclosure>
-          <FormMessage state={state} />
-        </>
-      }
+      below={<FormMessage state={state} />}
     />
+  );
+}
+
+/** Нова назва значення у вікні (D320): власний стан форми, тож успіх закриває вікно. */
+function RenameForm({
+  kind,
+  item,
+  action,
+}: {
+  kind: DirectoryKind;
+  item: DirectoryItem;
+  action: FormAction;
+}) {
+  const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
+  return (
+    <Form action={formAction}>
+      <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="id" value={item.id} />
+      <input type="hidden" name="op" value="rename" />
+      <CustomizedInput
+        name="name"
+        label="Нова назва"
+        autoComplete="off"
+        defaultValue={item.name}
+        required
+      />
+      <FormMessage state={state} />
+      <MainButton type="submit" isLoading={isPending} loadingText="Зберігаємо…">
+        Зберегти назву
+      </MainButton>
+    </Form>
   );
 }
 
@@ -250,9 +264,13 @@ export default function DirectoriesContent({
               />
             ))}
           </RowList>
-          <Disclosure summary="Додати значення">
+          <ModalButton
+            label="Додати значення"
+            title={`Нове значення: ${active.label}`}
+            className="self-start"
+          >
             <AddForm key={active.kind} kind={active.kind} action={actions.add} />
-          </Disclosure>
+          </ModalButton>
         </section>
       </div>
     </div>

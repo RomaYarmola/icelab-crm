@@ -15,6 +15,7 @@ import StatPills from "../shared/chips/StatPills";
 import DownloadIcon from "../shared/icons/DownloadIcon";
 import TickIcon from "../shared/icons/TickIcon";
 import StepStrip from "../shared/steps/StepStrip";
+import { todayIso } from "@/utils/isoDate";
 import { pluralUk } from "@/utils/plural";
 import Tag from "../shared/chips/Tag";
 import Notification from "../shared/notification/Notification";
@@ -122,7 +123,11 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
       }
       const blob = new Blob([new Uint8Array(await merged.save())], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank");
+      // Файлом, без нової вкладки (D320): CRM лишається відкритою, PDF у завантаженнях.
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ttn-${todayIso()}.pdf`;
+      link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setStickerState({ status: "idle" });
     } catch (error) {

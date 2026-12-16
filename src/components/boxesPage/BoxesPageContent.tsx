@@ -13,9 +13,11 @@ import ExportButton from "../shared/export/ExportButton";
 import ScreenHint from "../shared/hint/ScreenHint";
 import BoxIcon from "../shared/icons/BoxIcon";
 import BoxesTabs from "./BoxesTabs";
+import Fab from "../shared/buttons/Fab";
+import ScanIcon from "../shared/icons/ScanIcon";
 import ButtonLink from "../shared/buttons/ButtonLink";
 import EmptyState from "../shared/emptyState/EmptyState";
-import Disclosure from "../shared/disclosure/Disclosure";
+import FiltersButton from "../shared/search/FiltersButton";
 import FilterSelect from "../shared/search/FilterSelect";
 import SearchField from "../shared/search/SearchField";
 import RowItem from "../shared/rowList/RowItem";
@@ -48,6 +50,7 @@ export default function BoxesPageContent({
   const active = countActiveBoxFilters(filters);
   return (
     <div className="flex flex-col gap-4">
+      <Fab href="/scan" label="Сканер" icon={<ScanIcon />} />
       <BoxesTabs active="registry" showRegistry />
       <ScreenHint hint={SCREEN_HINTS.boxStatuses} />
       {canExport ? (
@@ -55,7 +58,8 @@ export default function BoxesPageContent({
       ) : null}
       <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
         <div className="flex flex-col gap-3 lg:flex-row">
-          <ButtonLink href="/scan" className="w-full lg:w-auto">
+          {/* На телефоні сканер відкриває кругла кнопка (D320). */}
+          <ButtonLink href="/scan" className="hidden w-full md:inline-flex lg:w-auto">
             Сканер
           </ButtonLink>
           <ButtonLink href="/boxes/new" variant="outline" className="w-full lg:w-auto">
@@ -66,22 +70,20 @@ export default function BoxesPageContent({
           <SearchField label="Пошук боксів" placeholder="Код бокса, наприклад K-0012" />
         </div>
       </div>
-      <Disclosure summary={active > 0 ? `Фільтри · ${active}` : "Фільтри"} defaultOpen={active > 0}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FilterSelect
-            paramName={BOX_LIST_PARAMS.status}
-            label="Статус"
-            allLabel="Усі статуси"
-            options={Object.entries(BOX_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-          />
-          <FilterSelect
-            paramName={BOX_LIST_PARAMS.type}
-            label="Тип бокса"
-            allLabel="Усі типи"
-            options={types.map((t) => ({ value: t.id, label: t.name }))}
-          />
-        </div>
-      </Disclosure>
+      <FiltersButton activeCount={active}>
+        <FilterSelect
+          paramName={BOX_LIST_PARAMS.status}
+          label="Статус"
+          allLabel="Усі статуси"
+          options={Object.entries(BOX_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+        />
+        <FilterSelect
+          paramName={BOX_LIST_PARAMS.type}
+          label="Тип бокса"
+          allLabel="Усі типи"
+          options={types.map((t) => ({ value: t.id, label: t.name }))}
+        />
+      </FiltersButton>
 
       {items.length === 0 ? (
         <EmptyState

@@ -7,6 +7,7 @@ import {
   type OrderListFilters,
 } from "@/utils/orderListParams";
 import { INLINE_HINTS, SCREEN_HINTS } from "@/constants/hints";
+import Fab from "../shared/buttons/Fab";
 import ButtonLink from "../shared/buttons/ButtonLink";
 import EmptyState from "../shared/emptyState/EmptyState";
 import ExportButton from "../shared/export/ExportButton";
@@ -57,13 +58,15 @@ export default function OrdersPageContent({
 }: OrdersPageContentProps) {
   const isFiltered = hasActiveSearch(filters);
   const newOrderButton = canCreate ? (
-    <ButtonLink href="/orders/new" className="w-full lg:w-auto">
+    // На телефоні нове замовлення відкриває кругла кнопка «+» (D320).
+    <ButtonLink href="/orders/new" className="hidden w-full md:inline-flex lg:w-auto">
       Нове замовлення
     </ButtonLink>
   ) : null;
 
   return (
     <div className="flex flex-col gap-4">
+      {canCreate ? <Fab href="/orders/new" label="Нове замовлення" /> : null}
       {/* Кнопка першою в розмітці (на телефоні над пошуком), на комп'ютері справа від нього. */}
       <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
         {newOrderButton}

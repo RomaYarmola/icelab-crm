@@ -1,5 +1,5 @@
 import { CLIENT_LIST_PARAMS } from "@/utils/clientListParams";
-import Disclosure from "../shared/disclosure/Disclosure";
+import FiltersButton from "../shared/search/FiltersButton";
 import FilterSelect from "../shared/search/FilterSelect";
 import DeletedToggle from "./DeletedToggle";
 
@@ -12,7 +12,7 @@ interface ClientFiltersProps {
   statuses: Option[];
   managers: Option[];
   applications: Option[];
-  /** Скільки фільтрів увімкнено: від цього залежить підпис і те, чи блок розкрито. */
+  /** Скільки фільтрів увімкнено: число в підписі кнопки. */
   activeCount: number;
   /** Лише власник бачить видалених клієнтів. */
   canSeeDeleted: boolean;
@@ -20,7 +20,7 @@ interface ClientFiltersProps {
 
 const toOptions = (list: Option[]) => list.map((item) => ({ value: item.id, label: item.name }));
 
-/** Фільтри списку клієнтів за статусом, менеджером і застосуванням, згорнуті в один блок. */
+/** Фільтри списку клієнтів за статусом, менеджером і застосуванням, у вікні «Фільтри». */
 export default function ClientFilters({
   statuses,
   managers,
@@ -29,31 +29,26 @@ export default function ClientFilters({
   canSeeDeleted,
 }: ClientFiltersProps) {
   return (
-    <Disclosure
-      summary={activeCount > 0 ? `Фільтри · ${activeCount}` : "Фільтри"}
-      defaultOpen={activeCount > 0}
-    >
-      <div className="grid gap-4 sm:grid-cols-3">
-        <FilterSelect
-          paramName={CLIENT_LIST_PARAMS.status}
-          label="Статус"
-          allLabel="Усі статуси"
-          options={toOptions(statuses)}
-        />
-        <FilterSelect
-          paramName={CLIENT_LIST_PARAMS.manager}
-          label="Менеджер"
-          allLabel="Усі менеджери"
-          options={toOptions(managers)}
-        />
-        <FilterSelect
-          paramName={CLIENT_LIST_PARAMS.application}
-          label="Застосування"
-          allLabel="Усі застосування"
-          options={toOptions(applications)}
-        />
-        {canSeeDeleted ? <DeletedToggle /> : null}
-      </div>
-    </Disclosure>
+    <FiltersButton activeCount={activeCount}>
+      <FilterSelect
+        paramName={CLIENT_LIST_PARAMS.status}
+        label="Статус"
+        allLabel="Усі статуси"
+        options={toOptions(statuses)}
+      />
+      <FilterSelect
+        paramName={CLIENT_LIST_PARAMS.manager}
+        label="Менеджер"
+        allLabel="Усі менеджери"
+        options={toOptions(managers)}
+      />
+      <FilterSelect
+        paramName={CLIENT_LIST_PARAMS.application}
+        label="Застосування"
+        allLabel="Усі застосування"
+        options={toOptions(applications)}
+      />
+      {canSeeDeleted ? <DeletedToggle /> : null}
+    </FiltersButton>
   );
 }

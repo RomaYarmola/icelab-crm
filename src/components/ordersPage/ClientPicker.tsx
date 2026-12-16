@@ -148,10 +148,9 @@ export default function ClientPicker({
       ) : (
         <Text variant="muted">
           Немає в списку?{" "}
-          <MainLink href="/clients/new" isExternal className="inline-flex min-h-11 items-center">
+          <MainLink href="/clients/new" className="inline-flex min-h-11 items-center">
             Створити нового клієнта
-          </MainLink>{" "}
-          (відкриється в новій вкладці).
+          </MainLink>
         </Text>
       )}
     </div>

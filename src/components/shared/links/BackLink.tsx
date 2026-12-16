@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 import ChevronIcon from "../icons/ChevronIcon";
+import { useIsInRouteModal } from "../modal/modalContext";
 
 interface BackLinkProps {
   href: string;
@@ -13,9 +16,11 @@ interface BackLinkProps {
 /**
  * Посилання «назад» зверху екрана: стрілка-значок і назва попереднього екрана. Висота 44 px, при
  * наведенні біле тло. Лівий відступ від'ємний, щоб кінчик стрілки стояв рівно з лівим краєм
- * вмісту екрана (у значка є власні поля).
+ * вмісту екрана (у значка є власні поля). У вікні за адресою (D320) не показується: там є «Закрити».
  */
 export default function BackLink({ href, children, className }: BackLinkProps) {
+  const isInRouteModal = useIsInRouteModal();
+  if (isInRouteModal) return null;
   return (
     <Link
       href={href}
