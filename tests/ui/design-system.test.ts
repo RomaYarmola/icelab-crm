@@ -497,9 +497,7 @@ describe("курсор і фокус", () => {
     for (const file of [
       "src/components/ordersPage/OrderFilters.tsx",
       "src/components/clientsPage/ClientFilters.tsx",
-      "src/components/auditPage/AuditFilters.tsx",
       "src/components/paymentsPage/StatementFilters.tsx",
-      "src/components/boxesPage/BoxesPageContent.tsx",
     ]) {
       expect(read(file), file).toContain("<FiltersButton");
     }
@@ -549,6 +547,37 @@ describe("курсор і фокус", () => {
       expect(read(file), file).toContain("getInitial(");
       expect(read(file), file).not.toContain(".slice(0, 1)");
     }
+  });
+
+  it("Панель над списком як у прототипі (D344)", () => {
+    const toolbar = read("src/components/shared/search/ListToolbar.tsx");
+    // Один рядок від планшета; на телефоні значок фільтрів у полі пошуку.
+    expect(toolbar).toContain("md:flex-row md:flex-wrap");
+    expect(toolbar).toContain("<FiltersAsIcon>");
+    expect(toolbar).toContain("<SearchWithInset>");
+    expect(read("src/components/shared/search/FiltersButton.tsx")).toContain(
+      "useContext(FiltersTriggerContext)",
+    );
+    expect(read("src/components/shared/search/SearchField.tsx")).toContain("max-md:pr-21");
+    for (const file of [
+      "src/components/ordersPage/OrdersPageContent.tsx",
+      "src/components/clientsPage/ClientsPageContent.tsx",
+    ]) {
+      expect(read(file), file).toContain("filters={");
+    }
+    // Бокси: один список «Усі статуси» з типами групою, «Згенерувати» в «⋯» на телефоні.
+    const boxes = read("src/components/boxesPage/BoxesPageContent.tsx");
+    expect(boxes).toContain("<BoxStatusFilter");
+    expect(boxes).not.toContain("<FiltersButton");
+    expect(boxes).toContain("<PageMenu>");
+    expect(read("src/components/boxesPage/BoxStatusFilter.tsx")).toContain('group: "Тип бокса"');
+    expect(read("src/components/shared/customizedSelect/CustomizedSelect.tsx")).toContain(
+      "startsGroup",
+    );
+    // Журнал: фільтри видно одразу, без вікна.
+    const audit = read("src/components/auditPage/AuditFilters.tsx");
+    expect(audit).not.toContain("FiltersButton");
+    expect(audit).toContain("grid grid-cols-2");
   });
 
   it("решта вікон і невеликих блоків прототипу (D321)", () => {

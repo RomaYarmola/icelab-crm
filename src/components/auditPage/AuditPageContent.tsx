@@ -1,11 +1,6 @@
 import type { LoadMoreAuditResult } from "@/app/(app)/audit/actions";
 import type { AuditPage } from "@/server/audit";
-import {
-  type AuditListFilters,
-  countActiveAuditFilters,
-  hasActiveAuditSearch,
-  toAuditQuery,
-} from "@/utils/auditParams";
+import { type AuditListFilters, hasActiveAuditSearch, toAuditQuery } from "@/utils/auditParams";
 import EmptyState from "../shared/emptyState/EmptyState";
 import HistoryIcon from "../shared/icons/HistoryIcon";
 import ListToolbar from "../shared/search/ListToolbar";
@@ -46,14 +41,10 @@ export default function AuditPageContent({
       </Notification>
       <ListToolbar
         controlsId={AUDIT_CONTROLS_ID}
+        isSearchOwnRow
         search={<SearchField label="Пошук у журналі" placeholder="№ замовлення або код" />}
       >
-        <AuditFilters
-          actors={actors}
-          activeCount={countActiveAuditFilters(filters)}
-          dateFrom={filters.dateFrom}
-          dateTo={filters.dateTo}
-        />
+        <AuditFilters actors={actors} dateFrom={filters.dateFrom} dateTo={filters.dateTo} />
       </ListToolbar>
       <AuditList
         // Новий пошук чи фільтр: список починається спочатку, довантажені раніше записи зникають.

@@ -2,7 +2,9 @@
 
 import { Suspense, useState } from "react";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
+import FiltersButton from "../shared/search/FiltersButton";
 import FilterSelect from "../shared/search/FilterSelect";
+import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import Text from "../shared/texts/Text";
 
@@ -14,9 +16,16 @@ export default function SearchDemo() {
   const [isLoading, setIsLoading] = useState(false);
 
   return (
-    <div className="flex max-w-sm flex-col gap-4">
+    <div className="flex max-w-xl flex-col gap-4">
       <Suspense>
-        <SearchField label="Пошук" placeholder="Код, назва, телефон або контакт" />
+        <ListToolbar
+          search={<SearchField label="Пошук" placeholder="Код, назва, телефон або контакт" />}
+          filters={
+            <FiltersButton activeCount={0}>
+              <Text variant="muted">Поля фільтрів списку.</Text>
+            </FiltersButton>
+          }
+        />
         <FilterSelect
           paramName="demo-status"
           label="Статус"
@@ -24,12 +33,15 @@ export default function SearchDemo() {
           options={[
             { value: "active", label: "Активний" },
             { value: "paused", label: "Пауза" },
+            { value: "small", label: "Малий 19 л", group: "Тип" },
+            { value: "long", label: "Довгий 46 л", group: "Тип" },
           ]}
         />
       </Suspense>
       <Text variant="muted">
         Пошук запускається через 300 мс після останньої літери або за Enter, стан лежить в адресі
-        сторінки.
+        сторінки. На телефоні «Фільтри» значком у полі пошуку (D344); пункти списку можна ділити на
+        групи.
       </Text>
       <LoadMoreButton
         isLoading={isLoading}
