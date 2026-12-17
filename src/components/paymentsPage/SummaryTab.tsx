@@ -1,6 +1,7 @@
 "use client";
 
 import type { MonthSummary, SummaryTotals } from "@/server/month-summary";
+import { getInitial } from "@/utils/initials";
 import { formatMoney } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
 import { PAYMENT_PARAMS } from "@/utils/paymentParams";
@@ -99,7 +100,7 @@ export default function SummaryTab({ summary, month }: { summary: MonthSummary; 
               {summary.clients.map((row) => (
                 <RowItem
                   key={row.clientId}
-                  avatar={row.clientName.slice(0, 1)}
+                  avatar={getInitial(row.clientName)}
                   title={row.clientName}
                   code={row.clientCode}
                   lines={[

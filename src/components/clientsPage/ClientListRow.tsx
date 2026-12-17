@@ -1,4 +1,5 @@
 import type { ClientListItem } from "@/server/client-views";
+import { getInitial } from "@/utils/initials";
 import { formatPhone } from "@/utils/phone";
 import { todayIso } from "@/utils/isoDate";
 import { dayLabel, formatKgPlain } from "@/utils/productionView";
@@ -30,7 +31,7 @@ export default function ClientListRow({ client }: { client: ClientListItem }) {
   return (
     <RowItem
       href={`/clients/${client.id}`}
-      avatar={client.name.slice(0, 1)}
+      avatar={getInitial(client.name)}
       title={client.name}
       code={client.code}
       lines={details ? [details] : []}

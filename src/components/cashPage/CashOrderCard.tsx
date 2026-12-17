@@ -4,13 +4,15 @@ import { CASH_RECEIVING_STATUSES, reversalBlockedHint } from "@/server/cash-rule
 import { formatMoney } from "@/utils/formatNumber";
 import { formatIsoDate } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
-import StatusChip from "../shared/chips/StatusChip";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import ModalButton from "../shared/modal/ModalButton";
 import CashIcon from "../shared/icons/CashIcon";
 import PlusIcon from "../shared/icons/PlusIcon";
+import HistoryIcon from "../shared/icons/HistoryIcon";
+import OrdersIcon from "../shared/icons/OrdersIcon";
 import RowItem from "../shared/rowList/RowItem";
+import RowMenu, { type RowMenuItem } from "../shared/rowList/RowMenu";
 import CashEntryForm from "./CashEntryForm";
 import type { CashActions } from "./cashTypes";
 import ReverseEntryForm from "./ReverseEntryForm";
@@ -56,29 +58,34 @@ export default function CashOrderCard({
   const settled = order.status === "paid" || order.status === "closed";
   const hasActiveEntries = order.entries.some((entry) => !entry.isReversed);
 
-  const entries =
-    order.entries.length > 0 ? (
-      <ul className="flex flex-col gap-1" aria-label="Записи готівки">
-        {order.entries.map((entry) => (
-          <li key={entry.id} className="flex flex-col gap-1">
-            <Text as="span" variant="muted">
-              {formatIsoDate(entry.receivedOn)} · {entry.receivedBy}
-              {entry.enteredVia === "driver_bot" ? " (через бот)" : ""} ·{" "}
-              <span className={entry.isReversed ? "line-through" : "font-semibold text-navy"}>
-                {money(entry.sumReceived)}
-              </span>
-              {entry.note ? ` · ${entry.note}` : ""}
-            </Text>
-            {entry.isReversed ? (
-              <Text variant="error">Сторновано: {entry.reversalReason}</Text>
-            ) : null}
-            {canReverse && !entry.isReversed && !settled ? (
-              <ReverseEntryForm entryId={entry.id} action={actions.reverse} />
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    ) : null;
+  // Записи готівки рядками під сумами, як у прототипі; сторно кожного запису в меню «⋯» (D343).
+  const entryLines = order.entries.map((entry) => (
+    <span key={entry.id} className={entry.isReversed ? "text-grey-muted" : undefined}>
+      {formatIsoDate(entry.receivedOn)} · {entry.receivedBy}
+      {entry.enteredVia === "driver_bot" ? " (через бот)" : ""} ·{" "}
+      <b className={entry.isReversed ? "font-semibold line-through" : "font-semibold text-navy"}>
+        {money(entry.sumReceived)}
+      </b>
+      {entry.note ? ` · ${entry.note}` : ""}
+      {entry.isReversed ? ` · сторновано: ${entry.reversalReason}` : ""}
+    </span>
+  ));
+  const reversible =
+    canReverse && !settled ? order.entries.filter((entry) => !entry.isReversed) : [];
+  const menuItems: RowMenuItem[] = [
+    { label: "Відкрити замовлення", icon: <OrdersIcon />, href: `/orders/${order.id}` },
+    ...reversible.map((entry, index): RowMenuItem => ({
+      label: `Сторно: ${formatIsoDate(entry.receivedOn)} · ${money(entry.sumReceived)}`,
+      icon: <HistoryIcon />,
+      isDanger: true,
+      hasSeparator: index === 0,
+      modal: {
+        title: "Сторно запису готівки",
+        subtitle: `${formatIsoDate(entry.receivedOn)} · ${money(entry.sumReceived)}`,
+        content: <ReverseEntryForm entryId={entry.id} action={actions.reverse} />,
+      },
+    })),
+  ];
 
   return (
     <RowItem
@@ -92,8 +99,9 @@ export default function CashOrderCard({
           До сплати <b className="font-semibold text-navy">{money(order.amountDue)}</b> · прийнято{" "}
           <b className="font-semibold text-navy">{money(order.receivedSum)}</b>
         </>,
+        ...entryLines,
       ]}
-      // Залишок червоним з мінусом і «Прийняти оплату» праворуч у рядку, як у прототипі (D327).
+      // Залишок червоним з мінусом, одна мітка оплати, «Прийняти оплату» на всю ширину картки (D343).
       end={{
         value:
           remaining > 0 ? (
@@ -104,37 +112,35 @@ export default function CashOrderCard({
         caption: "лишилось",
       }}
       side={
-        <>
-          <StatusChip status={order.status} />
-          <Tag
-            variant={
-              order.isPaid || order.paidManually ? "green" : order.isPartial ? "amber" : "red"
-            }
-          >
-            {paymentLabel(order)}
-          </Tag>
-          {canAccept ? (
-            <ModalButton
-              label="Прийняти оплату"
-              title="Прийняти оплату готівкою"
-              subtitle={`${order.clientName} · № ${order.number ?? "—"}`}
-              buttonVariant="fill"
-              buttonSize="sm"
-              icon={<PlusIcon className="size-4" />}
-            >
-              <CashEntryForm
-                // Після запису форма оновлюється: сума за замовчуванням дорівнює новому залишку.
-                key={`${order.id}-${order.remainingSum}`}
-                orderId={order.id}
-                remainingSum={order.remainingSum}
-                action={actions.record}
-              />
-            </ModalButton>
-          ) : null}
-        </>
+        <Tag
+          variant={order.isPaid || order.paidManually ? "green" : order.isPartial ? "amber" : "red"}
+        >
+          {paymentLabel(order)}
+        </Tag>
       }
+      action={
+        canAccept ? (
+          <ModalButton
+            label="Прийняти оплату"
+            title="Прийняти оплату готівкою"
+            subtitle={`${order.clientName} · № ${order.number ?? "—"}`}
+            buttonVariant="fill"
+            buttonSize="sm"
+            icon={<PlusIcon className="size-4" />}
+          >
+            <CashEntryForm
+              // Після запису форма оновлюється: сума за замовчуванням дорівнює новому залишку.
+              key={`${order.id}-${order.remainingSum}`}
+              orderId={order.id}
+              remainingSum={order.remainingSum}
+              action={actions.record}
+            />
+          </ModalButton>
+        ) : null
+      }
+      menu={<RowMenu items={menuItems} />}
       below={
-        entries || order.paidManually || (canReverse && settled && hasActiveEntries) ? (
+        order.paidManually || (canReverse && settled && hasActiveEntries) ? (
           <div className="flex flex-col gap-3">
             {order.paidManually ? (
               <Text variant="muted">
@@ -142,7 +148,6 @@ export default function CashOrderCard({
                 входить у «Мало надійти» та «Різницю».
               </Text>
             ) : null}
-            {entries}
             {canReverse && settled && hasActiveEntries ? (
               <Text variant="muted">{reversalBlockedHint(order.status)}</Text>
             ) : null}

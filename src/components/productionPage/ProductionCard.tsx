@@ -5,7 +5,7 @@ import { cn } from "@/utils/cn";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import type { ProductionCard as ProductionCardData } from "@/server/production";
 import { formatPhone } from "@/utils/phone";
-import { mapRouteUrl, mapSearchUrl, telHref } from "@/utils/mapLinks";
+import { mapRouteUrl, telHref } from "@/utils/mapLinks";
 import { parseDecimal } from "@/utils/orderMath";
 import { describeBoxes, formatKgPlain } from "@/utils/productionView";
 import ButtonLink from "../shared/buttons/ButtonLink";
@@ -21,7 +21,7 @@ import TruckIcon from "../shared/icons/TruckIcon";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import ProductionCardActions from "./ProductionCardActions";
-import ProductionEditForm from "./ProductionEditForm";
+import ProductionMenu from "./ProductionMenu";
 import type { ProductionActions } from "./productionTypes";
 import { withoutMethodName } from "@/utils/delivery";
 import { getCardClassName } from "@/components/shared/cards/cardStyles";
@@ -135,7 +135,18 @@ export default function ProductionCard({
           <h3 className={cn("min-w-0 break-words text-navy", wall ? "text-wall-title" : "text-h3")}>
             {card.clientName}
           </h3>
-          {highlighted ? <Tag variant="green">Нове</Tag> : null}
+          <span className="flex shrink-0 items-center gap-1">
+            {highlighted ? <Tag variant="green">Нове</Tag> : null}
+            {wall ? null : (
+              <ProductionMenu
+                card={card}
+                canWork={canWork}
+                canEdit={canEdit}
+                showMap
+                actions={actions}
+              />
+            )}
+          </span>
         </div>
         <Text as="span" variant="muted">
           {[card.clientCode, `№ ${card.number ?? "—"}`, showLocation ? card.locationName : null]
@@ -221,7 +232,8 @@ export default function ProductionCard({
       ) : null}
 
       {!wall && (callHref || card.mapQuery) ? (
-        <div className="grid grid-cols-2 gap-2">
+        // Дві кнопки порівну на всю ширину, як у прототипі; «Карта» в меню «⋯» (D343).
+        <div className="flex gap-2 *:flex-1">
           {callHref ? (
             <a href={callHref} className={outline}>
               <PhoneIcon className="size-4" />
@@ -229,16 +241,10 @@ export default function ProductionCard({
             </a>
           ) : null}
           {card.mapQuery ? (
-            <>
-              <a href={mapRouteUrl(card.mapQuery)} className={outline}>
-                <TruckIcon className="size-4" />
-                Маршрут
-              </a>
-              <a href={mapSearchUrl(card.mapQuery)} className={outline}>
-                <PinIcon className="size-4" />
-                Карта
-              </a>
-            </>
+            <a href={mapRouteUrl(card.mapQuery)} className={outline}>
+              <TruckIcon className="size-4" />
+              Маршрут
+            </a>
           ) : null}
         </div>
       ) : null}
@@ -249,31 +255,7 @@ export default function ProductionCard({
       </div>
 
       {!wall && canWork ? (
-        <div className="flex flex-col gap-3">
-          <ProductionCardActions
-            orderId={card.id}
-            status={card.status}
-            canReturn={canEdit}
-            action={actions.transition}
-          />
-          {canEdit ? (
-            <ProductionEditForm
-              orderId={card.id}
-              kgToProduce={formatKgPlain(toProduce)}
-              lines={
-                several
-                  ? card.iceLines.map((line) => ({
-                      iceTypeId: line.iceTypeId ?? "",
-                      name: line.iceTypeName ?? "Лід",
-                      kgToProduce: formatKgPlain(parseDecimal(line.kgToProduce)),
-                    }))
-                  : undefined
-              }
-              comment={card.comment}
-              action={actions.updateOrder}
-            />
-          ) : null}
-        </div>
+        <ProductionCardActions orderId={card.id} status={card.status} action={actions.transition} />
       ) : null}
     </li>
   );

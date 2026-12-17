@@ -481,16 +481,19 @@ describe("курсор і фокус", () => {
       "src/components/pricesPage/ProductsSection.tsx",
       "src/components/directoriesPage/DirectoriesContent.tsx",
       "src/components/cashPage/CashOrderCard.tsx",
-      "src/components/cashPage/ReverseEntryForm.tsx",
       "src/components/paymentsPage/QueueTab.tsx",
       "src/components/npPage/NpSettingsContent.tsx",
       "src/components/financePage/FinancePageContent.tsx",
       "src/components/financePage/MonthPageContent.tsx",
       "src/components/auditPage/AuditEntryCard.tsx",
-      "src/components/productionPage/ProductionEditForm.tsx",
     ]) {
       expect(read(file), file).toContain("<ModalButton");
     }
+    // Рідкісні дії рядка відкривають вікно з меню «⋯» (D343).
+    expect(read("src/components/cashPage/CashOrderCard.tsx")).toContain("<ReverseEntryForm");
+    expect(read("src/components/productionPage/ProductionMenu.tsx")).toContain(
+      "<ProductionEditForm",
+    );
     for (const file of [
       "src/components/ordersPage/OrderFilters.tsx",
       "src/components/clientsPage/ClientFilters.tsx",
@@ -505,6 +508,44 @@ describe("курсор і фокус", () => {
       "src/components/boxesPage/BoxesPageContent.tsx",
     ]) {
       expect(read(file), file).toContain("<Fab");
+    }
+  });
+
+  it("Рядок і картка списку як у прототипі (D343)", () => {
+    const item = read("src/components/shared/rowList/RowItem.tsx");
+    // Головна дія на всю ширину картки, «⋯» у правому верхньому куті картки.
+    expect(item).toContain("action?: ReactNode");
+    expect(item).toContain("menu?: ReactNode");
+    expect(item).toContain("*:min-h-11 *:flex-1");
+    expect(item).toContain("absolute top-3 right-3");
+    const menu = read("src/components/shared/rowList/RowMenu.tsx");
+    expect(menu).toContain('aria-haspopup="menu"');
+    expect(menu).toContain("<Popup");
+    expect(menu).toContain("ModalCloseContext");
+    for (const file of [
+      "src/components/paymentsPage/QueueTab.tsx",
+      "src/components/cashPage/CashOrderCard.tsx",
+      "src/components/usersPage/UsersList.tsx",
+      "src/components/shipmentsPage/ShipmentDayList.tsx",
+      "src/components/productionPage/ProductionMenu.tsx",
+    ]) {
+      expect(read(file), file).toContain("<RowMenu");
+    }
+    // Один підпис «Зіставити», без «· є підказки».
+    expect(read("src/components/paymentsPage/QueueTab.tsx")).not.toContain("є підказки");
+    // Накладні: мітка стану накладної, а не статусу замовлення.
+    const shipments = read("src/components/shipmentsPage/ShipmentDayList.tsx");
+    expect(shipments).toContain('"Без ТТН"');
+    expect(shipments).toContain('"Потрібна дія"');
+    expect(shipments).not.toContain("ORDER_STATUS_LABELS");
+    // Кружечок з першою літерою чи цифрою, без розділових знаків.
+    for (const file of [
+      "src/components/clientsPage/ClientListRow.tsx",
+      "src/components/usersPage/UsersList.tsx",
+      "src/components/paymentsPage/DebtsTab.tsx",
+    ]) {
+      expect(read(file), file).toContain("getInitial(");
+      expect(read(file), file).not.toContain(".slice(0, 1)");
     }
   });
 
@@ -545,19 +586,23 @@ describe("курсор і фокус", () => {
     expect(debts).toContain("За терміном");
     expect(debts).toContain("Борг: ${debt.clientName}");
     expect(read("src/components/usersPage/UsersPageContent.tsx")).toContain("<FilterChips");
-    expect(read("src/components/usersPage/UsersList.tsx")).toContain('title="Новий пароль"');
+    expect(read("src/components/usersPage/UsersList.tsx")).toContain('title: "Новий пароль"');
     expect(read("src/components/intakePage/IntakeContent.tsx")).toContain("<TelegramCodeButton");
     const month = read("src/components/financePage/MonthPageContent.tsx");
     expect(month).toContain("<ScopeEntries");
     expect(month).not.toContain("Суми: ");
     const shipments = read("src/components/shipmentsPage/ShipmentDayList.tsx");
     expect(shipments).toContain("Готово: створено ${createdCount} ТТН");
-    expect(shipments).toContain('title="Дані отримувача"');
+    // Дані отримувача у вікні «Виправити» рядка (D343).
+    expect(shipments).toContain('title="Що виправити"');
+    expect(shipments).toContain("<RecipientForm");
     for (const route of ["(.)scan", "(.)clients/[id]"]) {
       expect(read(`src/app/(app)/@modal/${route}/page.tsx`)).toContain("<RouteModal");
     }
     // Кружечок з літерою один на всі екрани.
-    expect(read("src/components/shared/rowList/RowItem.tsx")).toContain("<Avatar>");
+    expect(read("src/components/shared/rowList/RowItem.tsx")).toContain(
+      "<Avatar tone={avatarTone}>",
+    );
   });
 
   it("група 4: ролі й доступ, історія експорту, план/факт (D322)", () => {

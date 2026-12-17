@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getInitial } from "@/utils/initials";
 import { DELIVERY_METHOD_LABELS, PAYMENT_KIND_INLINE_LABELS } from "@/constants/orders";
 import type { ClientDebt } from "@/server/payment-views";
 import {
@@ -120,7 +121,7 @@ function DebtCard({
   return (
     <Card as="li" className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <Avatar>{debt.clientName.slice(0, 1)}</Avatar>
+        <Avatar>{getInitial(debt.clientName)}</Avatar>
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="font-semibold break-words text-navy">{debt.clientName}</p>
           <Text as="span" variant="muted">

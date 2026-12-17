@@ -88,6 +88,7 @@ export function ReasonForm({
   button,
   loadingText,
   hint,
+  isBare = false,
 }: {
   paymentId: string;
   action: FormAction;
@@ -95,25 +96,32 @@ export function ReasonForm({
   button: string;
   loadingText: string;
   hint?: string;
+  /** Без розкривного рядка: форма вже у вікні з меню «⋯» картки (D343). */
+  isBare?: boolean;
 }) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
-  return (
+  const form = (
+    <Form action={formAction}>
+      <input type="hidden" name="paymentId" value={paymentId} />
+      <CustomizedInput
+        name="reason"
+        label="Причина"
+        autoComplete="off"
+        defaultValue={state.values?.reason ?? ""}
+        hint={hint}
+        required
+      />
+      <FormMessage state={state} />
+      <MainButton type="submit" variant="outline" isLoading={isPending} loadingText={loadingText}>
+        {button}
+      </MainButton>
+    </Form>
+  );
+  return isBare ? (
+    form
+  ) : (
     <Disclosure variant="plain" summary={summary}>
-      <Form action={formAction}>
-        <input type="hidden" name="paymentId" value={paymentId} />
-        <CustomizedInput
-          name="reason"
-          label="Причина"
-          autoComplete="off"
-          defaultValue={state.values?.reason ?? ""}
-          hint={hint}
-          required
-        />
-        <FormMessage state={state} />
-        <MainButton type="submit" variant="outline" isLoading={isPending} loadingText={loadingText}>
-          {button}
-        </MainButton>
-      </Form>
+      {form}
     </Disclosure>
   );
 }
