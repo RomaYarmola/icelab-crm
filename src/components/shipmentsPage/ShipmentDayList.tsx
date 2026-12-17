@@ -4,20 +4,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ShipmentStepResult } from "@/app/(app)/shipments/actions";
-import { ORDER_STATUS_LABELS, type OrderStatus } from "@/constants/constants";
 import type { ShipmentDayRow } from "@/server/np/shipment-day";
 import MainButton from "../shared/buttons/MainButton";
 import CheckboxMark from "../shared/customizedInput/CheckboxMark";
 import ParcelIcon from "../shared/icons/ParcelIcon";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
+import RowMenu, { type RowMenuItem } from "../shared/rowList/RowMenu";
+import OrdersIcon from "../shared/icons/OrdersIcon";
+import PencilIcon from "../shared/icons/PencilIcon";
 import StatPills from "../shared/chips/StatPills";
 import DownloadIcon from "../shared/icons/DownloadIcon";
 import TickIcon from "../shared/icons/TickIcon";
 import StepStrip from "../shared/steps/StepStrip";
 import { todayIso } from "@/utils/isoDate";
 import { pluralUk } from "@/utils/plural";
-import Tag from "../shared/chips/Tag";
+import Tag, { type TagVariant } from "../shared/chips/Tag";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import Modal from "../shared/modal/Modal";
@@ -40,8 +42,8 @@ interface ShipmentDayListProps {
  * Список замовлень Нової Пошти на день з галочками. «Створити ТТН для обраних» веде чергу сам: по
  * одному замовленню на запит, двоє одночасно, зі смугою прогресу; помилка одного не зупиняє решту.
  * Підтвердження «Створити N ТТН» і результат «Готово: створено N ТТН» вікнами, як у прототипі
- * (D321); у вікні результату «Стікери одним PDF». Рядок без телефону одержувача має «Дані
- * отримувача» вікном.
+ * (D321); у вікні результату «Стікери одним PDF». Рядок, де ТТН не створиться, має мітку «Потрібна
+ * дія» й кнопку «Виправити»: у вікні пояснення, «Дані отримувача» й «Підібрати адресу» (D343).
  */
 export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps) {
   const router = useRouter();
@@ -195,7 +197,8 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
       />
       {/* Один рядок, як у прототипі (D328): ліворуч вибір, праворуч дії й перемикач вигляду. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* На телефоні кнопки на всю ширину, як у прототипі (D343). */}
+        <div className="flex flex-wrap items-center gap-2.5 empty:hidden max-md:w-full max-md:*:flex-1">
           {selectable.length > 0 ? (
             <MainButton
               variant="outline"
@@ -216,7 +219,7 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
             </MainButton>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 max-md:w-full max-md:*:flex-1">
           {selected.size > 0 ? (
             <MainButton
               size="sm"
@@ -244,7 +247,10 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
           >
             {`Стікери одним PDF (${stickerIds.length})`}
           </MainButton>
-          <div id={SHIPMENTS_CONTROLS_ID} className="flex items-center empty:hidden" />
+          <div
+            id={SHIPMENTS_CONTROLS_ID}
+            className="flex items-center empty:hidden max-md:hidden"
+          />
         </div>
       </div>
       {stickerState.status === "error" ? (
@@ -385,12 +391,30 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
 
       <RowList label="Відправки Новою Поштою" storageKey="ttn" switchSlotId={SHIPMENTS_CONTROLS_ID}>
         {rows.map((row) => {
-          const status = row.shipment
-            ? row.shipment.statusLabel
-            : ORDER_STATUS_LABELS[row.status as OrderStatus];
+          const ttn = row.shipment?.ttnNumber;
           const isReturning =
             row.shipment && ["refused", "returning", "returned"].includes(row.shipment.status);
-          const hasError = Boolean(row.shipment?.errorText && !row.shipment.ttnNumber);
+          const hasError = Boolean(row.shipment?.errorText && !ttn);
+          const needsAction = !ttn && (hasError || row.blockers.length > 0);
+          // Мітка стану накладної, а не статусу замовлення (D343), як у прототипі.
+          const tag: { label: string; variant: TagVariant } = ttn
+            ? { label: row.shipment!.statusLabel, variant: isReturning ? "red" : "green" }
+            : needsAction
+              ? { label: "Потрібна дія", variant: "red" }
+              : { label: "Без ТТН", variant: "amber" };
+          const problem = hasError ? row.shipment!.errorText : row.blockers[0];
+          const menuItems: RowMenuItem[] = [
+            { label: "Відкрити замовлення", icon: <OrdersIcon />, href: `/orders/${row.orderId}` },
+            ...(row.shipment && ttn
+              ? [
+                  {
+                    label: "Стікер PDF",
+                    icon: <DownloadIcon />,
+                    href: `/api/shipments/${row.shipment.id}/sticker`,
+                  },
+                ]
+              : []),
+          ];
           return (
             <RowItem
               key={row.orderId}
@@ -410,72 +434,78 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
               avatar={row.selectable ? undefined : <ParcelIcon className="size-4.5" />}
               title={row.clientName}
               code={row.number ? `№ ${row.number}` : undefined}
-              // Куди, вага й місця жирним одним рядком, під ним одержувач (D328).
+              // Куди, вага й місця жирним одним рядком; ТТН або коротко, чому не створиться (D343).
               lines={[
                 <b key="where" className="font-semibold text-navy">
                   {row.addressText} · {row.weightKg.toLocaleString("uk-UA")} кг · {row.seats}{" "}
                   {pluralUk(row.seats, ["місце", "місця", "місць"])}
                 </b>,
-                ...(row.recipient ? [row.recipient] : []),
-                ...(row.shipment?.ttnNumber
+                ...(ttn
                   ? [
-                      <b key="ttn" className="font-semibold text-navy">
-                        ТТН {row.shipment.ttnNumber}
-                      </b>,
+                      <span key="ttn">
+                        ТТН <b className="font-semibold text-navy">{ttn}</b>
+                      </span>,
+                    ]
+                  : []),
+                ...(needsAction && problem
+                  ? [
+                      <span key="problem" className="text-red-error">
+                        {problem}
+                      </span>,
+                    ]
+                  : []),
+                ...(isReturning
+                  ? [
+                      <span key="returning" className="text-red-error">
+                        Посилка повертається або одержувач відмовився. Зв’яжіться з клієнтом.
+                      </span>,
                     ]
                   : []),
               ]}
-              side={
-                <Tag
-                  variant={
-                    hasError || isReturning ? "red" : row.shipment?.ttnNumber ? "green" : "amber"
-                  }
-                >
-                  {status}
-                </Tag>
-              }
-              below={
-                hasError || isReturning || row.blockers.length > 0 ? (
-                  <div className="flex flex-col gap-2">
-                    {hasError ? (
-                      <Notification variant="error">{row.shipment!.errorText}</Notification>
-                    ) : null}
-                    {isReturning ? (
-                      <Notification variant="warning">
-                        Посилка повертається або одержувач відмовився. Зв’яжіться з клієнтом.
-                      </Notification>
-                    ) : null}
-                    {row.needsPhone && actions.saveRecipient ? (
-                      <ModalButton
-                        label="Дані отримувача"
-                        title="Дані отримувача"
-                        subtitle={`${row.clientName}${row.number ? ` · № ${row.number}` : ""}`}
-                        buttonSize="sm"
-                        className="self-start"
-                      >
+              side={<Tag variant={tag.variant}>{tag.label}</Tag>}
+              action={
+                needsAction ? (
+                  <ModalButton
+                    label="Виправити"
+                    title="Що виправити"
+                    subtitle={`${row.clientName}${row.number ? ` · № ${row.number}` : ""}`}
+                    buttonVariant="fill"
+                    buttonSize="sm"
+                    icon={<PencilIcon className="size-4" />}
+                  >
+                    <div className="flex flex-col gap-3">
+                      {hasError ? (
+                        <Notification variant="error">{row.shipment!.errorText}</Notification>
+                      ) : null}
+                      {row.blockers.length > 0 ? (
+                        <Notification variant={row.needsAddress ? "warning" : "info"}>
+                          {row.blockers.length > 1 ? (
+                            <ul className="flex list-disc flex-col gap-1 pl-5">
+                              {row.blockers.map((blocker) => (
+                                <li key={blocker}>{blocker}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            row.blockers[0]
+                          )}
+                          {row.needsAddress ? (
+                            <Link
+                              href={`/clients/${row.clientId}?tab=addresses`}
+                              className="mt-2 block font-semibold underline"
+                            >
+                              Підібрати адресу
+                            </Link>
+                          ) : null}
+                        </Notification>
+                      ) : null}
+                      {row.needsPhone && actions.saveRecipient ? (
                         <RecipientForm action={actions.saveRecipient} row={row} />
-                      </ModalButton>
-                    ) : null}
-                    {row.blockers.length > 0 ? (
-                      <Notification variant={row.needsAddress ? "warning" : "info"}>
-                        <ul className="flex list-disc flex-col gap-1 pl-5">
-                          {row.blockers.map((blocker) => (
-                            <li key={blocker}>{blocker}</li>
-                          ))}
-                        </ul>
-                        {row.needsAddress ? (
-                          <Link
-                            href={`/clients/${row.clientId}?tab=addresses`}
-                            className="mt-2 inline-block font-semibold underline"
-                          >
-                            Підібрати адресу
-                          </Link>
-                        ) : null}
-                      </Notification>
-                    ) : null}
-                  </div>
+                      ) : null}
+                    </div>
+                  </ModalButton>
                 ) : null
               }
+              menu={<RowMenu items={menuItems} />}
             />
           );
         })}

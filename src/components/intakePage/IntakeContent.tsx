@@ -1,4 +1,5 @@
 import { ROLE_LABELS } from "@/server/permissions";
+import { getInitial } from "@/utils/initials";
 import type { IntakeStatus } from "@/server/telegram/admin";
 import { isCaptureActive } from "@/server/telegram/settings";
 import { formatDateTime } from "@/utils/formatDate";
@@ -73,7 +74,7 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
             return (
               <RowItem
                 key={user.id}
-                avatar={user.fullName.slice(0, 1)}
+                avatar={getInitial(user.fullName)}
                 title={user.fullName}
                 lines={[
                   `${ROLE_LABELS[user.role]}${user.locationName ? ` · ${user.locationName}` : ""}`,

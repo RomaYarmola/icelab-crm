@@ -1,4 +1,5 @@
 import type { ExportHistoryItem } from "@/server/export-history";
+import { getInitial } from "@/utils/initials";
 import { formatDateTime } from "@/utils/formatDate";
 import ButtonLink from "../shared/buttons/ButtonLink";
 import Card from "../shared/cards/Card";
@@ -103,7 +104,7 @@ export default function ExportAllContent({ canSeeJournal, history }: ExportAllCo
               {history.map((item) => (
                 <RowItem
                   key={item.id}
-                  avatar={item.authorName.slice(0, 1)}
+                  avatar={getInitial(item.authorName)}
                   title={item.authorName}
                   lines={[
                     `${item.kindLabel} · ${formatDateTime(new Date(item.createdAt))}`,

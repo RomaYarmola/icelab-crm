@@ -5,7 +5,6 @@ import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
-import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 
@@ -21,24 +20,16 @@ interface ProductionEditFormProps {
 
 /**
  * Старший локації міняє «виготовити» (кг) і коментар для виробництва прямо з картки (D58): без
- * переходу на сторінку замовлення. Форма у вікні (D320), щоб не заважати основній кнопці.
+ * переходу на сторінку замовлення. Форма у вікні з меню «⋯» картки (D320, D343): кожне відкриття
+ * починається з поточних кг і коментаря.
  */
-export default function ProductionEditForm(props: ProductionEditFormProps) {
-  return (
-    <ModalButton
-      label="Змінити кг чи коментар"
-      title="Змінити кг чи коментар"
-      buttonVariant="ghost"
-      buttonSize="sm"
-      className="self-start"
-    >
-      <EditForm {...props} />
-    </ModalButton>
-  );
-}
-
-/** Стан форми всередині вікна: кожне відкриття починається з поточних кг і коментаря. */
-function EditForm({ orderId, kgToProduce, lines, comment, action }: ProductionEditFormProps) {
+export default function ProductionEditForm({
+  orderId,
+  kgToProduce,
+  lines,
+  comment,
+  action,
+}: ProductionEditFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
 
   return (

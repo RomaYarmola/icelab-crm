@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
-import Avatar from "../avatar/Avatar";
+import Avatar, { type AvatarTone } from "../avatar/Avatar";
 import { getCardClassName } from "../cards/cardStyles";
 
 interface RowItemProps {
@@ -9,6 +9,8 @@ interface RowItemProps {
   control?: ReactNode;
   /** Кружечок ліворуч: перша літера імені чи значок. */
   avatar?: ReactNode;
+  /** Колір кружечка: темний у власника, як у прототипі. Типово блакитний. */
+  avatarTone?: AvatarTone;
   /** Замість кружечка: велике число ліворуч («120 кг» у цеху). */
   lead?: ReactNode;
   title: ReactNode;
@@ -20,8 +22,16 @@ interface RowItemProps {
   lines?: ReactNode[];
   /** Сума чи кількість праворуч (у картці внизу ліворуч) і підпис під нею. */
   end?: { value: ReactNode; caption?: ReactNode };
-  /** Плашки й дії праворуч (у картці внизу під лінією). */
+  /** Плашки праворуч (у картці внизу під лінією праворуч, сума ліворуч). */
   side?: ReactNode;
+  /**
+   * Головна дія рядка («Зіставити», «Прийняти оплату», «Розпочати»): у рядку списку праворуч після
+   * плашок, у картці на всю ширину під сумою й плашками (D343), як у прототипі. Дві кнопки ділять
+   * ширину порівну.
+   */
+  action?: ReactNode;
+  /** Кнопка «⋯» з рідкісними діями (`RowMenu`): у картці в правому верхньому куті, у рядку остання. */
+  menu?: ReactNode;
   /** Що розкривається під рядком на всю ширину: поля запису, форма. */
   below?: ReactNode;
   /** Рядок веде на картку: назва стає посиланням, клікабельний увесь рядок. */
@@ -42,6 +52,7 @@ interface RowItemProps {
 export default function RowItem({
   control,
   avatar,
+  avatarTone,
   lead,
   title,
   code,
@@ -49,6 +60,8 @@ export default function RowItem({
   lines = [],
   end,
   side,
+  action,
+  menu,
   below,
   href,
   isMuted = false,
@@ -86,8 +99,14 @@ export default function RowItem({
       {/* Прапорець, дії й розкривне вище за розтягнуте посилання рядка: натискаються окремо. */}
       {control ? <span className="relative z-10 flex shrink-0 self-center">{control}</span> : null}
       {lead ? <span className="shrink-0 text-h3 tabular-nums">{lead}</span> : null}
-      {avatar ? <Avatar>{avatar}</Avatar> : null}
-      <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+      {avatar ? <Avatar tone={avatarTone}>{avatar}</Avatar> : null}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 basis-40 flex-col gap-0.5",
+          // Місце під «⋯» у правому верхньому куті картки.
+          menu && "pr-8 md:group-data-[view=list]/rows:pr-0",
+        )}
+      >
         {titleAside ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="font-semibold break-words text-navy md:group-data-[view=list]/rows:truncate">
@@ -129,7 +148,7 @@ export default function RowItem({
           </p>
         ))}
       </div>
-      {end || side ? (
+      {end || side || action ? (
         <div
           className={cn(
             "relative z-10 flex basis-full flex-wrap items-center justify-between gap-2 border-t border-grey-border pt-3",
@@ -149,7 +168,30 @@ export default function RowItem({
             </span>
           ) : null}
           {side ? <div className="flex flex-wrap items-center gap-2">{side}</div> : null}
+          {action ? (
+            <div
+              className={cn(
+                // Картка: кнопки на всю ширину, висотою 44 px, порівну.
+                "flex basis-full gap-2 *:min-h-11 *:flex-1 *:justify-center",
+                "md:group-data-[view=list]/rows:basis-auto md:group-data-[view=list]/rows:*:min-h-0",
+                "md:group-data-[view=list]/rows:*:flex-none",
+              )}
+            >
+              {action}
+            </div>
+          ) : null}
         </div>
+      ) : null}
+      {menu ? (
+        <span
+          className={cn(
+            "absolute top-3 right-3 z-10 flex",
+            "md:group-data-[view=list]/rows:static md:group-data-[view=list]/rows:shrink-0",
+            "md:group-data-[view=list]/rows:self-center",
+          )}
+        >
+          {menu}
+        </span>
       ) : null}
       {below ? <div className="relative z-10 basis-full">{below}</div> : null}
     </li>
