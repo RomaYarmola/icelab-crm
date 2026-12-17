@@ -1,10 +1,11 @@
 import { ReactNode } from "react";
 import { setLocationAction } from "@/app/(app)/location-actions";
 import { signOutAction } from "@/app/login/actions";
-import { ALL_LOCATIONS_LABEL } from "@/constants/constants";
+import { ALL_LOCATIONS_LABEL, ALL_LOCATIONS_SHORT_LABEL } from "@/constants/constants";
 import { LOCATION_SCOPED_NAV_IDS, NAV_ITEMS } from "@/constants/navigation";
 import type { AppUser } from "@/server/guards";
 import type { LocationFilter } from "@/server/locations";
+import type { NavCounts } from "@/server/nav-counts";
 import { roleLabelOf } from "@/server/permissions";
 import { getInitial } from "@/utils/initials";
 import { accountNavItemsFor, extraNavItemsFor, navItemsFor } from "@/utils/navigation";
@@ -25,6 +26,8 @@ interface AppShellProps {
   locationFilter: LocationFilter;
   /** Серверна дія збереження вибору локації. За замовчуванням справжня, для перегляду в каталозі своя. */
   setLocation?: typeof setLocationAction;
+  /** Числа біля пунктів бічного меню (D342). */
+  navCounts?: NavCounts;
   children: ReactNode;
 }
 
@@ -38,6 +41,7 @@ export default function AppShell({
   user,
   locationFilter,
   setLocation = setLocationAction,
+  navCounts,
   children,
 }: AppShellProps) {
   const sections = navItemsFor(user, "side");
@@ -63,6 +67,7 @@ export default function AppShell({
         items={[...sections, ...accountItems]}
         userName={user.fullName}
         userDescription={`${roleLabel} · ${locationLabel}`}
+        counts={navCounts}
         signOutAction={signOutAction}
       />
       {/* Сторінка «Ще» не в меню комп'ютера, але має заголовок у шапці. */}
@@ -76,6 +81,7 @@ export default function AppShell({
               options={locationFilter.options}
               selectedId={locationFilter.selectedId}
               allLabel={ALL_LOCATIONS_LABEL}
+              shortAllLabel={ALL_LOCATIONS_SHORT_LABEL}
               action={setLocation}
             />
           ) : (

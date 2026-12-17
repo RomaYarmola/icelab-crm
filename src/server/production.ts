@@ -1,7 +1,7 @@
 import { loadBoxLineViews, ourBoxesNeeded } from "./order-boxes";
 import { loadBoxSales, loadWorkshopProducts } from "./order-products";
 import { loadIceLines } from "./order-ice";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { boxTypes, clientAddresses, clients, iceTypes, locations, orders } from "@/db/schema";
 import type { OrderStatus } from "@/constants/constants";
@@ -101,6 +101,31 @@ function checkDate(date: string): void {
  */
 function resolveLocation(actor: AppUser, requested: string | null | undefined): string | null {
   return locationScope(actor) ?? requested ?? null;
+}
+
+/**
+ * Лічильник біля «Виробництва» в бічному меню (D342), як у прототипі: скільки замовлень дня ще в
+ * черзі цеху (підтверджені й у виробництві, без запакованих). Локація та сама, що на екрані.
+ */
+export async function countProductionQueue(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  scope: QueueScope,
+): Promise<number> {
+  requirePermission(actor, "production_screen", "read", { anyLocation: true });
+  checkDate(scope.date);
+  const locationId = resolveLocation(actor, scope.locationId);
+  const conditions = [
+    eq(orders.orderDate, scope.date),
+    inArray(orders.status, ["confirmed", "in_production"]),
+    isNull(orders.deletedAt),
+  ];
+  if (locationId) conditions.push(eq(orders.locationId, locationId));
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(orders)
+    .where(and(...conditions));
+  return row?.n ?? 0;
 }
 
 /**

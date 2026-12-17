@@ -5,6 +5,8 @@ export const APP_DESCRIPTION = "Облік клієнтів, замовлень,
 
 /** Підпис у шапці, коли користувач бачить усі локації (власник, менеджер, бухгалтер). */
 export const ALL_LOCATIONS_LABEL = "Усі локації";
+/** Короткий підпис на кнопці локації в тісній шапці (D342), як у прототипі. */
+export const ALL_LOCATIONS_SHORT_LABEL = "Усі";
 
 /** Код статусу замовлення з бази (див. `order_status` у схемі). */
 export type OrderStatus = (typeof orderStatus.enumValues)[number];
