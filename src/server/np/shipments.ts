@@ -261,6 +261,18 @@ type SaveCounterparty = {
  * цим телефоном, нових викликів немає; інакше створюємо (Нова Пошта сама повертає наявного, якщо
  * такий уже є) і запам'ятовуємо в контакті.
  */
+/**
+ * ЄДРПОУ одержувача-юрособи: з адреси (D307), інакше клієнта-ТОВ чи ФОП. `null`: одержувач людина.
+ */
+function recipientEdrpou(ctx: Context): string | null {
+  const addressEdrpou = ctx.address?.recipientEdrpou?.trim() || null;
+  const clientEdrpou =
+    ctx.client.legalType === "company" || ctx.client.legalType === "fop"
+      ? ctx.client.edrpou?.trim() || null
+      : null;
+  return addressEdrpou ?? clientEdrpou;
+}
+
 async function ensureRecipient(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -292,11 +304,7 @@ async function ensureRecipient(
     Phone: phone,
   };
   let recipient: Recipient;
-  const clientEdrpou =
-    ctx.client.legalType === "company" || ctx.client.legalType === "fop"
-      ? ctx.client.edrpou?.trim() || null
-      : null;
-  const edrpou = addressEdrpou ?? clientEdrpou;
+  const edrpou = recipientEdrpou(ctx);
   if (edrpou) {
     const counterparty = await callNp<SaveCounterparty>(
       db,
@@ -425,7 +433,8 @@ function prepare(ctx: Context, payer: NpPayerValue) {
   const address = ctx.address!;
   const common = {
     PayerType: payer,
-    PaymentMethod: "Cash",
+    // Одержувач-юрособа платить за доставку безготівкою (D357, Роман 17.12.2026).
+    PaymentMethod: payer === "Recipient" && recipientEdrpou(ctx) ? "NonCash" : "Cash",
     CargoType: "Cargo",
     Weight: String(Math.max(params.weightKg, 0.1)),
     ServiceType: npServiceType(ctx.order.npDeliveryKind),
