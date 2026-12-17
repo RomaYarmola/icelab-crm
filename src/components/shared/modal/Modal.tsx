@@ -61,8 +61,12 @@ export default function Modal({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      // Native-подія close приходить і після Esc, тож стан батька завжди збігається з вікном.
-      onClose={onClose}
+      // Native-подія close приходить і після Esc, тож стан батька завжди збігається з вікном. React
+      // передає close вкладеного вікна (календар у формі) і зовнішньому: реагуємо лише на своє,
+      // інакше вибір дати закривав усе вікно замовлення (D352).
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       // Клік по самому dialog (а не по вмісту) це клік по затемненню.
       onClick={(event) => {
         if (event.target === dialogRef.current) onClose();

@@ -114,8 +114,12 @@ export default function Popup({
     <dialog
       ref={dialogRef}
       aria-label={label}
-      // Native-подія close приходить і після Esc, тож стан батька завжди збігається з вікном.
-      onClose={onClose}
+      // Native-подія close приходить і після Esc, тож стан батька завжди збігається з вікном. React
+      // передає close вкладеного вікна (календар у формі) і зовнішньому: реагуємо лише на своє,
+      // інакше вибір дати закривав усе вікно замовлення (D352).
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       // Відступи в обгортці, а не в dialog: клік по самому dialog це клік поза вікном.
       onClick={(event) => {
         if (event.target === dialogRef.current) onClose();
