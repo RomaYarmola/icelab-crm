@@ -52,6 +52,11 @@ export const clients = pgTable(
     inactiveDaysThreshold: integer("inactive_days_threshold"),
     /** Разовий клієнт (D208): про нього не нагадуємо й не показуємо в «Давно не замовляли». */
     isOneTime: boolean("is_one_time").notNull().default(false),
+    /**
+     * Лід цьому клієнту продаємо й дробовими кілограмами, з точністю до 0,1 кг (D354). Решта
+     * клієнтів, як і раніше, лише цілими (D53).
+     */
+    fractionalKg: boolean("fractional_kg").notNull().default(false),
     /** Клієнт-заглушка «Новий клієнт»: для нього формат коду не перевіряється. */
     isPlaceholder: boolean("is_placeholder").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

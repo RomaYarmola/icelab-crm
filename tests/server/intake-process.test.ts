@@ -519,6 +519,32 @@ describe("розбір заявки: підказка, чернетка, обр�
     expect((order!.draftPayload as { unclear: string[] }).unclear.join(" ")).toContain("не ціле");
   });
 
+  it("клієнту з «Дробовими кілограмами» дробове з повідомлення лишається, з точністю до 0,1 (D354)", async () => {
+    await t.db.update(clients).set({ fractionalKg: true }).where(eq(clients.id, t.client.id));
+    try {
+      const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
+      const stub = claudeReturning(
+        parsed({
+          client: { code, name_guess: "Кафе Тест", confidence: 0.92 },
+          kg_sold: 4.5,
+          kg_to_produce: 4.75,
+        }),
+      );
+      const outcome = await processIntakeMessage(t.db, (await message()).id, { claude: stub.fn });
+      expect(outcome.status).toBe("drafted");
+      const [order] = await t.db
+        .select()
+        .from(orders)
+        .where(eq(orders.id, (outcome as { orderId: string }).orderId));
+      expect(order).toMatchObject({ clientId: t.client.id, kgSold: "4.500", kgToProduce: "4.800" });
+      const unclear = (order!.draftPayload as { unclear: string[] }).unclear.join(" ");
+      expect(unclear).toContain("з точністю до 0,1 кг");
+      expect(unclear).not.toContain("не ціле");
+    } finally {
+      await t.db.update(clients).set({ fractionalKg: false }).where(eq(clients.id, t.client.id));
+    }
+  });
+
   it("бокси на продаж і азот окремими позиціями, без льоду (D174, D176)", async () => {
     const code = (await t.db.select().from(clients).where(eq(clients.id, t.client.id)))[0]!.code;
     const stub = claudeReturning(

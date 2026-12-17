@@ -258,6 +258,28 @@ describe("замовлення: створення, зміна, список, к
 
     it("кілограми лише цілі: дробове число відхиляється", async () => {
       await expect(t.create({ kgSold: 12.5 })).rejects.toThrow("цілими кілограмами");
+      await expect(t.create({ kgSold: 30, kgToProduce: "30,5" })).rejects.toThrow(
+        "цілими кілограмами",
+      );
+    });
+
+    it("дробові кг клієнту з позначкою «Дробові кілограми», з точністю до 0,1 (D354)", async () => {
+      const fractional = await makeClient(t.db, { name: "МЛ Діла тест", fractionalKg: true });
+      const { id } = await t.create({ clientId: fractional.id, kgSold: "4,5" });
+      expect(await row(id)).toMatchObject({ kgSold: "4.500", kgToProduce: "4.500" });
+      await expect(t.create({ clientId: fractional.id, kgSold: 4.55 })).rejects.toThrow(
+        "з точністю до 0,1",
+      );
+      // Зміна: дробове лише цьому клієнту; іншому клієнту те саме число не зберегти.
+      await updateOrder(t.db, t.users.manager, id, { kgSold: "6,3" });
+      expect(await row(id)).toMatchObject({ kgSold: "6.300", kgToProduce: "6.300" });
+      await expect(
+        updateOrder(t.db, t.users.manager, id, { clientId: t.client.id }),
+      ).rejects.toThrow("цілими кілограмами");
+      const whole = await t.create();
+      await expect(updateOrder(t.db, t.users.manager, whole.id, { kgSold: "4,5" })).rejects.toThrow(
+        "цілими кілограмами",
+      );
     });
 
     it("«виготовити»: без надбавки в картці клієнта її немає ні для самовивозу, ні для Нової Пошти", async () => {

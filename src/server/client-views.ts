@@ -133,6 +133,7 @@ export type ClientCardView = Pick<
   | "notes"
   | "inactiveDaysThreshold"
   | "isOneTime"
+  | "fractionalKg"
   | "isPlaceholder"
   | "mergedIntoId"
   | "createdAt"
@@ -171,6 +172,7 @@ export function toClientCardView(
     notes: client.notes,
     inactiveDaysThreshold: client.inactiveDaysThreshold,
     isOneTime: client.isOneTime,
+    fractionalKg: client.fractionalKg,
     isPlaceholder: client.isPlaceholder,
     mergedIntoId: client.mergedIntoId,
     createdAt: client.createdAt,

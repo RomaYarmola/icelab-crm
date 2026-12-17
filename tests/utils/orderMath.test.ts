@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeKgToProduce,
+  computeLinesProduce,
   formatKopecks,
   lineAmount,
   parseDecimal,
@@ -26,12 +27,16 @@ describe("скільки виготовити (D53, D162: округлення �
     expect(computeKgToProduce(1, 10)).toBe(1); // 1,1
   });
 
-  it("дробові кілограми й відсотки", () => {
-    expect(computeKgToProduce(12.5, 0)).toBe(13);
-    expect(computeKgToProduce(12.5, 10)).toBe(13); // 13,75
-    expect(computeKgToProduce(4.5, 10)).toBe(5); // 4,95, але не менше проданого (4,5 → 5)
-    expect(computeKgToProduce(30, 16.67)).toBe(35); // 35,001
-    expect(computeKgToProduce(0.001, 10)).toBe(1);
+  it("дробові кілограми (D354): рівно стільки, скільки продано, надбавка з кроком 0,1 кг", () => {
+    expect(computeKgToProduce(4.5, 0)).toBe(4.5);
+    expect(computeKgToProduce(12.5, 0)).toBe(12.5);
+    expect(computeKgToProduce(12.5, 10)).toBe(13.7); // 13,75
+    expect(computeKgToProduce(4.5, 10)).toBe(4.9); // 4,95
+    expect(computeKgToProduce(4.5, 0, 4)).toBe(4.5); // місткість менша, але не менше проданого
+    expect(computeKgToProduce(4.5, 10, 4.7)).toBe(4.7);
+    expect(computeKgToProduce(30, 16.67)).toBe(35); // 35,001: цілі кг лишаються цілими
+    expect(computeLinesProduce([4.5, 2.3], 10, null)).toEqual([4.9, 2.5]);
+    expect(computeLinesProduce([4.5, 2.3], 10, 7)).toEqual([4.7, 2.3]);
   });
 
   it("нуль, від'ємні й сміття дають 0, відсоток обмежений від 0 до 100", () => {
@@ -45,7 +50,7 @@ describe("скільки виготовити (D53, D162: округлення �
 
   it("великі замовлення", () => {
     expect(computeKgToProduce(5000, 10)).toBe(5500);
-    expect(computeKgToProduce(9999.999, 15)).toBe(11499); // 11499,99885
+    expect(computeKgToProduce(9999.9, 15)).toBe(11499.8); // 11499,885
   });
 });
 

@@ -416,6 +416,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       notes: text("Примітки"),
       inactive_days_threshold: number("Поріг «давно не замовляв», днів"),
       is_one_time: bool("Разовий клієнт"),
+      fractional_kg: bool("Дробові кілограми"),
       is_placeholder: bool("Заглушка"),
       deleted_at: timestamp("Видалено"),
       merged_into_id: ref("Об'єднано з", "client"),

@@ -213,6 +213,7 @@ function cardFor(role: UserRole, overrides: Partial<ClientCardView> = {}): Clien
     notes: "Просить привозити до 10:00.",
     inactiveDaysThreshold: 30,
     isOneTime: false,
+    fractionalKg: false,
     isPlaceholder: false,
     mergedIntoId: null,
     createdAt: new Date("2026-10-01"),

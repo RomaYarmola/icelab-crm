@@ -147,6 +147,7 @@ describe("форма зміни замовлення: ціни (D44), адрес
         expect(props.produce, role).toEqual({
           suggested: isSuggested,
           markupPercent: isSuggested ? 10 : 0,
+          fractionalKg: false,
         });
         expect(
           /Виготовити<span class="sr-only">[\s\S]*?<input[^>]*?value="([^"]*)"/.exec(html)?.[1],
