@@ -649,6 +649,31 @@ describe("курсор і фокус", () => {
     expect(read("src/components/shared/header/HeaderMenu.tsx")).toContain("[data-closes-menu]");
   });
 
+  it("Аналітика й Фінрезультат як у прототипі (D350)", () => {
+    // Вкладка «Звіти» з блоками ТЗ, яких немає на панелі прототипу.
+    expect(read("src/utils/analyticsParams.ts")).toContain('"reports"');
+    const shell = read("src/components/analyticsPage/AnalyticsShell.tsx");
+    expect(shell).toContain('label: "Звіти"');
+    // Перемикач локацій і період списками в одному рядку; вибору в шапці на аналітиці немає.
+    expect(shell).toContain("<AnalyticsLocationSwitch");
+    expect(read("src/components/analyticsPage/AnalyticsFilters.tsx")).toContain(
+      "<CustomizedSelect",
+    );
+    expect(read("src/constants/navigation.ts")).not.toMatch(/^\s*"analytics",$/m);
+    // Без заголовка «План і факт», у таблиці числа без «кг».
+    const planFact = read("src/components/analyticsPage/PlanFactSection.tsx");
+    expect(planFact).not.toContain("<SectionTitle");
+    expect(planFact).toContain("По місяцях, кг");
+    // Три картки внизу панелі.
+    const breakdown = read("src/components/analyticsPage/AnalyticsBreakdown.tsx");
+    for (const title of ["Типи льоду", "Менеджери", "Локації"]) expect(breakdown).toContain(title);
+    // Фінрезультат на телефоні: перемикач і окремі картки доходів і витрат.
+    expect(read("src/components/financePage/ReportContent.tsx")).toContain("<ReportPhone");
+    const phone = read("src/components/financePage/ReportPhone.tsx");
+    expect(phone).toContain('section("income", "Доходи")');
+    expect(phone).toContain('section("costs", "Витрати")');
+  });
+
   it("решта вікон і невеликих блоків прототипу (D321)", () => {
     const debts = read("src/components/paymentsPage/DebtsTab.tsx");
     expect(debts).toContain("<StatSummary");

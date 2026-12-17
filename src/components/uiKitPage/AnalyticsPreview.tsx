@@ -1,6 +1,7 @@
 import type { Analytics } from "@/server/analytics";
 import type { BoxAnalytics, DeliveryAnalytics } from "@/server/analytics-sales";
 import type { AnalyticsTab } from "@/utils/analyticsParams";
+import AnalyticsBreakdown from "../analyticsPage/AnalyticsBreakdown";
 import AnalyticsContent from "../analyticsPage/AnalyticsContent";
 import AnalyticsShell from "../analyticsPage/AnalyticsShell";
 import BoxesContent from "../analyticsPage/BoxesContent";
@@ -45,6 +46,10 @@ const DATA: Analytics = {
   byIceType: [{ key: "16", label: "16 мм", ...m(1500, "112500.00", 40) }],
   byApplication: [{ key: "a", label: "Логістика", ...m(900, "67500.00", 20) }],
   bySource: [{ key: "—", label: "Не вказано", ...m(340, "25500.00", 12) }],
+  byLocation: [
+    { key: "kyiv", label: "Київ", ...m(220, "16500.00", 8) },
+    { key: "lviv", label: "Львів", ...m(120, "9000.00", 4) },
+  ],
 };
 
 const BOXES: BoxAnalytics = {
@@ -102,7 +107,19 @@ export default function AnalyticsPreview({
   formAction: FormAction;
 }) {
   return (
-    <AnalyticsShell tab={tab} from="2026-07" to="2026-11">
+    <AnalyticsShell
+      tab={tab}
+      from="2026-07"
+      to="2026-11"
+      current="2026-11"
+      location={{
+        options: [
+          { id: "preview-kyiv", name: "Київ" },
+          { id: "preview-lviv", name: "Львів" },
+        ],
+        selectedId: null,
+      }}
+    >
       {tab === "reminders" ? (
         <RemindersContent
           reminders={[
@@ -175,8 +192,10 @@ export default function AnalyticsPreview({
         <BoxesContent data={{ ...BOXES, ownOnly }} />
       ) : tab === "delivery" ? (
         <DeliveryContent data={{ ...DELIVERY, ownOnly }} />
-      ) : (
+      ) : tab === "reports" ? (
         <AnalyticsContent data={{ ...DATA, ownOnly }} />
+      ) : (
+        <AnalyticsBreakdown data={{ ...DATA, ownOnly }} />
       )}
     </AnalyticsShell>
   );

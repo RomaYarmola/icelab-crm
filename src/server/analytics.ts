@@ -3,6 +3,7 @@ import {
   clientApplications,
   clients,
   iceTypes,
+  locations,
   orderItems,
   orders,
   orderSources,
@@ -50,6 +51,8 @@ export type Analytics = {
   byIceType: SliceRow[];
   byApplication: SliceRow[];
   bySource: SliceRow[];
+  /** По локаціях (D350): картка «Локації» на панелі, як у прототипі. */
+  byLocation: SliceRow[];
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -153,6 +156,8 @@ export async function getAnalytics(
       applicationName: clientApplications.name,
       sourceId: orders.sourceId,
       sourceName: orderSources.name,
+      locationId: orders.locationId,
+      locationName: locations.name,
     })
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
@@ -160,6 +165,7 @@ export async function getAnalytics(
     .leftJoin(iceTypes, eq(iceTypes.id, orders.iceTypeId))
     .leftJoin(clientApplications, eq(clientApplications.id, clients.applicationId))
     .leftJoin(orderSources, eq(orderSources.id, orders.sourceId))
+    .leftJoin(locations, eq(locations.id, orders.locationId))
     .where(where);
 
   // Вид льоду на самій позиції записаний лише тоді, коли їх у замовленні кілька (D269).
@@ -188,7 +194,8 @@ export async function getAnalytics(
     { name: string; code: string; period: Acc; last: Acc; previous: Acc }
   >();
   type Slice = Map<string, { label: string; acc: Acc }>;
-  const slices: Record<"manager" | "ice" | "application" | "source", Slice> = {
+  const slices: Record<"manager" | "ice" | "application" | "source" | "location", Slice> = {
+    location: new Map(),
     manager: new Map(),
     ice: new Map(),
     application: new Map(),
@@ -226,6 +233,7 @@ export async function getAnalytics(
       } else addSlice(slices.ice, row.iceTypeId, row.iceTypeName, value);
       addSlice(slices.application, row.applicationId, row.applicationName, value);
       addSlice(slices.source, row.sourceId, row.sourceName, value);
+      addSlice(slices.location, row.locationId, row.locationName, value);
       if (own) addSlice(slices.manager, row.managerId, row.managerName, value);
     }
     if (!own) continue;
@@ -273,5 +281,6 @@ export async function getAnalytics(
     byIceType: sliceRows(slices.ice),
     byApplication: sliceRows(slices.application),
     bySource: sliceRows(slices.source),
+    byLocation: sliceRows(slices.location),
   };
 }

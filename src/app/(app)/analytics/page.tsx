@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AnalyticsBreakdown from "@/components/analyticsPage/AnalyticsBreakdown";
 import AnalyticsContent from "@/components/analyticsPage/AnalyticsContent";
 import AnalyticsShell from "@/components/analyticsPage/AnalyticsShell";
 import BoxesContent from "@/components/analyticsPage/BoxesContent";
@@ -29,8 +30,9 @@ import {
 export const metadata: Metadata = { title: "Аналітика" };
 
 /**
- * Аналітика (B14, ТЗ 6.11): вкладки «Панель», «Бокси», «Доставки», «Давно не замовляли». Вкладка й
- * період в адресі, локація з вибору в шапці (список «Давно не замовляли» від них не залежить).
+ * Аналітика (B14, ТЗ 6.11): вкладки «Панель», «Звіти», «Бокси», «Доставки», «Давно не замовляли»,
+ * «Нагадування». Вкладка й період в адресі, локація з перемикача над панеллю (D350; той самий вибір,
+ * що в шапці інших розділів). Список «Давно не замовляли» від них не залежить.
  */
 export default async function AnalyticsPage({
   searchParams,
@@ -46,7 +48,18 @@ export default async function AnalyticsPage({
   const query = { ...period, locationId: location.selectedId };
   const myReminders = await listReminders(db, user);
   return (
-    <AnalyticsShell tab={tab} from={period.from} to={period.to} reminderCount={myReminders.length}>
+    <AnalyticsShell
+      tab={tab}
+      from={period.from}
+      to={period.to}
+      current={todayIso().slice(0, 7)}
+      location={
+        location.isSelectable
+          ? { options: location.options, selectedId: location.selectedId }
+          : null
+      }
+      reminderCount={myReminders.length}
+    >
       {tab === "reminders" ? (
         <RemindersContent
           reminders={myReminders}
@@ -73,8 +86,11 @@ export default async function AnalyticsPage({
         <BoxesContent data={await getBoxAnalytics(db, user, query)} />
       ) : tab === "delivery" ? (
         <DeliveryContent data={await getDeliveryAnalytics(db, user, query)} />
+      ) : tab === "reports" ? (
+        <AnalyticsContent data={await getAnalytics(db, user, query)} />
       ) : (
-        <div className="flex flex-col gap-8">
+        // Панель як у прототипі (D350): картки року, графік, таблиця й три картки внизу.
+        <div className="flex flex-col gap-6">
           <PlanFactSection
             data={await getPlanFact(db, user, {
               year: Number(period.to.slice(0, 4)),
@@ -84,7 +100,7 @@ export default async function AnalyticsPage({
             locationLabel={location.label}
             saveAction={can(user.role, "migration_settings", "write") ? saveSalesPlanAction : null}
           />
-          <AnalyticsContent data={await getAnalytics(db, user, query)} />
+          <AnalyticsBreakdown data={await getAnalytics(db, user, query)} />
         </div>
       )}
     </AnalyticsShell>
