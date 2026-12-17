@@ -36,6 +36,7 @@ export default function ClientSummary({ client }: { client: ClientCardView }) {
           value: client.inactiveDaysThreshold,
         },
         { label: "Разовий клієнт", value: client.isOneTime ? "так" : null },
+        { label: "Дробові кілограми", value: client.fractionalKg ? "так" : null },
         { label: "Примітка", value: client.notes },
       ]}
     />

@@ -94,6 +94,7 @@ function readClientFields(formData: FormData) {
     markupPercentOverride: readOptionalText(formData, "markupPercentOverride"),
     inactiveDaysThreshold: readOptionalInt(formData, "inactiveDaysThreshold"),
     isOneTime: formData.get("isOneTime") === "on",
+    fractionalKg: formData.get("fractionalKg") === "on",
     notes: readOptionalText(formData, "notes"),
   };
 }
@@ -112,6 +113,7 @@ const CLIENT_FIELD_NAMES = [
   "markupPercentOverride",
   "inactiveDaysThreshold",
   "isOneTime",
+  "fractionalKg",
   "notes",
 ];
 

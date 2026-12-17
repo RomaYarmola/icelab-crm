@@ -314,6 +314,7 @@ const clientFields = {
   notes: notesSchema,
   inactiveDaysThreshold: thresholdSchema,
   isOneTime: z.boolean(),
+  fractionalKg: z.boolean(),
 };
 
 const clientFieldsSchema = z.object(clientFields).partial();
@@ -452,6 +453,7 @@ export async function createClient(
           notes: data.notes ?? null,
           inactiveDaysThreshold: data.inactiveDaysThreshold ?? null,
           isOneTime: data.isOneTime ?? false,
+          fractionalKg: data.fractionalKg ?? false,
         })
         .returning({ id: clients.id, code: clients.code });
 

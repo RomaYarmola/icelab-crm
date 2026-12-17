@@ -309,6 +309,16 @@ export function composeDeliveryText(delivery: ParseResult["delivery"]): string |
   );
 }
 
+/** Чи можна клієнту дробові кілограми (D354). */
+async function clientAllowsFractionalKg(db: AnyPgDatabase, clientId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ fractionalKg: clients.fractionalKg })
+    .from(clients)
+    .where(eq(clients.id, clientId))
+    .limit(1);
+  return row?.fractionalKg ?? false;
+}
+
 /** Будує вхід для `createOrder` з результату розбору. Нічого не записує. */
 export async function buildDraft(
   db: AnyPgDatabase,
@@ -339,9 +349,23 @@ export async function buildDraft(
     drop(subject);
     unclear.push(note);
   };
-  // Лід продаємо лише цілими кілограмами (Роман, 20.11.2026): дробове число округлюємо вниз.
+  const recognized = await resolveClient(db, parsed.client);
+  const namedAnew = recognized !== null && recognized !== context.previous?.namedClientId;
+  const kept = namedAnew ? null : (context.previous?.draftClientId ?? null);
+  const resolved = kept ?? recognized;
+
+  // Лід продаємо лише цілими кілограмами (Роман, 20.11.2026): дробове число округлюємо вниз. Клієнту
+  // з позначкою «Дробові кілограми» (D354) лишаємо дробове з точністю до 0,1 кг.
+  const fractionalKg = resolved ? await clientAllowsFractionalKg(db, resolved) : false;
   const whole = (value: number | null | undefined, what: string): number | null => {
     if (value == null || Number.isInteger(value)) return value ?? null;
+    if (fractionalKg) {
+      const tenths = Math.round(value * 10) / 10;
+      if (tenths !== value) {
+        unclear.push(`${what}: ${value} кг, поставлено ${tenths} кг (з точністю до 0,1 кг).`);
+      }
+      return tenths;
+    }
     const floored = Math.floor(value);
     unclear.push(
       `${what}: ${value} кг не ціле, поставлено ${floored} кг (лід продаємо цілими кг).`,
@@ -353,10 +377,6 @@ export async function buildDraft(
     kg_sold: whole(parsed.kg_sold, "Продано"),
     kg_to_produce: whole(parsed.kg_to_produce, "Виготовити"),
   };
-  const recognized = await resolveClient(db, parsed.client);
-  const namedAnew = recognized !== null && recognized !== context.previous?.namedClientId;
-  const kept = namedAnew ? null : (context.previous?.draftClientId ?? null);
-  const resolved = kept ?? recognized;
 
   // Клієнти рідко міняють вид льоду: коли його не названо, беремо з картки (D291).
   const hasExtras = Boolean(parsed.box_sales?.length || parsed.extra_products?.length);

@@ -19,6 +19,8 @@ interface OrderIceLinesFieldProps {
   showPrices: boolean;
   /** Після підтвердження ціну міняє власник окремо (D52). */
   priceLocked: boolean;
+  /** Клієнту можна дробові кг (D354): на телефоні клавіатура з комою. */
+  fractionalKg?: boolean;
 }
 
 /** Скільки видів можна додати понад перший (стільки ж приймає сервер). */
@@ -37,7 +39,9 @@ export default function OrderIceLinesField({
   pricePlaceholder,
   showPrices,
   priceLocked,
+  fractionalKg = false,
 }: OrderIceLinesFieldProps) {
+  const kgInputMode = fractionalKg ? "decimal" : "numeric";
   const update = (key: number, patch: Partial<IceLineDraft>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const nextKey = () => lines.reduce((max, line) => Math.max(max, line.key), 0) + 1;
@@ -87,7 +91,7 @@ export default function OrderIceLinesField({
               name=""
               label={`Продано ${index + 2}`}
               unit="кг"
-              inputMode="numeric"
+              inputMode={kgInputMode}
               autoComplete="off"
               value={line.kgSold}
               onChange={(event) => update(line.key, { kgSold: event.target.value })}
@@ -96,7 +100,7 @@ export default function OrderIceLinesField({
               name=""
               label={`Виготовити ${index + 2}`}
               unit="кг"
-              inputMode="numeric"
+              inputMode={kgInputMode}
               autoComplete="off"
               value={produceShown[index] ?? ""}
               onChange={(event) =>

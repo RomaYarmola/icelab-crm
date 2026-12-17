@@ -132,6 +132,8 @@ export type OrderPricing = {
   pricePerKg: string | null;
   /** Надбавка в відсотках для підказки «виготовити» (D53). */
   markupPercent: number;
+  /** Клієнту можна дробові кг (D354): поле кг у формі приймає кому. */
+  fractionalKg: boolean;
 };
 
 /**
@@ -165,6 +167,7 @@ export async function getOrderPricing(
     source: resolved?.source ?? "none",
     pricePerKg: resolved?.pricePerKg ?? null,
     markupPercent: suggestMarkupPercent({ clientOverridePercent: context.markupOverride }),
+    fractionalKg: context.fractionalKg,
   };
 }
 

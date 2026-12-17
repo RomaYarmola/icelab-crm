@@ -179,6 +179,7 @@ export default function ClientCardContent({
                 inactiveDaysThreshold:
                   client.inactiveDaysThreshold === null ? "" : String(client.inactiveDaysThreshold),
                 isOneTime: client.isOneTime ? "on" : "",
+                fractionalKg: client.fractionalKg ? "on" : "",
                 notes: client.notes ?? "",
               }}
               action={actions.update}

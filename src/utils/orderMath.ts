@@ -16,8 +16,9 @@ const PERCENT_SCALE = 100;
 
 /**
  * Скільки кг виготовити: `floor(продано × (1 + p/100))` (D53, змінено D162): 25 кг з надбавкою 10%
- * це 27, а не 28 (27,5 округлюємо вниз). Менше, ніж продано, не буває: нецілі кг продажу піднімаємо
- * до цілого. Не більше `maxKg` (місткість усіх боксів, D165). `percent` від 0 до 100, `kgSold` з точністю до грама. Повертає ціле число кілограмів.
+ * це 27, а не 28 (27,5 округлюємо вниз). Менше, ніж продано, не буває. Не більше `maxKg` (місткість
+ * усіх боксів, D165). Цілі кг продажу дають ціле число; дробові (D354, лише клієнтам з позначкою)
+ * рахуються з кроком 0,1 кг: 4,5 кг це 4,5, з надбавкою 10% це 4,9. `percent` від 0 до 100.
  */
 export function computeKgToProduce(
   kgSold: number,
@@ -28,17 +29,18 @@ export function computeKgToProduce(
   if (!Number.isFinite(kgSold) || kgSold <= 0) return 0;
   const percentage = Number.isFinite(percent) ? Math.min(Math.max(percent, 0), 100) : 0;
   const grams = Math.round(kgSold * GRAMS);
+  // Крок округлення в грамах: цілий кілограм або 0,1 кг для дробових.
+  const step = grams % GRAMS === 0 ? GRAMS : GRAMS / 10;
   const scaledPercent = Math.round(percentage * PERCENT_SCALE);
   const numerator = grams * (100 * PERCENT_SCALE + scaledPercent);
-  const denominator = GRAMS * 100 * PERCENT_SCALE;
-  const withExtra = Math.floor(numerator / denominator);
-  const atLeastSold = Math.ceil(grams / GRAMS);
+  const withExtra = Math.floor(numerator / (step * 100 * PERCENT_SCALE));
+  const atLeastSold = Math.ceil(grams / step);
   // Більше, ніж вміщають бокси, не кладемо (D165), але й менше проданого не буває.
   const capped =
     maxKg !== null && Number.isFinite(maxKg) && maxKg > 0
-      ? Math.min(withExtra, Math.floor(maxKg))
+      ? Math.min(withExtra, Math.floor(Math.round(maxKg * GRAMS) / step))
       : withExtra;
-  return Math.max(capped, atLeastSold);
+  return (Math.max(capped, atLeastSold) * step) / GRAMS;
 }
 
 /**
@@ -57,8 +59,8 @@ export function computeLinesProduce(
   let excess = result.reduce((sum, kg) => sum + kg, 0) - Math.floor(maxKg);
   for (let index = result.length - 1; index >= 0 && excess > 0; index -= 1) {
     const take = Math.min(excess, result[index]! - computeKgToProduce(kgSold[index]!, 0));
-    result[index]! -= take;
-    excess -= take;
+    result[index] = Math.round((result[index]! - take) * 10) / 10;
+    excess = Math.round((excess - take) * 10) / 10;
   }
   return result;
 }

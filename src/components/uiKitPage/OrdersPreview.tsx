@@ -406,7 +406,7 @@ export default function OrdersPreview({
         policy={policy}
         currentPrice={order.pricePerKgSnapshot ?? order.items[0]?.price ?? null}
         // Як у прикладі замовлення: 30 кг і надбавка 10% дають записані 33.
-        produce={{ suggested: true, markupPercent: 10 }}
+        produce={{ suggested: true, markupPercent: 10, fractionalKg: false }}
         canSeeInternal={order.internalComment !== undefined}
         canSeeMoney={canSeeMoney}
         actions={{ submit: action, ...formActions }}

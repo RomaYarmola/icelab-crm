@@ -37,6 +37,8 @@ export interface ClientFormDefaults {
   inactiveDaysThreshold: string;
   /** «on», якщо клієнт разовий. */
   isOneTime: string;
+  /** «on», якщо лід клієнту продаємо й дробовими кілограмами (D354). */
+  fractionalKg: string;
   notes: string;
 }
 
@@ -57,6 +59,7 @@ export const EMPTY_CLIENT_DEFAULTS: ClientFormDefaults = {
   markupPercentOverride: "",
   inactiveDaysThreshold: "",
   isOneTime: "",
+  fractionalKg: "",
   notes: "",
 };
 
@@ -254,6 +257,12 @@ export default function ClientForm({
         label="Разовий клієнт"
         defaultChecked={values.isOneTime === "on"}
         hint="Про разового клієнта не нагадуємо, що він давно не замовляв."
+      />
+      <Switch
+        name="fractionalKg"
+        label="Дробові кілограми"
+        defaultChecked={values.fractionalKg === "on"}
+        hint="У замовленнях клієнта можна вказати кг з точністю до 0,1, наприклад 4,5. Інакше лише цілі."
       />
       <CustomizedInput
         name="notes"

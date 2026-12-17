@@ -446,6 +446,10 @@ export default function OrderForm({
   // Надбавка нового клієнта приходить разом із ціною, свого вже передала сторінка зміни.
   const percent =
     isCreate || clientChanged ? (pricing?.markupPercent ?? 0) : (produce?.markupPercent ?? 0);
+  // Дробові кг (D354): на телефоні в полях кг клавіатура з комою.
+  const fractionalKg =
+    isCreate || clientChanged ? (pricing?.fractionalKg ?? false) : (produce?.fractionalKg ?? false);
+  const kgInputMode = fractionalKg ? "decimal" : "numeric";
   const suggestions = computeLinesProduce(
     [values.kgSold, ...values.extraIce.map((line) => line.kgSold)].map((value) => {
       const number = parseDecimal(value);
@@ -611,7 +615,7 @@ export default function OrderForm({
           name="kgSold"
           label="Продано"
           unit="кг"
-          inputMode="numeric"
+          inputMode={kgInputMode}
           autoComplete="off"
           value={values.kgSold}
           onChange={(event) => set("kgSold", event.target.value)}
@@ -627,7 +631,7 @@ export default function OrderForm({
           name={toProduceTouched ? "kgToProduce" : ""}
           label="Виготовити"
           unit="кг"
-          inputMode="numeric"
+          inputMode={kgInputMode}
           autoComplete="off"
           value={toProduceShown}
           onChange={(event) => {
@@ -684,6 +688,7 @@ export default function OrderForm({
           pricePlaceholder={autoIcePrice}
           showPrices={canSeeMoney}
           priceLocked={priceLocked}
+          fractionalKg={fractionalKg}
         />
       </fieldset>
 

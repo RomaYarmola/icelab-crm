@@ -114,7 +114,11 @@ const kgField = z
   .pipe(
     z
       .number("Кілограми мають бути числом.")
-      .int("Лід продаємо лише цілими кілограмами: вкажіть ціле число.")
+      // Дробові кг лише з точністю до 0,1 (D354); чи можна їх цьому клієнту, перевіряє `assertKgAllowed`.
+      .refine(
+        (value) => Math.abs(value * 10 - Math.round(value * 10)) < 1e-6,
+        "Кілограми вказуйте з точністю до 0,1, наприклад 4,5.",
+      )
       .min(0, "Кілограми не можуть бути від'ємними.")
       .max(MAX_KG, "Забагато кілограмів: перевірте число."),
   )
@@ -280,7 +284,41 @@ export async function loadOrderRow(db: AnyPgDatabase, orderId: string): Promise<
   return row;
 }
 
-type ClientContext = { markupOverride: number | null; isPlaceholder: boolean };
+type ClientContext = {
+  markupOverride: number | null;
+  isPlaceholder: boolean;
+  /** Лід клієнту продаємо й дробовими кг (D354). */
+  fractionalKg: boolean;
+};
+
+const WHOLE_KG_MESSAGE =
+  "Лід цьому клієнту продаємо лише цілими кілограмами: вкажіть ціле число. Дробові кг вмикаються в картці клієнта.";
+
+/** Кілограми із поля (`"4.500"`) цілі? */
+function isWholeKg(value: string): boolean {
+  return Number.isInteger(parseDecimal(value));
+}
+
+/**
+ * Дробові кілограми лише клієнтам із позначкою «Дробові кілограми» (D354); решта, як і раніше, лише
+ * цілі (D53). Порожні значення (поле не змінювали) не перевіряємо.
+ */
+function assertKgAllowed(fractionalKg: boolean, values: (string | null | undefined)[]) {
+  if (fractionalKg) return;
+  if (values.some((value) => value != null && !isWholeKg(value))) {
+    throw new ValidationError(WHOLE_KG_MESSAGE);
+  }
+}
+
+/** Позначка «Дробові кілограми» клієнта; видалений клієнт теж (замовлення лишаються редагованими). */
+async function loadFractionalKg(db: AnyPgDatabase, clientId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ fractionalKg: clients.fractionalKg })
+    .from(clients)
+    .where(eq(clients.id, clientId))
+    .limit(1);
+  return row?.fractionalKg ?? false;
+}
 
 async function loadClientContext(db: AnyPgDatabase, clientId: string): Promise<ClientContext> {
   const [row] = await db
@@ -288,6 +326,7 @@ async function loadClientContext(db: AnyPgDatabase, clientId: string): Promise<C
       deletedAt: clients.deletedAt,
       markup: clients.markupPercentOverride,
       isPlaceholder: clients.isPlaceholder,
+      fractionalKg: clients.fractionalKg,
     })
     .from(clients)
     .where(eq(clients.id, clientId))
@@ -297,6 +336,7 @@ async function loadClientContext(db: AnyPgDatabase, clientId: string): Promise<C
   return {
     markupOverride: row.markup === null ? null : parseDecimal(row.markup),
     isPlaceholder: row.isPlaceholder,
+    fractionalKg: row.fractionalKg,
   };
 }
 
@@ -454,6 +494,8 @@ export type EditProduceContext = {
   suggestedByType?: Record<string, boolean>;
   /** Надбавка в картці клієнта зараз: з нею рахуватиметься нова підказка. */
   markupPercent: number;
+  /** Клієнту можна дробові кг (D354). */
+  fractionalKg: boolean;
 };
 
 export async function getEditProduceContext(
@@ -465,7 +507,7 @@ export async function getEditProduceContext(
   requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
   // Не `loadClientContext`: видалений клієнт не має заважати відкрити форму.
   const [client] = await db
-    .select({ markup: clients.markupPercentOverride })
+    .select({ markup: clients.markupPercentOverride, fractionalKg: clients.fractionalKg })
     .from(clients)
     .where(eq(clients.id, order.clientId))
     .limit(1);
@@ -492,6 +534,7 @@ export async function getEditProduceContext(
     markupPercent: suggestMarkupPercent({
       clientOverridePercent: client?.markup ? parseDecimal(client.markup) : null,
     }),
+    fractionalKg: client?.fractionalKg ?? false,
   };
 }
 
@@ -554,6 +597,11 @@ export async function createOrder(
   const boxSales = await prepareBoxSales(db, data.boxSales ?? [], data.orderDate);
   const kgSold = data.kgSold ?? "0.000";
   const extraIce = data.extraIce ?? [];
+  assertKgAllowed(await loadFractionalKg(db, data.clientId), [
+    kgSold,
+    data.kgToProduce,
+    ...extraIce.flatMap((line) => [line.kgSold, line.kgToProduce]),
+  ]);
   await assertIceLines(db, [{ iceTypeId, kgSold }, ...extraIce]);
   const totalKg = iceSummary(
     [{ iceTypeId, kgSold }, ...extraIce].map((line) => ({ ...line, kgToProduce: "0" })),
@@ -768,6 +816,15 @@ export async function updateOrder(
 
   const clientId = changed.clientId ?? order.clientId;
   const locationId = changed.locationId ?? order.locationId;
+  // Записане раніше число не заважає зберегти інші поля: перевіряємо лише нові кілограми. Новий
+  // клієнт має прийняти й записані (D354).
+  const clientSwitched = touches("clientId");
+  assertKgAllowed(await loadFractionalKg(db, clientId), [
+    clientSwitched || changed.kgSold !== order.kgSold ? (changed.kgSold ?? order.kgSold) : null,
+    changed.kgToProduce !== order.kgToProduce ? changed.kgToProduce : null,
+    ...(changed.extraIce ?? []).flatMap((line) => [line.kgSold, line.kgToProduce]),
+    ...(changed.produceByType ?? []).map((entry) => entry.kgToProduce),
+  ]);
   if (touches("locationId")) await assertActiveLocation(db, locationId);
   const newClient = touches("clientId") ? await loadClientContext(db, clientId) : null;
   const iceTypeId = "iceTypeId" in changed ? (changed.iceTypeId ?? null) : order.iceTypeId;
