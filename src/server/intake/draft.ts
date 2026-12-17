@@ -197,6 +197,9 @@ function collectIce(
   };
 }
 
+/** Вид льоду, коли його не названо ні в повідомленні, ні в картці клієнта (D359). */
+const DEFAULT_ICE_CODE = "16mm";
+
 /** Код виду льоду з картки клієнта; `null`, якщо в картці його немає чи вид прихований. */
 async function cardIceCode(
   db: AnyPgDatabase,
@@ -396,6 +399,22 @@ export async function buildDraft(
       };
       drop("ice");
     }
+  }
+  // Ні в повідомленні, ні в картці виду немає: ставимо 16 мм (D359, Роман 17.12.2026), тоді й ціна
+  // з прайсу є одразу. Менеджер бачить це в «Неясно» й за потреби змінює.
+  const stillUnnamed = !parsed.ice_type || parsed.extra_ice?.some((line) => !line.ice_type);
+  const fallbackIce = context.dictionaries.iceTypes.find((type) => type.code === DEFAULT_ICE_CODE);
+  if (stillUnnamed && !onlyExtras && fallbackIce) {
+    parsed = {
+      ...parsed,
+      ice_type: parsed.ice_type ?? fallbackIce.code,
+      extra_ice: parsed.extra_ice?.map((line) => ({
+        ...line,
+        ice_type: line.ice_type ?? fallbackIce.code,
+      })),
+    };
+    drop("ice");
+    unclear.push(`Тип льоду не вказано: поставлено ${fallbackIce.name ?? fallbackIce.code}.`);
   }
 
   const several = collectIce(parsed, context.dictionaries.iceTypes, whole, unclear);
