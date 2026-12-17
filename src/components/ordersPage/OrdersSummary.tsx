@@ -55,7 +55,12 @@ export default function OrdersSummary({
         unit="кг"
         sub={`${summary.inQueue} у черзі цеху`}
       />
-      <KpiCard label="Клієнтів" value={formatNumber(summary.clients)} sub="з замовленнями" />
+      <KpiCard
+        isOptional
+        label="Клієнтів"
+        value={formatNumber(summary.clients)}
+        sub="з замовленнями"
+      />
     </KpiGrid>
   );
 }

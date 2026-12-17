@@ -21,6 +21,9 @@ export default function KpiGrid({
       aria-label={label}
       className={cn(
         "grid grid-cols-2 gap-2.5 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none lg:gap-3",
+        // На телефоні непарна остання картка займає весь рядок, а не стоїть сиротою (D344).
+        "max-sm:[&:has(>[data-accent]:first-child)>:last-child:nth-child(even)]:col-span-full",
+        "max-sm:[&:not(:has(>[data-accent]:first-child))>:last-child:nth-child(odd)]:col-span-full",
         className,
       )}
     >

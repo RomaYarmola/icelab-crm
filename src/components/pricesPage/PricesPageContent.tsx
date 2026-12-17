@@ -20,6 +20,11 @@ interface PricesPageContentProps {
   /** Уся історія прайсу за типами льоду. */
   prices: DefaultPriceHistoryItem[];
   iceTypes: { id: string; name: string }[];
+  /**
+   * Вид льоду, якого продали найбільше за 30 днів: його картка темна, як головна в прототипі
+   * (D344). Немає продажів чи прав на замовлення — усі картки світлі.
+   */
+  mainIceTypeName?: string | null;
   /** Сьогоднішня дата `YYYY-MM-DD`. */
   today: string;
   /** Прайс змінює лише власник (D44), решта дивиться. */
@@ -45,6 +50,7 @@ interface PricesPageContentProps {
 export default function PricesPageContent({
   prices,
   iceTypes,
+  mainIceTypeName = null,
   today,
   canEdit,
   action,
@@ -71,9 +77,12 @@ export default function PricesPageContent({
           {iceTypes.map((iceType) => {
             const own = prices.filter((price) => price.iceTypeId === iceType.id);
             const effective = effectivePriceFor(iceType.id, [], own, today);
+            const isMain = iceType.name === mainIceTypeName;
             return (
               <li key={iceType.id}>
                 <KpiCard
+                  accent={isMain}
+                  className="h-full"
                   label={iceType.name}
                   value={effective.current ? formatPrice(effective.current.pricePerKg) : "—"}
                   unit={effective.current ? "₴/кг" : undefined}
@@ -90,7 +99,7 @@ export default function PricesPageContent({
                   {canEdit ? (
                     <ModalButton
                       label="Нова ціна від дати"
-                      buttonVariant="accent"
+                      buttonVariant={isMain ? "outline" : "accent"}
                       icon={<PlusIcon className="size-4" />}
                       title={`Нова ціна: ${iceType.name}`}
                       buttonSize="sm"
@@ -103,6 +112,7 @@ export default function PricesPageContent({
                     title={`Історія цін: ${iceType.name}`}
                     buttonVariant="ghost"
                     buttonSize="sm"
+                    className={isMain ? "text-white hover:bg-white/10" : undefined}
                   >
                     <PriceHistory groups={groupDefaultPrices(own)} today={today} />
                   </ModalButton>

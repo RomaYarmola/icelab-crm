@@ -2,6 +2,7 @@ import type { CashDaySummary } from "@/server/cash";
 import { formatMoney, formatPrice } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
 import KpiCard from "../shared/cards/KpiCard";
+import CashIcon from "../shared/icons/CashIcon";
 import KpiGrid from "../shared/cards/KpiGrid";
 
 interface CashSummaryProps {
@@ -25,7 +26,13 @@ export default function CashSummary({ summary }: CashSummaryProps) {
   }`;
   return (
     <KpiGrid label="Каса за день">
-      <KpiCard accent label="Мало надійти" value={formatPrice(summary.expectedSum)} unit="₴" />
+      <KpiCard
+        accent
+        mark={<CashIcon />}
+        label="Мало надійти"
+        value={formatPrice(summary.expectedSum)}
+        unit="₴"
+      />
       <KpiCard label="Внесено" value={formatPrice(summary.enteredSum)} unit="₴" sub={received} />
       <KpiCard
         label="Різниця"
