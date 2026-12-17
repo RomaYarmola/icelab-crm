@@ -11,7 +11,10 @@ import MainButton from "../shared/buttons/MainButton";
 import Notification from "../shared/notification/Notification";
 import SlotPortal from "../shared/slot/SlotPortal";
 import Text from "../shared/texts/Text";
+import PageMenu from "../shared/header/PageMenu";
 import OrderListRow from "./OrderListRow";
+import OrdersByDay from "./OrdersByDay";
+import OrdersMobileTable from "./OrdersMobileTable";
 import OrdersBulkBar from "./OrdersBulkBar";
 import OrdersTable from "./OrdersTable";
 import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
@@ -55,6 +58,9 @@ interface OrdersListProps {
 /** Місце для вибору й перемикача вигляду в рядку вкладок (`OrdersPageContent`). */
 export const ORDERS_CONTROLS_ID = "orders-list-controls";
 
+/** Місце для перемикача вигляду поруч із пошуком на телефоні (D346). */
+export const ORDERS_PHONE_CONTROLS_ID = "orders-phone-controls";
+
 /**
  * Чи показувати «Обрати замовлення» (D299): роль має групові кроки і в списку є замовлення, яке
  * вона може перевести далі. Сама кнопка стоїть у рядку вкладок (D324).
@@ -81,14 +87,15 @@ export default function OrdersList({
   const [notice, setNotice] = useState<ReactNode>(null);
   const [runningTo, setRunningTo] = useState<string | null>(null);
   const [isRunning, startRun] = useTransition();
-  // На комп'ютері типово таблиця, як у прототипі; на телефоні завжди картки (D317).
+  // На комп'ютері типово таблиця, як у прототипі (D317); на телефоні свій вибір, типово картки,
+  // а таблиця там коротка, без колонок (D346).
   const [view, setView] = useListView("orders", "table");
+  const [phoneView, setPhoneView] = useListView("orders-phone", "cards");
   const isTable = view === "table";
+  // Вибирати зручніше в картках: на час вибору телефон показує їх.
+  const isPhoneTable = phoneView === "table" && !selecting;
 
   if (items.length === 0) return <>{empty}</>;
-
-  // Дату показуємо, лише коли список охоплює більше одного дня.
-  const showDate = filters.dateFrom !== filters.dateTo || filters.dateFrom === "";
 
   function showMore() {
     setError(null);
@@ -198,6 +205,23 @@ export default function OrdersList({
         </Text>
       ) : null}
       {/* Вибір і перемикач вигляду в рядку вкладок над пошуком, як у прототипі (D324). */}
+      <SlotPortal id={ORDERS_PHONE_CONTROLS_ID}>
+        <ViewSwitch views={["table", "cards"]} value={phoneView} onChange={setPhoneView} isPhone />
+      </SlotPortal>
+      {/* На телефоні вибір у меню «⋯» шапки: рядок вкладок там лише для вкладок (D346). */}
+      {hasBulkButton ? (
+        <PageMenu>
+          <MainButton
+            variant="outline"
+            fullWidth
+            onClick={toggleSelecting}
+            disabled={isRunning}
+            data-closes-menu
+          >
+            {selecting ? "Скасувати вибір" : "Обрати замовлення"}
+          </MainButton>
+        </PageMenu>
+      ) : null}
       <SlotPortal id={ORDERS_CONTROLS_ID}>
         {hasBulkButton ? (
           <MainButton
@@ -228,24 +252,36 @@ export default function OrdersList({
           />
         </div>
       ) : null}
-      <ul className={cn("grid gap-3 lg:grid-cols-2", isTable && "md:hidden")}>
-        {items.map((order) => (
-          <OrderListRow
-            key={order.id}
-            order={order}
-            showDate={showDate}
-            selection={
-              selecting
-                ? {
-                    checked: selected.includes(order.id),
-                    disabled: targetOf(order) === null || isRunning,
-                    onChange: () => toggle(order.id),
+      {isPhoneTable ? (
+        <div className="md:hidden">
+          <OrdersByDay orders={items}>{(day) => <OrdersMobileTable orders={day} />}</OrdersByDay>
+        </div>
+      ) : null}
+      <div className={cn(isPhoneTable && "max-md:hidden", isTable && "md:hidden")}>
+        <OrdersByDay orders={items}>
+          {(day) => (
+            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {day.map((order) => (
+                <OrderListRow
+                  key={order.id}
+                  order={order}
+                  // Картки стоять під заголовком свого дня (D346): дата в картці зайва.
+                  showDate={false}
+                  selection={
+                    selecting
+                      ? {
+                          checked: selected.includes(order.id),
+                          disabled: targetOf(order) === null || isRunning,
+                          onChange: () => toggle(order.id),
+                        }
+                      : undefined
                   }
-                : undefined
-            }
-          />
-        ))}
-      </ul>
+                />
+              ))}
+            </ul>
+          )}
+        </OrdersByDay>
+      </div>
       {error ? <Notification variant="error">{error}</Notification> : null}
       {hasMore ? <LoadMoreButton onClick={showMore} isLoading={isPending} /> : null}
       {selecting ? (

@@ -39,6 +39,7 @@ export default function DayChips({ dateFrom, dateTo }: DayChipsProps) {
       <SegmentedControl
         label="День замовлень"
         variant="soft"
+        fullWidth="phone"
         value={current}
         options={[
           ...DAY_PRESETS.map((preset) => ({ value: preset, label: DAY_PRESET_LABELS[preset] })),

@@ -16,8 +16,11 @@ interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** На всю ширину: сегменти ділять її порівну. */
-  fullWidth?: boolean;
+  /**
+   * На всю ширину: сегменти ділять її порівну. `phone`: так лише на телефоні, ширше за шириною
+   * підписів (дні замовлень, D346: «Тиждень» і календар не ховаються за край).
+   */
+  fullWidth?: boolean | "phone";
   /**
    * `accent`: вибраний з градієнтом (режими екрана). `soft`: вибраний на світло-блакитному тлі,
    * для фільтра днів над списком, як у прототипі (D324).
@@ -46,7 +49,8 @@ export default function SegmentedControl<T extends string>({
       aria-label={label}
       className={cn(
         "inline-flex h-11 max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-full border border-grey-field bg-white p-1 [scrollbar-width:none]",
-        fullWidth && "flex w-full",
+        fullWidth === true && "flex w-full",
+        fullWidth === "phone" && "max-md:flex max-md:w-full",
         className,
       )}
     >
@@ -61,7 +65,8 @@ export default function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               "relative inline-flex h-full shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-button whitespace-nowrap transition after:absolute after:inset-x-0 after:-inset-y-1",
-              fullWidth && "flex-1",
+              fullWidth === true && "flex-1",
+              fullWidth === "phone" && "max-md:min-w-0 max-md:flex-1 max-md:px-1.5",
               isActive
                 ? variant === "soft"
                   ? "bg-blue-tint font-semibold text-navy"

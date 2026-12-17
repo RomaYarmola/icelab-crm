@@ -30,14 +30,16 @@ interface ViewSwitchProps {
   views: readonly ListView[];
   value: ListView;
   onChange: (view: ListView) => void;
+  /** Показувати й на телефоні (замовлення з мобільною таблицею, D346); інакше лише від md. */
+  isPhone?: boolean;
 }
 
 /** Перемикач «картки / таблиця» зі значками (D317). Від md; на телефоні завжди картки. */
-export default function ViewSwitch({ views, value, onChange }: ViewSwitchProps) {
+export default function ViewSwitch({ views, value, onChange, isPhone = false }: ViewSwitchProps) {
   return (
     <SegmentedControl
       label="Вигляд"
-      className="hidden md:inline-flex"
+      className={isPhone ? "h-11 md:hidden" : "hidden md:inline-flex"}
       value={value}
       onChange={onChange}
       options={views.map((view) => ({ value: view, ...VIEW_OPTIONS[view] }))}
