@@ -4,6 +4,7 @@ import {
   barItemClassName,
   barPillClassName,
   popupItemClassName,
+  sideCountClassName,
   sideItemClassName,
 } from "./navItemStyles";
 import NavIcon from "./NavIcon";
@@ -23,10 +24,19 @@ interface NavItemProps {
   onClick?: () => void;
   /** Попап пункта зараз відкритий (для екранних читалок). */
   isExpanded?: boolean;
+  /** Число справа (лише бічна панель, D342); 0 і порожнє не показуємо. */
+  count?: number;
 }
 
 /** Один пункт меню. Той самий компонент для нижньої панелі, бічної панелі й попапа «Ще». */
-export default function NavItem({ item, isActive, variant, onClick, isExpanded }: NavItemProps) {
+export default function NavItem({
+  item,
+  isActive,
+  variant,
+  onClick,
+  isExpanded,
+  count,
+}: NavItemProps) {
   if (variant === "side" || variant === "popup") {
     return (
       <Link
@@ -39,6 +49,7 @@ export default function NavItem({ item, isActive, variant, onClick, isExpanded }
           className={variant === "popup" ? "size-5 shrink-0 text-grey-text" : "size-5 shrink-0"}
         />
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        {variant === "side" && count ? <span className={sideCountClassName}>{count}</span> : null}
       </Link>
     );
   }

@@ -19,6 +19,13 @@ export const sideItemClassName = (isActive = false) =>
   );
 
 /**
+ * Число справа в пункті бічної панелі (D342), як у прототипі: «Виробництво 10», «Оплати 137».
+ * Світла «таблетка» 24 px на темному тлі.
+ */
+export const sideCountClassName =
+  "ml-auto inline-grid h-6 min-w-6.5 shrink-0 place-items-center rounded-full bg-blue-light/18 px-2 text-small font-bold text-blue-tint";
+
+/**
  * Пункт списку в попапі (меню, список вибору): 44 px, закруглений, при наведенні світле тло.
  * Вибраний (поточна локація, значення поля) на м'якому синьому тлі, напівжирний, з галочкою справа
  * (`NavAction` з `isChecked`). Поточна сторінка в меню (`isActive`) так само.

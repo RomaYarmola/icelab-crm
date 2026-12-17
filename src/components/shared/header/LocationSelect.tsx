@@ -19,6 +19,11 @@ interface LocationSelectProps {
   selectedId: string | null;
   /** Підпис варіанта «усі», наприклад «Усі локації». */
   allLabel: string;
+  /**
+   * Короткий підпис «усі» на кнопці («Усі»), як у прототипі (D342): на телефоні й на вужчому
+   * комп'ютері (1024–1439), де шапці тісно. На планшеті й від 1440 px повний `allLabel`.
+   */
+  shortAllLabel?: string;
   /** Серверна дія, що зберігає вибір (id або `null`) і повертає `{ ok }`. */
   action: (locationId: string | null) => Promise<{ ok: boolean }>;
 }
@@ -33,6 +38,7 @@ export default function LocationSelect({
   options,
   selectedId,
   allLabel,
+  shortAllLabel,
   action,
 }: LocationSelectProps) {
   const router = useRouter();
@@ -48,7 +54,8 @@ export default function LocationSelect({
     setCurrent(selectedId);
   }
 
-  const currentLabel = options.find((option) => option.id === current)?.name ?? allLabel;
+  const currentName = options.find((option) => option.id === current)?.name;
+  const currentLabel = currentName ?? allLabel;
   const choices: { id: string | null; name: string }[] = [{ id: null, name: allLabel }, ...options];
 
   function choose(id: string | null) {
@@ -78,11 +85,18 @@ export default function LocationSelect({
         onClick={() => setIsOpen(true)}
         className={cn(
           getButtonClassName({ variant: "outline" }),
-          "pr-3 pl-3.5 max-2xs:px-2.5",
+          "pr-3 pl-3.5",
           isPending && "opacity-60",
         )}
       >
-        {currentLabel}
+        {currentName || !shortAllLabel ? (
+          currentLabel
+        ) : (
+          <>
+            <span className="md:max-lg:hidden wide:hidden">{shortAllLabel}</span>
+            <span className="hidden md:max-lg:inline wide:inline">{allLabel}</span>
+          </>
+        )}
         <ChevronIcon
           className={cn("size-4 shrink-0 text-grey-muted transition", isOpen && "rotate-180")}
         />
