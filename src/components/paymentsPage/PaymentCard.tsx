@@ -25,6 +25,14 @@ const STATUS_VARIANTS: Record<PaymentView["matchStatus"], TagVariant> = {
   ignored: "neutral",
 };
 
+/** Опис операції без «Від: <платник>», який лише повторює назву платника над ним. */
+function describePurpose(description: string | null, counterName: string | null): string | null {
+  if (!description) return null;
+  const from = description.match(/^Від:\s*(.+)$/);
+  if (from) return null;
+  return counterName && description === counterName ? null : description;
+}
+
 /**
  * Платіж на екрані «Оплати» рядком спільного списку (D318): платник, дата, коментар, замовлення, на
  * які його розкладено, сума праворуч і статус зіставлення словом. Використовують і «Виписка», і
@@ -33,12 +41,11 @@ const STATUS_VARIANTS: Record<PaymentView["matchStatus"], TagVariant> = {
 export default function PaymentCard({ payment, action, menu, children }: PaymentCardProps) {
   const unallocated = parseDecimal(payment.unallocated);
   const partial = payment.matches.length > 0 && unallocated > 0;
-  // Як у прототипі (D326): спершу призначення, під ним дата й час.
+  // Як у прототипі (D326, D348): платник, одним рядком призначення, під ним дата й час. Опис
+  // операції банку («Від: …») лише тоді, коли коментаря немає: зазвичай він повторює платника.
   const lines: ReactNode[] = [];
-  if (payment.comment) lines.push(payment.comment);
-  if (payment.description && payment.description !== payment.comment) {
-    lines.push(payment.description);
-  }
+  const purpose = payment.comment || describePurpose(payment.description, payment.counterName);
+  if (purpose) lines.push(purpose);
   lines.push(
     `${formatDateTime(payment.occurredAt)}${payment.importedVia === "file" ? " · з файла виписки" : ""}`,
   );

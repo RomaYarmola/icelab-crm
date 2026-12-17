@@ -405,6 +405,39 @@ describe("готівка: запис, оплата, сторно, підсумо
       );
     });
 
+    it("не сплачено за минулі дні (D348): лише раніші дати із залишком, у підсумок дня не входять", async () => {
+      const lead = t.otherLead;
+      const make = async (orderDate: string) => {
+        const { id } = await t.create({
+          paymentKind: "cash",
+          locationId: t.otherLocation,
+          orderDate,
+        });
+        await transitionOrder(t.db, t.users.owner, id, "confirmed");
+        await transitionOrder(t.db, lead, id, "in_production");
+        await transitionOrder(t.db, lead, id, "packed");
+        await transitionOrder(t.db, lead, id, "shipped");
+        return id;
+      };
+      const owed = await make("2026-09-01");
+      const settled = await make("2026-09-02");
+      const later = await make("2026-09-20");
+      await recordCashEntry(t.db, lead, { orderId: owed, amount: "250" });
+      await recordCashEntry(t.db, lead, { orderId: settled, amount: "2250" });
+
+      const day = await listCashDay(t.db, lead, { date: "2026-09-10" });
+      expect(day.orders).toEqual([]);
+      expect(day.summary.expectedSum).toBe("0.00");
+      const ids = day.overdue.map((o) => o.id);
+      expect(ids).toContain(owed);
+      expect(ids).not.toContain(settled);
+      expect(ids).not.toContain(later);
+      expect(day.overdue.find((o) => o.id === owed)).toMatchObject({
+        orderDate: "2026-09-01",
+        remainingSum: "2000.00",
+      });
+    });
+
     it("замовлення, яке власник вручну позначив «Оплачено», не вважається боргом готівки (D264)", async () => {
       // Окрема локація й дата, щоб підсумок не змішувався з рештою тестів.
       const lead = t.otherLead;

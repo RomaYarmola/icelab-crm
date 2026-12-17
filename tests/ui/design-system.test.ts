@@ -597,6 +597,19 @@ describe("курсор і фокус", () => {
     expect(audit).toContain("grid grid-cols-2");
   });
 
+  it("гроші й накладні як у прототипі (D348)", () => {
+    // Платіж у три рядки: без «Від: <платник>» під назвою платника.
+    const payment = read("src/components/paymentsPage/PaymentCard.tsx");
+    expect(payment).toContain("describePurpose(");
+    // Готівка: розділ «Не сплачено за минулі дні» тими самими картками, з датою.
+    const cash = read("src/components/cashPage/CashPageContent.tsx");
+    expect(cash).toContain("Не сплачено за минулі дні");
+    expect(cash).toContain("day.overdue.map");
+    expect(read("src/server/cash.ts")).toContain("overdue:");
+    // Лічильники накладних щільніше на телефоні.
+    expect(read("src/components/shared/chips/StatPills.tsx")).toContain("gap-1 md:gap-1.5");
+  });
+
   it("Виробництво як у прототипі (D347)", () => {
     const board = read("src/components/productionPage/ProductionBoard.tsx");
     // Один рядок керування: звук, вібрація й порядок у вікні зі значка звуку.
