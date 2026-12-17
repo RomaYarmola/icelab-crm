@@ -8,6 +8,7 @@ import { USER_ROLES } from "@/server/permissions";
 import {
   AUTO_START_NOTE,
   autoStartProduction,
+  countProductionQueue,
   listProductionQueue,
   markOrdersSeen,
 } from "@/server/production";
@@ -212,6 +213,26 @@ describe("екран виробництва: черга, «Нове», авто�
       await expect(
         listProductionQueue(t.db, t.users.production, { date: "завтра" }),
       ).rejects.toThrow("Некоректна дата");
+    });
+  });
+
+  describe("лічильник «Виробництво» в бічному меню (D342)", () => {
+    it("рахує підтверджені й у виробництві за день, без запакованих і чернеток; локація як на екрані", async () => {
+      const date = freshDate();
+      await order("confirmed", { orderDate: date });
+      await order("in_production", { orderDate: date });
+      await order("packed", { orderDate: date });
+      await order("draft", { orderDate: date });
+      await order("confirmed", { orderDate: date, locationId: t.otherLocation });
+      await order("confirmed", { orderDate: addDays(date, 1) });
+      expect(await countProductionQueue(t.db, t.users.owner, { date })).toBe(3);
+      expect(
+        await countProductionQueue(t.db, t.users.owner, { date, locationId: t.location }),
+      ).toBe(2);
+      expect(await countProductionQueue(t.db, t.otherProduction, { date })).toBe(1);
+      await expect(countProductionQueue(t.db, t.users.accountant, { date })).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
     });
   });
 

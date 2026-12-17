@@ -701,12 +701,29 @@ describe("курсор і фокус", () => {
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
   });
 
-  it("Черга оплат по сторінках і шапка на вузькому телефоні (D341)", () => {
+  it("Черга оплат по сторінках (D341)", () => {
     expect(read("src/components/paymentsPage/QueueTab.tsx")).toContain("<PageNav");
     expect(read("src/components/paymentsPage/StatementTab.tsx")).toContain("<PageNav");
+  });
+
+  it("Шапка й навігація як у прототипі (D342)", () => {
     const css = read("src/app/globals.css");
-    expect(css).toContain("--breakpoint-2xs: 24.3rem");
-    expect(css).toMatch(/max-width: 24\.3rem\)[^}]*--fs-h1: 1\.25rem/);
-    expect(read("src/components/shared/header/Header.tsx")).toContain("max-2xs:px-3");
+    // Назва розділу 22 px і поля 16 px на будь-якому телефоні, як у прототипі; вузьку шапку D341 прибрано.
+    expect(css).not.toMatch(/--fs-h1: 1\.25rem/);
+    expect(read("src/components/shared/header/Header.tsx")).not.toContain("max-2xs");
+    expect(css).toContain("--breakpoint-wide: 90rem");
+    const select = read("src/components/shared/header/LocationSelect.tsx");
+    expect(select).toContain("shortAllLabel");
+    expect(select).toContain("md:max-lg:hidden wide:hidden");
+    expect(read("src/components/shared/layout/AppShell.tsx")).toContain(
+      "shortAllLabel={ALL_LOCATIONS_SHORT_LABEL}",
+    );
+    const side = read("src/components/shared/navigation/SideNav.tsx");
+    expect(side).toContain('[aria-current="page"]');
+    expect(side).toContain("count={counts?.[item.id]}");
+    expect(read("src/components/shared/navigation/NavItem.tsx")).toContain("sideCountClassName");
+    const bar = read("src/components/shared/navigation/BottomNav.tsx");
+    expect(bar).toContain("!phoneOverflowIds.includes(activeSectionId)");
+    expect(read("src/app/(app)/layout.tsx")).toContain("loadNavCounts(");
   });
 });

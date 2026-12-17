@@ -1,5 +1,6 @@
 "use client";
 
+import { ALL_LOCATIONS_LABEL, ALL_LOCATIONS_SHORT_LABEL } from "@/constants/constants";
 import LocationSelect from "../shared/header/LocationSelect";
 
 const OPTIONS = [
@@ -13,7 +14,8 @@ export default function LocationSelectDemo() {
     <LocationSelect
       options={OPTIONS}
       selectedId={null}
-      allLabel="Усі локації"
+      allLabel={ALL_LOCATIONS_LABEL}
+      shortAllLabel={ALL_LOCATIONS_SHORT_LABEL}
       action={async () => ({ ok: true })}
     />
   );

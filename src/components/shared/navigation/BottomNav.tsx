@@ -38,12 +38,13 @@ export default function BottomNav({ items, phoneOverflowIds = [], moreContent }:
   const isMoreOpen = openedOnPath === pathname;
   const hasMore = moreContent !== undefined;
 
-  // Активний пункт один: поки відкрите вікно «Ще», активне воно, а не розділ під ним.
+  // Поки відкрите вікно «Ще», активне воно, а не розділ під ним. Розділ, якого на телефоні немає
+  // в панелі (лежить у «Ще»: «Накладні», «Клієнти», адміністрування), теж підсвічує «Ще» (D342), як у
+  // прототипі; від sm такий розділ стоїть у панелі сам і активний він.
   const activeSectionId = items.find((item) => isActivePath(pathname, item.href))?.id ?? null;
-  const isMoreActive = hasMore && (isMoreOpen || isActivePath(pathname, NAV_ITEMS.more.href));
-  const activeId: NavItemId | null = isMoreOpen
-    ? "more"
-    : (activeSectionId ?? (isMoreActive ? "more" : null));
+  const isInBar = activeSectionId !== null && !phoneOverflowIds.includes(activeSectionId);
+  const isMoreActive = hasMore && (isMoreOpen || !isInBar);
+  const activeId: NavItemId | null = isMoreOpen ? "more" : activeSectionId;
 
   return (
     <>
@@ -69,7 +70,7 @@ export default function BottomNav({ items, phoneOverflowIds = [], moreContent }:
               <NavItem
                 item={NAV_ITEMS.more}
                 variant="bar"
-                isActive={activeId === "more"}
+                isActive={isMoreActive}
                 isExpanded={isMoreOpen}
                 onClick={() => setOpenedOnPath(pathname)}
               />
