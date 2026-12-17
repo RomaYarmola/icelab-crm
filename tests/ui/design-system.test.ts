@@ -726,6 +726,20 @@ describe("курсор і фокус", () => {
     }
   });
 
+  it("ряд карток зверху на всіх вкладках замовлень (D353)", () => {
+    // У прототипі картки лишаються на «Замовленнях», «Чернетках» і «Регулярних».
+    expect(read("src/components/draftsPage/DraftsContent.tsx")).toContain(
+      "<DraftsSummary drafts={drafts} />",
+    );
+    expect(read("src/app/(app)/orders/schedules/page.tsx")).toContain(
+      "<OrdersSummary summary={summary}",
+    );
+    // Вихідний текст заявки з довгим рядком не розширює сторінку на телефоні.
+    expect(read("src/components/draftsPage/DraftsContent.tsx")).toMatch(
+      /<blockquote className="[^"]*break-words/,
+    );
+  });
+
   it("решта вікон і невеликих блоків прототипу (D321)", () => {
     const debts = read("src/components/paymentsPage/DebtsTab.tsx");
     expect(debts).toContain("<StatSummary");

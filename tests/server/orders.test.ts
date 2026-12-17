@@ -22,6 +22,7 @@ import {
   getOrder,
   listOrders,
   loadOrderRow,
+  summarizeOrders,
   updateOrder,
 } from "@/server/orders";
 import { USER_ROLES } from "@/server/permissions";
@@ -849,6 +850,23 @@ describe("замовлення: створення, зміна, список, к
     await t.db.update(clients).set({ deletedAt: new Date() }).where(eq(clients.id, t.client.id));
     expect(await getOrder(t.db, t.users.owner, id)).not.toBeNull();
     await t.db.update(clients).set({ deletedAt: null }).where(eq(clients.id, t.client.id));
+  });
+
+  it("чернетки із заявок лише на вкладці «Чернетки», не в списку й підсумках (D353)", async () => {
+    const manual = await t.create({ orderDate: "2026-11-20" });
+    const intake = await t.create({ orderDate: "2026-11-20" });
+    await t.db.update(orders).set({ draftPayload: {} }).where(eq(orders.id, intake.id));
+    const day = { dateFrom: "2026-11-20", dateTo: "2026-11-20" };
+    const numbers = async (query: Parameters<typeof listOrders>[2]) =>
+      (await listOrders(t.db, t.users.owner, query)).items.map((item) => item.number);
+    // Звичайний список: ручна чернетка є, із заявки немає; підсумок рахує так само.
+    expect(await numbers(day)).toContain(manual.number);
+    expect(await numbers(day)).not.toContain(intake.number);
+    expect((await summarizeOrders(t.db, t.users.owner, day)).orders).toBe(
+      (await numbers(day)).length,
+    );
+    // Статус «Чернетка» у фільтрі показує й чернетки із заявок.
+    expect(await numbers({ ...day, statuses: ["draft"] })).toContain(intake.number);
   });
 
   it("поточна дата тестів зафіксована", () => {

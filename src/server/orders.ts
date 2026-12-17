@@ -1,5 +1,5 @@
 import { isNoClientNote, LOCATION_PENDING_NOTE } from "@/constants/intake";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
 import {
@@ -1221,6 +1221,12 @@ export type OrderListPage = { items: OrderListItem[]; hasMore: boolean };
  */
 function orderListConditions(actor: AppUser, query: OrderListQuery): (SQL | undefined)[] | null {
   const conditions: (SQL | undefined)[] = [isNull(orders.deletedAt)];
+  // Чернетки із заявок живуть лише на вкладці «Чернетки» (D353): у списку й підсумках «Замовлень»
+  // їх немає. Видно їх, лише коли статус «Чернетка» обрано у фільтрі, і в картці клієнта.
+  // Замовлення, яке вручну повернули в чернетку (без `draft_payload`), лишається у списку.
+  if (!query.clientId && !query.statuses?.includes("draft")) {
+    conditions.push(or(ne(orders.status, "draft"), isNull(orders.draftPayload)));
+  }
   if (isOwnLocationOnly(actor.role, "orders")) {
     // «св.»: роль з локацією бачить лише свою; без локації нічого.
     if (!actor.locationId) return null;

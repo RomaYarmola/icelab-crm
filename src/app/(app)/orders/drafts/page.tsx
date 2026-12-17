@@ -6,6 +6,8 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { listIntakeDrafts } from "@/server/intake/drafts";
 import { getLocationFilter } from "@/server/location-filter";
+import { summarizeOrders } from "@/server/orders";
+import { todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Чернетки" };
 
@@ -17,12 +19,17 @@ export default async function DraftsPage() {
   const user = await requireUser();
   if (user.role !== "owner" && user.role !== "manager") redirect("/orders");
   const location = await getLocationFilter();
-  const drafts = await listIntakeDrafts(getDb(), user, {
-    locationId: location.selectedId ?? undefined,
-  });
+  const db = getDb();
+  const locationId = location.selectedId ?? undefined;
+  const today = todayIso();
+  const [drafts, todaySummary] = await Promise.all([
+    listIntakeDrafts(db, user, { locationId }),
+    summarizeOrders(db, user, { dateFrom: today, dateTo: today, locationId }),
+  ]);
   return (
     <DraftsContent
       drafts={drafts}
+      ordersCount={todaySummary.orders}
       actions={{ confirm: confirmDraftAction, reject: rejectDraftAction }}
     />
   );
