@@ -237,29 +237,48 @@ export async function getDefaultEmptyBoxKg(db: AnyPgDatabase): Promise<number> {
   return Number.isFinite(value) && value >= 0 && value <= MAX_EMPTY_WEIGHT_KG ? value : 1;
 }
 
+type EmptyWeightInput = { boxTypeId: string; weightKg: string | null };
+
+/** Перевіряє тип і вагу: рядок «1,5» стає «1.500», порожній знімає вагу. */
+function parseEmptyWeight(input: EmptyWeightInput): { boxTypeId: string; weight: string | null } {
+  const boxTypeId = parseInput(z.string().uuid("Оберіть тип бокса."), input.boxTypeId);
+  const raw = input.weightKg?.trim().replace(",", ".") ?? "";
+  if (raw === "") return { boxTypeId, weight: null };
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0 || value > MAX_EMPTY_WEIGHT_KG) {
+    throw new ValidationError(`Вага від 0,001 до ${MAX_EMPTY_WEIGHT_KG} кг.`);
+  }
+  return { boxTypeId, weight: value.toFixed(3) };
+}
+
 /** Вага порожнього бокса в кг (D127). Порожнє значення знімає вагу. Лише власник. */
 export async function setBoxTypeEmptyWeight(
   db: AnyPgDatabase,
   actor: AppUser,
-  input: { boxTypeId: string; weightKg: string | null },
+  input: EmptyWeightInput,
+): Promise<void> {
+  await setBoxTypeEmptyWeights(db, actor, [input]);
+}
+
+/**
+ * Вага всіх типів боксів однією дією «Зберегти вагу» (D351), як у прототипі: спершу перевіряються
+ * всі значення, потім одна транзакція. Помилка в одному полі не зберігає нічого.
+ */
+export async function setBoxTypeEmptyWeights(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  inputs: EmptyWeightInput[],
 ): Promise<void> {
   assertOwner(actor);
-  const boxTypeId = parseInput(z.string().uuid("Оберіть тип бокса."), input.boxTypeId);
-  const raw = input.weightKg?.trim().replace(",", ".") ?? "";
-  let weight: string | null = null;
-  if (raw !== "") {
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value <= 0 || value > MAX_EMPTY_WEIGHT_KG) {
-      throw new ValidationError(`Вага від 0,001 до ${MAX_EMPTY_WEIGHT_KG} кг.`);
-    }
-    weight = value.toFixed(3);
-  }
+  const parsed = inputs.map(parseEmptyWeight);
   await withActor(db, actor.id, async (tx) => {
-    const updated = await tx
-      .update(boxTypes)
-      .set({ emptyWeightKg: weight })
-      .where(eq(boxTypes.id, boxTypeId))
-      .returning({ id: boxTypes.id });
-    if (updated.length === 0) throw new ValidationError("Тип бокса не знайдено.");
+    for (const { boxTypeId, weight } of parsed) {
+      const updated = await tx
+        .update(boxTypes)
+        .set({ emptyWeightKg: weight })
+        .where(eq(boxTypes.id, boxTypeId))
+        .returning({ id: boxTypes.id });
+      if (updated.length === 0) throw new ValidationError("Тип бокса не знайдено.");
+    }
   });
 }

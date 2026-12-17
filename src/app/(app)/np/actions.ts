@@ -15,7 +15,7 @@ import {
   listNpSenderDetails,
   listNpSenders,
   saveLocationSender,
-  setBoxTypeEmptyWeight,
+  setBoxTypeEmptyWeights,
   type NpOption,
 } from "@/server/np/settings";
 import type { FormState } from "@/utils/formState";
@@ -99,20 +99,27 @@ export async function saveSenderAction(
   );
 }
 
-/** Зберігає вагу порожнього бокса (порожнє поле знімає вагу). */
-export async function saveEmptyWeightAction(
+/** «Зберегти вагу»: усі типи боксів разом (D351). Поля `weightKg:<id типу>`. */
+export async function saveEmptyWeightsAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const actor = await requireUser();
-  const boxTypeId = readText(formData, "boxTypeId");
-  const weightKg = readText(formData, "weightKg");
+  const inputs = [...formData.keys()]
+    .filter((key) => key.startsWith("weightKg:"))
+    .map((key) => ({
+      boxTypeId: key.slice("weightKg:".length),
+      weightKg: readText(formData, key),
+    }));
   return runFormAction(
     async () => {
-      await setBoxTypeEmptyWeight(getDb(), actor, { boxTypeId, weightKg });
+      await setBoxTypeEmptyWeights(getDb(), actor, inputs);
       revalidatePath("/np");
     },
-    { success: "Збережено.", values: { weightKg } },
+    {
+      success: "Вагу збережено.",
+      values: Object.fromEntries(inputs.map((input) => [input.boxTypeId, input.weightKg ?? ""])),
+    },
   );
 }
 

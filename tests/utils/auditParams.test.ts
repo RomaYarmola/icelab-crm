@@ -3,6 +3,7 @@ import {
   countActiveAuditFilters,
   hasActiveAuditSearch,
   parseAuditParams,
+  withDefaultAuditPeriod,
   toAuditQuery,
 } from "@/utils/auditParams";
 
@@ -65,5 +66,20 @@ describe("журнал змін: стан в адресі (D89)", () => {
       dateTo: undefined,
       search: undefined,
     });
+  });
+});
+
+describe("withDefaultAuditPeriod (D351)", () => {
+  it("без дат в адресі: з першого числа місяця до сьогодні", () => {
+    const filters = withDefaultAuditPeriod(parseAuditParams({}), {}, "2026-12-17");
+    expect(filters.dateFrom).toBe("2026-12-01");
+    expect(filters.dateTo).toBe("2026-12-17");
+  });
+
+  it("будь-яка дата в адресі: період не підставляється", () => {
+    const raw = { from: "2026-10-05" };
+    const filters = withDefaultAuditPeriod(parseAuditParams(raw), raw, "2026-12-17");
+    expect(filters.dateFrom).toBe("2026-10-05");
+    expect(filters.dateTo).toBe("");
   });
 });

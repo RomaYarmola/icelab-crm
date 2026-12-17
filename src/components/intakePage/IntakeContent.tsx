@@ -7,7 +7,9 @@ import Card from "../shared/cards/Card";
 import Tag from "../shared/chips/Tag";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
-import SectionTitle from "../shared/titles/SectionTitle";
+import PageActions from "../shared/header/PageActions";
+import PageMenu from "../shared/header/PageMenu";
+import SettingsIcon from "../shared/icons/SettingsIcon";
 import SubTitle from "../shared/titles/SubTitle";
 import ChatIcon from "../shared/icons/ChatIcon";
 import OrdersIcon from "../shared/icons/OrdersIcon";
@@ -38,6 +40,96 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
     { target: "lviv", label: "Львів", id: settings.topicLviv },
   ] as const;
 
+  // «Бот» і «Група й топіки» у вікні «Налаштування бота» з шапки (D351), як у прототипі: на екрані
+  // лише кроки й підключення користувачів. На телефоні той самий пункт у «⋯».
+  const botSettings = (
+    <div className="flex flex-col gap-6">
+      <section aria-label="Бот" className="flex flex-col gap-3">
+        <SubTitle>Бот</SubTitle>
+        {status.hasToken && status.hasWebhookSecret ? (
+          <Notification variant="success">Токен бота й секрет webhook налаштовано.</Notification>
+        ) : (
+          <Notification variant="warning" title="Бот не налаштований">
+            Додайте у змінні середовища сервера токен бота (TELEGRAM_BOT_TOKEN) і секрет webhook
+            (TELEGRAM_WEBHOOK_SECRET) та перезапустіть застосунок. На екрані вони не показуються.
+          </Notification>
+        )}
+        <Text variant="muted">
+          Бот читає групу «Замовлення» та складає з повідомлень чернетки замовлень. Щоб Telegram
+          почав надсилати події, підключіть бота до цієї адреси застосунку.
+        </Text>
+        <ActionForm
+          action={actions.check}
+          label="Перевірити з’єднання"
+          loadingText="Перевіряємо…"
+          disabled={!status.hasToken}
+        />
+        <ActionForm
+          action={actions.connect}
+          label="Підключити бота до цієї адреси"
+          loadingText="Підключаємо…"
+          disabled={!status.hasToken || !status.hasWebhookSecret}
+        />
+      </section>
+
+      <section aria-label="Група й топіки" className="flex flex-col gap-3">
+        <SubTitle>Група й топіки</SubTitle>
+        <Text variant="muted">
+          Бот приймає заявки лише з топіків «Київ» і «Львів» своєї групи. Щоб їх визначити,
+          натисніть кнопку нижче й напишіть будь-яке повідомлення в потрібному топіку (з вашого
+          підключеного Telegram).
+        </Text>
+        {capturing ? (
+          <Notification variant="info">
+            Чекаємо повідомлення в топіку «{settings.capture!.target === "kyiv" ? "Київ" : "Львів"}»
+            до {formatDateTime(new Date(settings.capture!.expiresAt))}.
+            <div className="mt-3 max-w-xs">
+              <ActionForm
+                action={actions.cancelCapture}
+                label="Скасувати"
+                loadingText="Скасовуємо…"
+              />
+            </div>
+          </Notification>
+        ) : null}
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {topics.map((topic) => (
+            <Card as="li" key={topic.target} className="flex flex-col gap-3 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <SubTitle>Топік «{topic.label}»</SubTitle>
+                <Tag className="shrink-0">{topic.id !== null ? "Визначено" : "Не визначено"}</Tag>
+              </div>
+              <ActionForm
+                action={actions.startCapture}
+                fields={{ target: topic.target }}
+                label={topic.id !== null ? "Визначити заново" : "Визначити топік"}
+                loadingText="Зачекайте…"
+                disabled={!status.hasToken}
+              />
+            </Card>
+          ))}
+        </ul>
+        <Text variant="muted">
+          {settings.groupChatId !== null ? "Група запам’ятована." : "Групу ще не визначено."}
+        </Text>
+      </section>
+    </div>
+  );
+  const isBotReady = status.hasToken && status.hasWebhookSecret;
+  const settingsButton = (isMenu: boolean) => (
+    <ModalButton
+      label="Налаштування бота"
+      title="Налаштування бота"
+      subtitle="Підключення бота, група й топіки Київ і Львів"
+      buttonVariant="outline"
+      icon={<SettingsIcon className="size-5" />}
+      fullWidth={isMenu}
+      className={isMenu ? undefined : "hidden md:inline-flex"}
+    >
+      {botSettings}
+    </ModalButton>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <StepStrip
@@ -53,8 +145,7 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
         ]}
       />
       {/* Підключення користувачів першим, з перемикачем вигляду в рядку заголовка, як у прототипі
-          (D339). Рідкісні дії сховані в «⋯». Бот і група нижче: у прототипі їх немає, але без них
-          прийом заявок не налаштувати. */}
+          (D339). Рідкісні дії сховані в «⋯». Бот і група у вікні «Налаштування бота» (D351). */}
       <section aria-labelledby="intake-users" className="flex flex-col gap-3">
         <RowList
           label="Підключення користувачів"
@@ -144,75 +235,13 @@ export default function IntakeContent({ status, actions }: IntakeContentProps) {
         </Text>
       </section>
 
-      <section aria-labelledby="intake-bot" className="flex max-w-xl flex-col gap-3">
-        <SectionTitle id="intake-bot">Бот</SectionTitle>
-        {status.hasToken && status.hasWebhookSecret ? (
-          <Notification variant="success">Токен бота й секрет webhook налаштовано.</Notification>
-        ) : (
-          <Notification variant="warning" title="Бот не налаштований">
-            Додайте у змінні середовища сервера токен бота (TELEGRAM_BOT_TOKEN) і секрет webhook
-            (TELEGRAM_WEBHOOK_SECRET) та перезапустіть застосунок. На екрані вони не показуються.
-          </Notification>
-        )}
-        <Text variant="muted">
-          Бот читає групу «Замовлення» та складає з повідомлень чернетки замовлень. Щоб Telegram
-          почав надсилати події, підключіть бота до цієї адреси застосунку.
-        </Text>
-        <ActionForm
-          action={actions.check}
-          label="Перевірити з’єднання"
-          loadingText="Перевіряємо…"
-          disabled={!status.hasToken}
-        />
-        <ActionForm
-          action={actions.connect}
-          label="Підключити бота до цієї адреси"
-          loadingText="Підключаємо…"
-          disabled={!status.hasToken || !status.hasWebhookSecret}
-        />
-      </section>
-
-      <section aria-labelledby="intake-topics" className="flex flex-col gap-3">
-        <SectionTitle id="intake-topics">Група й топіки</SectionTitle>
-        <Text variant="muted" className="max-w-xl">
-          Бот приймає заявки лише з топіків «Київ» і «Львів» своєї групи. Щоб їх визначити,
-          натисніть кнопку нижче й напишіть будь-яке повідомлення в потрібному топіку (з вашого
-          підключеного Telegram).
-        </Text>
-        {capturing ? (
-          <Notification variant="info">
-            Чекаємо повідомлення в топіку «{settings.capture!.target === "kyiv" ? "Київ" : "Львів"}»
-            до {formatDateTime(new Date(settings.capture!.expiresAt))}.
-            <div className="mt-3 max-w-xs">
-              <ActionForm
-                action={actions.cancelCapture}
-                label="Скасувати"
-                loadingText="Скасовуємо…"
-              />
-            </div>
-          </Notification>
-        ) : null}
-        <ul className="grid gap-4 lg:grid-cols-2">
-          {topics.map((topic) => (
-            <Card as="li" key={topic.target} className="flex flex-col gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <SubTitle>Топік «{topic.label}»</SubTitle>
-                <Tag className="shrink-0">{topic.id !== null ? "Визначено" : "Не визначено"}</Tag>
-              </div>
-              <ActionForm
-                action={actions.startCapture}
-                fields={{ target: topic.target }}
-                label={topic.id !== null ? "Визначити заново" : "Визначити топік"}
-                loadingText="Зачекайте…"
-                disabled={!status.hasToken}
-              />
-            </Card>
-          ))}
-        </ul>
-        <Text variant="muted">
-          {settings.groupChatId !== null ? "Група запам’ятована." : "Групу ще не визначено."}
-        </Text>
-      </section>
+      {isBotReady ? null : (
+        <Notification variant="warning" title="Бот не налаштований">
+          Заявки з Telegram не приходять. Відкрийте «Налаштування бота» в шапці.
+        </Notification>
+      )}
+      <PageActions>{settingsButton(false)}</PageActions>
+      <PageMenu>{settingsButton(true)}</PageMenu>
     </div>
   );
 }

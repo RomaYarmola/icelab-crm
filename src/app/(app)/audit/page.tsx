@@ -4,7 +4,8 @@ import AuditPageContent from "@/components/auditPage/AuditPageContent";
 import { getDb } from "@/db/client";
 import { listAuditActors, listAuditEntries } from "@/server/audit";
 import { requirePageUser } from "@/server/page-access";
-import { parseAuditParams, toAuditQuery } from "@/utils/auditParams";
+import { parseAuditParams, toAuditQuery, withDefaultAuditPeriod } from "@/utils/auditParams";
+import { todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Журнал змін" };
 
@@ -18,7 +19,8 @@ export default async function AuditPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const filters = parseAuditParams(await searchParams);
+  const raw = await searchParams;
+  const filters = withDefaultAuditPeriod(parseAuditParams(raw), raw, todayIso());
   // Layout і сторінка рендеряться паралельно: без цієї перевірки заборонена роль встигла б дійти до
   // читання даних і кинути ForbiddenError у лог, хоча переходить на свою сторінку.
   const user = await requirePageUser("audit");

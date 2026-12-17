@@ -666,6 +666,30 @@ describe("курсор і фокус", () => {
     expect(directories).toContain("isControlListOnly");
   });
 
+  it("Нова Пошта, Прийом заявок, Прайс і Журнал як у прототипі (D351)", () => {
+    const np = read("src/components/npPage/NpSettingsContent.tsx");
+    // «Потребує уваги»: речення й жирна дія «Налаштувати ›» / «Переглянути ›».
+    expect(np).toContain('action: "Налаштувати"');
+    expect(np).toContain("{issue.action}");
+    // Кнопка кабінету біля «Відправник по локаціях» і одна «Зберегти вагу».
+    expect(np).toContain("Завантажити з кабінету Нової Пошти");
+    expect(np).toContain(
+      "<EmptyWeightForm action={actions.saveWeight} boxTypes={view.boxTypes} />",
+    );
+    expect(read("src/components/npPage/EmptyWeightForm.tsx")).toContain("Зберегти вагу");
+    // Бот і група у вікні «Налаштування бота» з шапки.
+    const intake = read("src/components/intakePage/IntakeContent.tsx");
+    expect(intake).toContain('label="Налаштування бота"');
+    expect(intake).not.toContain('id="intake-bot"');
+    // Ціна азоту плиткою в «Товарах», кнопка ціни на всю ширину плитки.
+    expect(read("src/components/pricesPage/PricesPageContent.tsx")).toContain("priceCards=");
+    expect(read("src/components/pricesPage/ProductPriceSection.tsx")).not.toContain("<section");
+    expect(read("src/components/shared/cards/KpiCard.tsx")).toContain('actionsLayout === "price"');
+    // Журнал: замок у плашці й період за замовчуванням.
+    expect(read("src/components/auditPage/AuditPageContent.tsx")).toContain("icon={<LockIcon");
+    expect(read("src/app/(app)/audit/page.tsx")).toContain("withDefaultAuditPeriod(");
+  });
+
   it("решта вікон і невеликих блоків прототипу (D321)", () => {
     const debts = read("src/components/paymentsPage/DebtsTab.tsx");
     expect(debts).toContain("<StatSummary");
@@ -843,7 +867,7 @@ describe("курсор і фокус", () => {
     expect(np).toContain("<DetailList");
     expect(read("src/components/npPage/EmptyWeightForm.tsx")).toContain('unit="кг"');
     const intake = read("src/components/intakePage/IntakeContent.tsx");
-    expect(intake.indexOf('id="intake-users"')).toBeLessThan(intake.indexOf('id="intake-bot"'));
+    expect(intake).toContain('id="intake-users"');
     expect(intake).toContain('trigger="icon"');
   });
 

@@ -10,6 +10,7 @@ import {
   listNpSenders,
   saveLocationSender,
   setBoxTypeEmptyWeight,
+  setBoxTypeEmptyWeights,
 } from "@/server/np/settings";
 import { USER_ROLES } from "@/server/permissions";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
@@ -170,5 +171,27 @@ describe("налаштування Нової Пошти (B10, PR 1)", () => {
         weightKg: "1",
       }),
     ).rejects.toThrow("Тип бокса не знайдено");
+  });
+
+  it("«Зберегти вагу» (D351): усі типи разом, помилка в одному не зберігає жодного", async () => {
+    const [a, b] = (await t.db.select().from(boxTypes)).filter((x) => !x.isClientOwned);
+    await setBoxTypeEmptyWeights(t.db, owner(), [
+      { boxTypeId: a!.id, weightKg: "1,2" },
+      { boxTypeId: b!.id, weightKg: "3" },
+    ]);
+    const weight = async (id: string) =>
+      (await t.db.select().from(boxTypes).where(eq(boxTypes.id, id)))[0]!.emptyWeightKg;
+    expect(Number(await weight(a!.id))).toBe(1.2);
+    expect(Number(await weight(b!.id))).toBe(3);
+    await expect(
+      setBoxTypeEmptyWeights(t.db, owner(), [
+        { boxTypeId: a!.id, weightKg: "2" },
+        { boxTypeId: b!.id, weightKg: "abc" },
+      ]),
+    ).rejects.toThrow(ValidationError);
+    expect(Number(await weight(a!.id))).toBe(1.2);
+    await expect(
+      setBoxTypeEmptyWeights(t.db, t.users.manager, [{ boxTypeId: a!.id, weightKg: "1" }]),
+    ).rejects.toThrow(ForbiddenError);
   });
 });

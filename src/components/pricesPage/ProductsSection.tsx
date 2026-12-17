@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { type ReactNode, useActionState } from "react";
 import type { ProductView } from "@/server/products";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
+import { priceTileGridClassName } from "../shared/cards/KpiCard";
+import PlusIcon from "../shared/icons/PlusIcon";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
 import Tag from "../shared/chips/Tag";
@@ -15,10 +17,11 @@ import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
-import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 
 interface ProductsSectionProps {
+  /** Плитки цін товарів без типів (рідкий азот), над списком. */
+  priceCards: ReactNode[];
   products: ProductView[];
   canEdit: boolean;
   createAction: FormAction;
@@ -118,6 +121,7 @@ function ProductForm({
  * додає й змінює тут. Новий товар з'являється в замовленні, прайсі й цеху без змін коду.
  */
 export default function ProductsSection({
+  priceCards,
   products,
   canEdit,
   createAction,
@@ -125,11 +129,27 @@ export default function ProductsSection({
 }: ProductsSectionProps) {
   return (
     <section aria-labelledby="products-catalog" className="flex flex-col gap-4">
-      <SectionTitle id="products-catalog">Товари</SectionTitle>
-      <Text variant="muted" className="max-w-xl">
-        Усе, що ми продаємо. Лід і бокси мають свої довідники (типи льоду й тари), інші товари
-        додаються тут.
-      </Text>
+      {/* «Додати товар» праворуч від заголовка, ціни інших товарів (азот) плитками над списком
+          (D351), як у прототипі. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle id="products-catalog">Товари</SectionTitle>
+        {canEdit ? (
+          <ModalButton
+            label="Додати товар"
+            title="Додати товар"
+            buttonVariant="outline"
+            buttonSize="sm"
+            icon={<PlusIcon className="size-4" />}
+          >
+            <ProductForm action={createAction} submitLabel="Додати товар" />
+          </ModalButton>
+        ) : null}
+      </div>
+      {priceCards.length > 0 ? (
+        <ul aria-label="Ціни товарів" className={priceTileGridClassName}>
+          {priceCards}
+        </ul>
+      ) : null}
       <RowList label="Товари" storageKey="products">
         {products.map((product) => (
           <RowItem
@@ -162,11 +182,6 @@ export default function ProductsSection({
           />
         ))}
       </RowList>
-      {canEdit ? (
-        <ModalButton label="Додати товар" title="Додати товар" className="self-start">
-          <ProductForm action={createAction} submitLabel="Додати товар" />
-        </ModalButton>
-      ) : null}
     </section>
   );
 }
