@@ -75,72 +75,74 @@ function ItemRow({
       <input type="hidden" name="id" value={item.id} />
     </>
   );
-  // Стрілки ліворуч, «Перейменувати» з олівцем одразу після назви, «Приховати» праворуч (D337).
+  const arrows = (
+    <form action={formAction} className="flex gap-1">
+      {hidden}
+      <IconButton
+        type="submit"
+        name="op"
+        value="up"
+        variant="outline"
+        size="sm"
+        disabled={isFirst || isPending}
+        label={`Вище: ${item.name}`}
+      >
+        <ChevronIcon className="size-4 rotate-180" />
+      </IconButton>
+      <IconButton
+        type="submit"
+        name="op"
+        value="down"
+        variant="outline"
+        size="sm"
+        disabled={isLast || isPending}
+        label={`Нижче: ${item.name}`}
+      >
+        <ChevronIcon className="size-4" />
+      </IconButton>
+    </form>
+  );
+  // Як у прототипі (D337, D349): у рядку стрілки ліворуч, праворуч «Перейменувати» й «Приховати».
+  // У картці (телефон) під назвою один рядок: стрілки ліворуч, олівець і «Приховати» праворуч.
   return (
     <RowItem
-      control={
-        <form action={formAction} className="flex gap-1">
-          {hidden}
-          <IconButton
-            type="submit"
-            name="op"
-            value="up"
-            variant="outline"
-            size="sm"
-            disabled={isFirst || isPending}
-            label={`Вище: ${item.name}`}
-          >
-            <ChevronIcon className="size-4 rotate-180" />
-          </IconButton>
-          <IconButton
-            type="submit"
-            name="op"
-            value="down"
-            variant="outline"
-            size="sm"
-            disabled={isLast || isPending}
-            label={`Нижче: ${item.name}`}
-          >
-            <ChevronIcon className="size-4" />
-          </IconButton>
-        </form>
-      }
+      control={arrows}
+      isControlListOnly
       title={item.name}
-      titleAside={
-        <>
-          {item.isService ? <Tag variant="blue">Потрібне системі</Tag> : null}
-          <ModalButton
-            label="Перейменувати"
-            title={item.name}
-            buttonVariant="outline"
-            buttonSize="sm"
-            icon={<PencilIcon className="size-4" />}
-          >
-            <RenameForm kind={kind} item={item} action={action} />
-          </ModalButton>
-        </>
-      }
+      titleAside={item.isService ? <Tag variant="blue">Потрібне системі</Tag> : undefined}
       isMuted={!item.isActive}
       lines={details ? [details] : undefined}
       side={
         <>
-          {item.isActive ? null : <Tag>Приховано</Tag>}
-          {item.isService ? null : (
-            <form action={formAction}>
-              {hidden}
-              <MainButton
-                type="submit"
-                name="op"
-                value={item.isActive ? "hide" : "show"}
-                variant="outline"
-                size="sm"
-                fullWidth={false}
-                disabled={isPending}
-              >
-                {item.isActive ? "Приховати" : "Показати"}
-              </MainButton>
-            </form>
-          )}
+          <span className="flex md:group-data-[view=list]/rows:hidden">{arrows}</span>
+          <span className="ml-auto flex flex-wrap items-center gap-2 md:group-data-[view=list]/rows:ml-0">
+            {item.isActive ? null : <Tag>Приховано</Tag>}
+            <ModalButton
+              label={<span className="max-md:sr-only">Перейменувати</span>}
+              title={item.name}
+              buttonVariant="outline"
+              buttonSize="sm"
+              icon={<PencilIcon className="size-4" />}
+            >
+              <RenameForm kind={kind} item={item} action={action} />
+            </ModalButton>
+            {item.isService ? null : (
+              <form action={formAction}>
+                {hidden}
+                <MainButton
+                  type="submit"
+                  name="op"
+                  value={item.isActive ? "hide" : "show"}
+                  variant="outline"
+                  size="sm"
+                  fullWidth={false}
+                  disabled={isPending}
+                >
+                  {item.isActive ? "Приховати" : "Показати"}
+                </MainButton>
+              </form>
+            )}
+          </span>
         </>
       }
       below={<FormMessage state={state} />}
@@ -248,11 +250,6 @@ export default function DirectoriesContent({
   const active = directories.find((directory) => directory.kind === activeKind) ?? directories[0]!;
   return (
     <div className="flex flex-col gap-6">
-      <Notification title="Приховане не зникає">
-        Значення для списків вибору. Видалити не можна, лише приховати: старі замовлення й клієнти
-        зберігають своє значення. Перейменування видно одразу всюди.
-      </Notification>
-
       <TabLinks label="Довідники" activeId={active.kind} items={tabItems} className="lg:hidden" />
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
@@ -268,6 +265,13 @@ export default function DirectoriesContent({
             label={active.label}
             storageKey="directories"
             isSwitchHidden
+            // Плашка внизу тієї самої білої картки, як у прототипі (D337, D349).
+            footer={
+              <Notification title="Приховане не зникає">
+                Значення для списків вибору. Видалити не можна, лише приховати: старі замовлення й
+                клієнти зберігають своє значення. Перейменування видно одразу всюди.
+              </Notification>
+            }
             heading={
               <>
                 <div className="flex max-w-2xl flex-col gap-0.5">

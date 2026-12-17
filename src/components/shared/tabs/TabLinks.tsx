@@ -86,11 +86,14 @@ export default function TabLinks({
                       "inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-small font-semibold",
                       isPrimary && "max-md:px-1",
                       // Активна вкладка: синій кружечок з білою цифрою, як у прототипі (D326).
-                      isActive && isPrimary
-                        ? "bg-white/18 text-white"
-                        : isActive
-                          ? "bg-blue text-white"
-                          : "bg-blue-soft text-blue",
+                      // Бічний список (довідники): сіре число без кружечка (D349).
+                      isSide
+                        ? "text-grey-muted"
+                        : isActive && isPrimary
+                          ? "bg-white/18 text-white"
+                          : isActive
+                            ? "bg-blue text-white"
+                            : "bg-blue-soft text-blue",
                     )}
                   >
                     {item.count}

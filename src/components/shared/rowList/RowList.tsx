@@ -28,6 +28,8 @@ interface RowListProps {
    * як «Довідники» в прототипі. На телефоні стоїть над картками на всю ширину.
    */
   heading?: ReactNode;
+  /** Під рядками в тій самій білій панелі (плашка «Приховане не зникає» в довідниках, D349). */
+  footer?: ReactNode;
   /** Рядки `RowItem`. */
   children: ReactNode;
 }
@@ -45,6 +47,7 @@ export default function RowList({
   isSwitchHidden = false,
   switchSlotId,
   heading,
+  footer,
   children,
 }: RowListProps) {
   const [stored, setView] = useListView(storageKey, fallback);
@@ -78,6 +81,11 @@ export default function RowList({
           </li>
         ) : null}
         {children}
+        {footer ? (
+          <li className="col-span-full md:group-data-[view=list]/rows:px-4.5 md:group-data-[view=list]/rows:py-4">
+            {footer}
+          </li>
+        ) : null}
       </ul>
     </div>
   );

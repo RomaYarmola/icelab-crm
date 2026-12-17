@@ -35,6 +35,10 @@ import { makeAppUsers, makeLocation } from "../db/helpers";
 
 vi.mock("@/server/auth", () => ({ requireUser: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn() }));
+// Локація з шапки (D349): у тестах «усі локації».
+vi.mock("@/server/location-filter", () => ({
+  getLocationFilter: vi.fn(async () => ({ selectedId: null })),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 function form(fields: Record<string, string>): FormData {

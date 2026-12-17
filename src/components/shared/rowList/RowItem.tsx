@@ -7,6 +7,8 @@ import { getCardClassName } from "../cards/cardStyles";
 interface RowItemProps {
   /** Прапорець вибору ліворуч (вище за посилання рядка, натискається окремо). */
   control?: ReactNode;
+  /** `control` лише в рядку списку; у картці його кладуть у `side` (стрілки довідника, D349). */
+  isControlListOnly?: boolean;
   /** Кружечок ліворуч: перша літера імені чи значок. */
   avatar?: ReactNode;
   /** Колір кружечка: темний у власника, як у прототипі. Типово блакитний. */
@@ -20,8 +22,15 @@ interface RowItemProps {
   titleAside?: ReactNode;
   /** Рядки під назвою: дрібний сірий текст. */
   lines?: ReactNode[];
+  /**
+   * Велике число під назвою лише в картці («12 ₴/кг 16 мм» у клієнта, D349), як `.c-kg` у
+   * прототипі. У рядку списку його немає: там те саме стоїть праворуч у `end`.
+   */
+  headline?: ReactNode;
   /** Сума чи кількість праворуч (у картці внизу ліворуч) і підпис під нею. */
   end?: { value: ReactNode; caption?: ReactNode };
+  /** `end` лише в рядку списку; у картці його заступає `headline`, а плашки займають рядок. */
+  isEndListOnly?: boolean;
   /** Плашки праворуч (у картці внизу під лінією праворуч, сума ліворуч). */
   side?: ReactNode;
   /**
@@ -51,6 +60,7 @@ interface RowItemProps {
  */
 export default function RowItem({
   control,
+  isControlListOnly = false,
   avatar,
   avatarTone,
   lead,
@@ -58,7 +68,9 @@ export default function RowItem({
   code,
   titleAside,
   lines = [],
+  headline,
   end,
+  isEndListOnly = false,
   side,
   action,
   menu,
@@ -97,7 +109,16 @@ export default function RowItem({
       })}
     >
       {/* Прапорець, дії й розкривне вище за розтягнуте посилання рядка: натискаються окремо. */}
-      {control ? <span className="relative z-10 flex shrink-0 self-center">{control}</span> : null}
+      {control ? (
+        <span
+          className={cn(
+            "relative z-10 flex shrink-0 self-center",
+            isControlListOnly && "hidden md:group-data-[view=list]/rows:flex",
+          )}
+        >
+          {control}
+        </span>
+      ) : null}
       {lead ? <span className="shrink-0 text-h3 tabular-nums">{lead}</span> : null}
       {avatar ? <Avatar tone={avatarTone}>{avatar}</Avatar> : null}
       <div
@@ -139,6 +160,11 @@ export default function RowItem({
             )}
           </p>
         )}
+        {headline ? (
+          <div className="mt-1 mb-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 md:group-data-[view=list]/rows:hidden">
+            {headline}
+          </div>
+        ) : null}
         {lines.map((line, index) => (
           <p
             key={index}
@@ -158,7 +184,14 @@ export default function RowItem({
           )}
         >
           {end ? (
-            <span className="flex flex-col md:group-data-[view=list]/rows:order-first md:group-data-[view=list]/rows:items-end">
+            <span
+              className={cn(
+                "flex flex-col md:group-data-[view=list]/rows:order-first md:group-data-[view=list]/rows:items-end",
+                // Лише в рядку: остання колонка праворуч, після плашок (ціна за кг у клієнта).
+                isEndListOnly &&
+                  "hidden md:group-data-[view=list]/rows:order-last md:group-data-[view=list]/rows:flex md:group-data-[view=list]/rows:min-w-24",
+              )}
+            >
               <span className="text-lead font-bold whitespace-nowrap text-navy tabular-nums">
                 {end.value}
               </span>
@@ -167,7 +200,17 @@ export default function RowItem({
               ) : null}
             </span>
           ) : null}
-          {side ? <div className="flex flex-wrap items-center gap-2">{side}</div> : null}
+          {side ? (
+            <div
+              className={cn(
+                "flex flex-wrap items-center gap-2",
+                // Картка без суми внизу: плашки на весь рядок, тож `ml-auto` відсуває праворуч.
+                (!end || isEndListOnly) && "flex-1 md:group-data-[view=list]/rows:flex-none",
+              )}
+            >
+              {side}
+            </div>
+          ) : null}
           {action ? (
             <div
               className={cn(
