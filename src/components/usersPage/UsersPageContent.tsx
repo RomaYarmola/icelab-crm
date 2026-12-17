@@ -11,7 +11,7 @@ interface UsersPageContentProps {
   users: UserListItem[];
   /** Хто дивиться: його картка з позначкою «це ви». */
   currentUserId?: string;
-  /** Ролі, що є серед користувачів, з кількістю людей (фільтр «таблетками», D321). */
+  /** Усі ролі з кількістю людей (фільтр одним перемикачем, D321, D349). */
   roles: { value: string; label: string; count: number }[];
   /** Скільки користувачів усього, для «Усі». */
   total: number;

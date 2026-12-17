@@ -22,8 +22,9 @@ export default async function UsersPage({
   const roles = USER_ROLES.map((value) => ({
     value,
     label: ROLE_LABELS[value],
+    // Усі ролі, навіть без людей, як у прототипі (D349).
     count: users.filter((item) => item.role === value).length,
-  })).filter((option) => option.count > 0);
+  }));
   // «Ролі й доступ» (D322): усі ролі, навіть без людей, з розділами меню з матриці прав.
   const overview = USER_ROLES.map((value) => ({
     role: value,

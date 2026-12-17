@@ -6,6 +6,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getClientFormOptions } from "@/server/client-options";
 import { listClients } from "@/server/clients";
+import { getLocationFilter } from "@/server/location-filter";
 import { can } from "@/server/permissions";
 import { parseClientListParams } from "@/utils/clientListParams";
 
@@ -20,6 +21,7 @@ export default async function ClientsPage({
   const filters = parseClientListParams(await searchParams);
   const user = await requireUser();
   const db = getDb();
+  const location = await getLocationFilter();
   const [page, options] = await Promise.all([
     listClients(db, user, {
       search: filters.search,
@@ -27,6 +29,7 @@ export default async function ClientsPage({
       managerId: filters.managerId || undefined,
       applicationId: filters.applicationId || undefined,
       includeDeleted: filters.includeDeleted,
+      locationId: location.selectedId ?? undefined,
     }),
     getClientFormOptions(db, user),
   ]);
@@ -37,6 +40,7 @@ export default async function ClientsPage({
       <ClientsPageContent
         page={page}
         filters={{ ...filters, includeDeleted: filters.includeDeleted && user.role === "owner" }}
+        locationId={location.selectedId}
         options={options}
         canCreate={can(user.role, "clients", "write")}
         canSeeDeleted={user.role === "owner"}

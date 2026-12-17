@@ -15,6 +15,7 @@ import {
 } from "@/server/np/addresses";
 import { NpError } from "@/server/np/client";
 import { requireUser } from "@/server/auth";
+import { getLocationFilter } from "@/server/location-filter";
 import {
   type AddressInput,
   addAddress,
@@ -141,7 +142,15 @@ export async function loadMoreClientsAction(
   const parsed = loadMoreSchema.safeParse(filters);
   if (!parsed.success) return { ok: false, message: "Не вдалося завантажити клієнтів." };
   try {
-    return { ok: true, page: await listClients(getDb(), actor, parsed.data) };
+    // Локацію беремо з шапки на сервері (D349), а не з браузера.
+    const location = await getLocationFilter();
+    return {
+      ok: true,
+      page: await listClients(getDb(), actor, {
+        ...parsed.data,
+        locationId: location.selectedId ?? undefined,
+      }),
+    };
   } catch (error) {
     if (error instanceof ValidationError || error instanceof ForbiddenError) {
       return { ok: false, message: error.message };

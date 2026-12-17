@@ -649,6 +649,23 @@ describe("курсор і фокус", () => {
     expect(read("src/components/shared/header/HeaderMenu.tsx")).toContain("[data-closes-menu]");
   });
 
+  it("клієнти, користувачі й довідники як у прототипі (D349)", () => {
+    // Клієнт: ціна великим числом із видом льоду в картці, у рядку стовпчиками «кг» і «₴ за кг».
+    const client = read("src/components/clientsPage/ClientListRow.tsx");
+    expect(client).toContain("headline=");
+    expect(client).toContain("isEndListOnly");
+    expect(client).toContain("кг / 30 дн.");
+    expect(read("src/constants/navigation.ts")).toMatch(/"orders",[\s\S]*"clients",/);
+    // Ролі одним перемикачем з усіма ролями.
+    expect(read("src/components/shared/chips/FilterChips.tsx")).toContain("<SegmentedControl");
+    expect(read("src/app/(app)/users/page.tsx")).not.toContain("option.count > 0");
+    // Довідники: сірі лічильники, плашка внизу картки, стрілки в картці під назвою.
+    expect(read("src/components/shared/tabs/TabLinks.tsx")).toContain('"text-grey-muted"');
+    const directories = read("src/components/directoriesPage/DirectoriesContent.tsx");
+    expect(directories).toContain("footer={");
+    expect(directories).toContain("isControlListOnly");
+  });
+
   it("решта вікон і невеликих блоків прототипу (D321)", () => {
     const debts = read("src/components/paymentsPage/DebtsTab.tsx");
     expect(debts).toContain("<StatSummary");
@@ -705,7 +722,8 @@ describe("курсор і фокус", () => {
     // Вибір локації лише там, де дані ділить локація.
     const nav = read("src/constants/navigation.ts");
     expect(nav).toContain("LOCATION_SCOPED_NAV_IDS");
-    expect(nav).not.toMatch(/LOCATION_SCOPED_NAV_IDS = \[[^\]]*"(clients|prices|audit)"/);
+    // Клієнти з D349: клієнти з замовленнями в обраній локації й ціна для неї.
+    expect(nav).not.toMatch(/LOCATION_SCOPED_NAV_IDS = \[[^\]]*"(prices|audit)"/);
     // Пошук і фільтри одним рядком, перехід між днями компактно.
     expect(read("src/components/ordersPage/OrdersPageContent.tsx")).toContain("<ListToolbar");
     expect(read("src/components/shared/navigation/PeriodNav.tsx")).not.toContain("justify-between");
