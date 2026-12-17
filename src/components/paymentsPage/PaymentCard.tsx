@@ -10,8 +10,10 @@ import RowItem from "../shared/rowList/RowItem";
 
 interface PaymentCardProps {
   payment: PaymentView;
-  /** Дія праворуч у рядку після статусу («Зіставити»), у картці внизу під лінією (D326). */
+  /** Головна дія («Зіставити»): у рядку праворуч, у картці на всю ширину (D343). */
   action?: ReactNode;
+  /** Кнопка «⋯» з рідкісними діями («Ігнорувати платіж», D343). */
+  menu?: ReactNode;
   /** Форми під рядком на всю ширину (повернути, скасувати зіставлення). */
   children?: ReactNode;
 }
@@ -28,7 +30,7 @@ const STATUS_VARIANTS: Record<PaymentView["matchStatus"], TagVariant> = {
  * які його розкладено, сума праворуч і статус зіставлення словом. Використовують і «Виписка», і
  * «Нерозпізнані».
  */
-export default function PaymentCard({ payment, action, children }: PaymentCardProps) {
+export default function PaymentCard({ payment, action, menu, children }: PaymentCardProps) {
   const unallocated = parseDecimal(payment.unallocated);
   const partial = payment.matches.length > 0 && unallocated > 0;
   // Як у прототипі (D326): спершу призначення, під ним дата й час.
@@ -66,9 +68,10 @@ export default function PaymentCard({ payment, action, children }: PaymentCardPr
             {PAYMENT_MATCH_STATUS_LABELS[payment.matchStatus]}
           </Tag>
           {partial ? <Tag variant="amber">Ще не розкладено: {formatMoney(unallocated)}</Tag> : null}
-          {action}
         </>
       }
+      action={action}
+      menu={menu}
       below={children}
     />
   );

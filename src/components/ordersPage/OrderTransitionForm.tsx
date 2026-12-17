@@ -26,6 +26,8 @@ interface OrderTransitionFormProps {
   size?: "lg" | "md" | "sm";
   /** Кнопка на всю ширину (типово); `false` для рядка списку. */
   fullWidth?: boolean;
+  /** Без розкривного блоку навіть з приміткою: форма вже у вікні з меню «⋯» (D343). */
+  isBare?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export default function OrderTransitionForm({
   variant = "outline",
   size = "md",
   fullWidth = true,
+  isBare = false,
 }: OrderTransitionFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
 
@@ -72,5 +75,5 @@ export default function OrderTransitionForm({
     </Form>
   );
 
-  return needsNote ? <Disclosure summary={label}>{form}</Disclosure> : form;
+  return needsNote && !isBare ? <Disclosure summary={label}>{form}</Disclosure> : form;
 }

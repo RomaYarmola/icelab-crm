@@ -39,7 +39,8 @@ describe("екран «Готівка»: правила оформлення", (
     for (const word of ["Сплачено", "Оплачено вручну", "Частково", "Не сплачено"]) {
       expect(card).toContain(word);
     }
-    expect(card).toContain("<StatusChip");
+    // Одна мітка оплати в картці, як у прототипі (D343): статус замовлення видно в самому замовленні.
+    expect(card).not.toContain("<StatusChip");
   });
 
   it("суми форматуються спільною функцією, без ICU-символу валюти", () => {
@@ -88,7 +89,10 @@ describe("екран «Готівка»: гроші й права", () => {
     const card = read("src/components/cashPage/CashOrderCard.tsx");
     expect(card).toContain("isReversed");
     expect(card).toContain("line-through");
-    expect(card).toMatch(/canReverse && !entry\.isReversed && !settled/);
+    // Сторно лише незасторнованих записів, з меню «⋯» картки (D343).
+    expect(card).toMatch(
+      /canReverse && !settled \? order\.entries\.filter\(\(entry\) => !entry\.isReversed\)/,
+    );
   });
 
   it("картка замовлення веде на готівку, а екран виробництва для старшого локації теж", () => {
