@@ -7,6 +7,8 @@ import ButtonLink from "../shared/buttons/ButtonLink";
 import Card from "../shared/cards/Card";
 import DetailList from "../shared/detailList/DetailList";
 import BoxIcon from "../shared/icons/BoxIcon";
+import ChevronIcon from "../shared/icons/ChevronIcon";
+import DownloadIcon from "../shared/icons/DownloadIcon";
 import PencilIcon from "../shared/icons/PencilIcon";
 import PinIcon from "../shared/icons/PinIcon";
 import PlusIcon from "../shared/icons/PlusIcon";
@@ -22,6 +24,7 @@ import { cn } from "@/utils/cn";
 import AutoResolve from "./AutoResolve";
 import ConnectionCheck from "./ConnectionCheck";
 import DirectorySync from "./DirectorySync";
+import CabinetSenderPicker from "./CabinetSenderPicker";
 import EmptyWeightForm from "./EmptyWeightForm";
 import type { NpActions } from "./npTypes";
 import SenderForm from "./SenderForm";
@@ -79,38 +82,66 @@ export default function NpSettingsContent({
   tracking,
   actions,
 }: NpSettingsContentProps) {
-  // Що заважає створювати накладні (D319): одна плашка вгорі, кожен пункт веде до свого блоку.
-  const issues: { href: string; text: string }[] = [
-    ...(view.hasKey ? [] : [{ href: "#np-connection", text: "Немає ключа Нової Пошти" }]),
+  // Що заважає створювати накладні (D319): одна плашка вгорі. Пункт — речення-пояснення, під ним
+  // жирна дія «Налаштувати ›» чи «Переглянути ›» до свого блоку (D351), як у прототипі.
+  const issues: { href: string; text: string; action: string }[] = [
+    ...(view.hasKey
+      ? []
+      : [
+          {
+            href: "#np-connection",
+            text: "Немає ключа Нової Пошти — накладні не створюються",
+            action: "Переглянути",
+          },
+        ]),
     ...(view.hasKey && view.lastCheck && !view.lastCheck.ok
-      ? [{ href: "#np-connection", text: "Остання перевірка з’єднання з помилкою" }]
+      ? [
+          {
+            href: "#np-connection",
+            text: "Остання перевірка з’єднання завершилась помилкою",
+            action: "Переглянути",
+          },
+        ]
       : []),
     ...(unresolved.total > 0
-      ? [{ href: "#np-addresses", text: `Адрес без відділення: ${unresolved.total}` }]
+      ? [
+          {
+            href: "#np-addresses",
+            text: `Адрес без точного відділення: ${unresolved.total} — ТТН для них не створяться`,
+            action: "Переглянути",
+          },
+        ]
       : []),
     ...view.locations
       .filter((location) => !location.isConfigured)
       .map((location) => ({
         href: "#np-senders",
-        text: `Відправника не задано: ${location.name}`,
+        text: `Відправника для «${location.name}» не задано — ТТН цієї локації не створяться`,
+        action: "Налаштувати",
       })),
     ...view.boxTypes
       .filter((type) => !type.emptyWeightKg)
-      .map((type) => ({ href: "#np-weights-anchor", text: `Немає ваги бокса: ${type.name}` })),
+      .map((type) => ({
+        href: "#np-weights-anchor",
+        text: `Немає ваги порожнього бокса «${type.name}» — у ТТН піде лише вага льоду`,
+        action: "Налаштувати",
+      })),
   ];
 
   return (
     <div className="flex flex-col gap-5">
       {issues.length > 0 ? (
         <Notification variant="warning" title={`Потребує уваги: ${issues.length}`}>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-2">
             {issues.map((issue) => (
-              <li key={issue.text}>
+              <li key={issue.text} className="flex flex-col items-start">
+                <span>{issue.text}</span>
                 <a
                   href={issue.href}
-                  className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+                  className="inline-flex min-h-11 items-center gap-0.5 font-bold text-navy"
                 >
-                  {issue.text}
+                  {issue.action}
+                  <ChevronIcon className="size-4 -rotate-90" />
                 </a>
               </li>
             ))}
@@ -237,23 +268,24 @@ export default function NpSettingsContent({
               Додається до ваги льоду в ТТН. Порожнє поле: вага невідома, рахується лише лід.
             </Text>
           </div>
-          <ul className="flex flex-col divide-y divide-grey-border">
-            {view.boxTypes.map((type) => (
-              <li key={type.id} className="py-2.5">
-                <EmptyWeightForm
-                  action={actions.saveWeight}
-                  boxTypeId={type.id}
-                  name={type.name}
-                  weightKg={type.emptyWeightKg}
-                />
-              </li>
-            ))}
-          </ul>
+          <EmptyWeightForm action={actions.saveWeight} boxTypes={view.boxTypes} />
         </Card>
       </div>
 
       <section aria-labelledby="np-senders" className="flex flex-col gap-3">
-        <SectionTitle id="np-senders">Відправник по локаціях</SectionTitle>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SectionTitle id="np-senders">Відправник по локаціях</SectionTitle>
+          {/* Кнопка кабінету, як у прототипі (D351): той самий вибір зі списку акаунта. */}
+          <ModalButton
+            label="Завантажити з кабінету Нової Пошти"
+            title="Відправник з кабінету Нової Пошти"
+            buttonVariant="outline"
+            buttonSize="sm"
+            icon={<DownloadIcon className="size-4" />}
+          >
+            <CabinetSenderPicker locations={view.locations} actions={actions} />
+          </ModalButton>
+        </div>
         <ul className="grid gap-4 lg:grid-cols-2">
           {view.locations.map((location) => (
             <Card as="li" key={location.locationId} className="flex flex-col gap-3">

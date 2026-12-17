@@ -8,14 +8,13 @@ import { formatIsoDate } from "@/utils/isoDate";
 import { describePeriod, isActiveOn, isUpcoming } from "@/utils/priceView";
 import type { FormAction } from "../clientsPage/clientActions";
 import MainButton from "../shared/buttons/MainButton";
-import KpiCard, { priceTileGridClassName } from "../shared/cards/KpiCard";
+import KpiCard from "../shared/cards/KpiCard";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import PlusIcon from "../shared/icons/PlusIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
 import Text from "../shared/texts/Text";
-import SectionTitle from "../shared/titles/SectionTitle";
 
 interface ProductPriceSectionProps {
   /** Код товару без типів (рідкий азот: `nitrogen`). */
@@ -76,7 +75,10 @@ function PriceForm({
   );
 }
 
-/** Ціна товару без типів (рідкий азот, D176): чинна, майбутня, історія й нова ціна від дати. */
+/**
+ * Ціна товару без типів (рідкий азот, D176): чинна, майбутня, історія й нова ціна від дати. Плитка
+ * в розділі «Товари» (D351).
+ */
 export default function ProductPriceSection({
   productCode,
   title,
@@ -91,64 +93,58 @@ export default function ProductPriceSection({
     .filter((price) => isUpcoming(asPrice(price), today))
     .sort((a, b) => a.validFrom.localeCompare(b.validFrom))[0];
   return (
-    <section aria-labelledby={`price-${productCode}`} className="flex flex-col gap-4">
-      <SectionTitle id={`price-${productCode}`}>{title}</SectionTitle>
-      <ul aria-label="Ціна" className={priceTileGridClassName}>
-        <li>
-          <KpiCard
-            label={`Ціна за ${unit}`}
-            value={current ? formatPrice(current.pricePerUnit) : "—"}
-            unit={current ? `₴/${unit}` : undefined}
-            sub={
-              current
-                ? `Діє з ${formatIsoDate(current.validFrom)}${
-                    upcoming
-                      ? ` · з ${formatIsoDate(upcoming.validFrom)}: ${formatMoney(Number(upcoming.pricePerUnit))}/${unit}`
-                      : ""
-                  }`
-                : "Немає ціни"
-            }
+    // Картка в розділі «Товари» (D351), як у прототипі: окремого розділу на кожен товар немає.
+    <li>
+      <KpiCard
+        actionsLayout="price"
+        label={`${title}, ₴ за ${unit}`}
+        value={current ? formatPrice(current.pricePerUnit) : "—"}
+        unit={current ? `₴/${unit}` : undefined}
+        sub={
+          current
+            ? `Діє з ${formatIsoDate(current.validFrom)}${
+                upcoming
+                  ? ` · з ${formatIsoDate(upcoming.validFrom)}: ${formatMoney(Number(upcoming.pricePerUnit))}/${unit}`
+                  : ""
+              }`
+            : "Немає ціни"
+        }
+      >
+        {canEdit ? (
+          <ModalButton
+            label="Нова ціна від дати"
+            buttonVariant="accent"
+            icon={<PlusIcon className="size-4" />}
+            title={`Нова ціна за ${unit}`}
+            className="min-w-0 flex-1 basis-44"
           >
-            {canEdit ? (
-              <ModalButton
-                label="Нова ціна від дати"
-                buttonVariant="accent"
-                icon={<PlusIcon className="size-4" />}
-                title={`Нова ціна за ${unit}`}
-                buttonSize="sm"
-              >
-                <PriceForm action={action} productCode={productCode} unit={unit} today={today} />
-              </ModalButton>
-            ) : null}
-            <ModalButton
-              label="Історія"
-              title={`Історія цін за ${unit}`}
-              buttonVariant="ghost"
-              buttonSize="sm"
-            >
-              {prices.length === 0 ? (
-                <Text variant="muted">Цін ще немає.</Text>
-              ) : (
-                <ul className="flex flex-col gap-1.5">
-                  {prices.map((row) => (
-                    <li
-                      key={row.id}
-                      className="flex flex-wrap items-baseline justify-between gap-x-3"
-                    >
-                      <Text as="span" variant="label">
-                        {formatMoney(Number(row.pricePerUnit))}/{unit}
-                      </Text>
-                      <Text as="span" variant="muted">
-                        {describePeriod(asPrice(row), today)}
-                      </Text>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </ModalButton>
-          </KpiCard>
-        </li>
-      </ul>
-    </section>
+            <PriceForm action={action} productCode={productCode} unit={unit} today={today} />
+          </ModalButton>
+        ) : null}
+        <ModalButton
+          label="Історія"
+          title={`Історія цін за ${unit}`}
+          buttonVariant="ghost"
+          buttonSize="sm"
+        >
+          {prices.length === 0 ? (
+            <Text variant="muted">Цін ще немає.</Text>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {prices.map((row) => (
+                <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <Text as="span" variant="label">
+                    {formatMoney(Number(row.pricePerUnit))}/{unit}
+                  </Text>
+                  <Text as="span" variant="muted">
+                    {describePeriod(asPrice(row), today)}
+                  </Text>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ModalButton>
+      </KpiCard>
+    </li>
   );
 }

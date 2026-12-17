@@ -44,6 +44,19 @@ export function parseAuditParams(raw: RawParams): AuditListFilters {
   };
 }
 
+/**
+ * Період за замовчуванням (D351), як у прототипі: з першого числа місяця до сьогодні, коли в адресі
+ * немає жодної дати. Поля журналу тоді заповнені, а не «дд.мм.рррр». Ширший період задають датами.
+ */
+export function withDefaultAuditPeriod(
+  filters: AuditListFilters,
+  raw: RawParams,
+  today: string,
+): AuditListFilters {
+  if (first(raw[AUDIT_PARAMS.from]) || first(raw[AUDIT_PARAMS.to])) return filters;
+  return { ...filters, dateFrom: `${today.slice(0, 8)}01`, dateTo: today };
+}
+
 /** Фільтри для серверної функції: порожні значення не передаємо. */
 export function toAuditQuery(filters: AuditListFilters) {
   return {

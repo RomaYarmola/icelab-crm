@@ -26,6 +26,11 @@ interface KpiCardProps {
   isOptional?: boolean;
   /** `danger`: число червоним (недостача, як «Різниця» на «Готівці», D327). */
   tone?: "default" | "danger";
+  /**
+   * Розкладка дій під числом. `price`: як у плитках прайсу прототипу (D351) — головна кнопка
+   * розтягується на всю ширину, «Історія» праворуч поруч, а у вузькій плитці під нею.
+   */
+  actionsLayout?: "wrap" | "price";
   className?: string;
   /** Дії картки (кнопки, що відкривають вікна): рядком під поясненням (D320). */
   children?: ReactNode;
@@ -46,6 +51,7 @@ export default function KpiCard({
   mark,
   isOptional = false,
   tone = "default",
+  actionsLayout = "wrap",
   className,
   children,
 }: KpiCardProps) {
@@ -109,7 +115,17 @@ export default function KpiCard({
           {sub}
         </p>
       ) : null}
-      {children ? <div className="flex flex-wrap gap-2 pt-1.5">{children}</div> : null}
+      {children ? (
+        <div
+          className={
+            actionsLayout === "price"
+              ? "flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-2"
+              : "flex flex-wrap gap-2 pt-1.5"
+          }
+        >
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -81,6 +81,7 @@ export default function PricesPageContent({
             return (
               <li key={iceType.id}>
                 <KpiCard
+                  actionsLayout="price"
                   accent={isMain}
                   className="h-full"
                   label={iceType.name}
@@ -102,7 +103,7 @@ export default function PricesPageContent({
                       buttonVariant={isMain ? "outline" : "accent"}
                       icon={<PlusIcon className="size-4" />}
                       title={`Нова ціна: ${iceType.name}`}
-                      buttonSize="sm"
+                      className="min-w-0 flex-1 basis-44"
                     >
                       <PriceChangeForm action={action} fixedIceTypeId={iceType.id} today={today} />
                     </ModalButton>
@@ -129,21 +130,21 @@ export default function PricesPageContent({
         canEdit={canEdit}
         action={boxAction}
       />
-      {products
-        .filter((product) => product.kind === "other" && product.isActive)
-        .map((product) => (
-          <ProductPriceSection
-            key={product.code}
-            productCode={product.code}
-            title={product.name}
-            unit={product.unit}
-            prices={productPrices[product.code] ?? []}
-            today={today}
-            canEdit={canEdit}
-            action={productAction}
-          />
-        ))}
       <ProductsSection
+        priceCards={products
+          .filter((product) => product.kind === "other" && product.isActive)
+          .map((product) => (
+            <ProductPriceSection
+              key={product.code}
+              productCode={product.code}
+              title={product.name}
+              unit={product.unit}
+              prices={productPrices[product.code] ?? []}
+              today={today}
+              canEdit={canEdit}
+              action={productAction}
+            />
+          ))}
         products={products}
         canEdit={canEdit}
         createAction={createProductAction}

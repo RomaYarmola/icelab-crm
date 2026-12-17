@@ -92,6 +92,7 @@ export default function BoxPricesSection({
           return (
             <li key={type.id}>
               <KpiCard
+                actionsLayout="price"
                 label={type.name}
                 value={current ? formatPrice(current.pricePerUnit) : "—"}
                 unit={current ? "₴/шт" : undefined}
@@ -111,7 +112,7 @@ export default function BoxPricesSection({
                     buttonVariant="accent"
                     icon={<PlusIcon className="size-4" />}
                     title={`Нова ціна: ${type.name}`}
-                    buttonSize="sm"
+                    className="min-w-0 flex-1 basis-44"
                   >
                     <BoxPriceForm action={action} boxTypeId={type.id} today={today} />
                   </ModalButton>

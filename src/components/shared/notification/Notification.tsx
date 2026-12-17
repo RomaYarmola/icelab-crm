@@ -12,6 +12,8 @@ interface NotificationProps {
   title?: string;
   /** Кнопка або посилання справа (наприклад, «Повторити»). */
   action?: ReactNode;
+  /** Свій значок замість типового для варіанта: замок у «Журнал лише для читання» (D351). */
+  icon?: ReactNode;
   /**
    * `false`: звичайна плашка без озвучування (коментар у картці цеху, D325). Інакше помилки й
    * попередження озвучуються одразу.
@@ -53,6 +55,7 @@ export default function Notification({
   variant = "info",
   title,
   action,
+  icon,
   live = true,
   className = "",
 }: NotificationProps) {
@@ -74,7 +77,7 @@ export default function Notification({
           iconColors[variant],
         )}
       >
-        <Icon className="size-5" />
+        {icon ?? <Icon className="size-5" />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {title ? <p className="text-h3 text-navy">{title}</p> : null}

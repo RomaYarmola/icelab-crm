@@ -3,6 +3,7 @@ import type { AuditPage } from "@/server/audit";
 import { type AuditListFilters, hasActiveAuditSearch, toAuditQuery } from "@/utils/auditParams";
 import EmptyState from "../shared/emptyState/EmptyState";
 import HistoryIcon from "../shared/icons/HistoryIcon";
+import LockIcon from "../shared/icons/LockIcon";
 import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import Notification from "../shared/notification/Notification";
@@ -35,7 +36,7 @@ export default function AuditPageContent({
   const isFiltered = hasActiveAuditSearch(filters);
   return (
     <div className="flex flex-col gap-4">
-      <Notification title="Журнал лише для читання">
+      <Notification title="Журнал лише для читання" icon={<LockIcon className="size-5" />}>
         Кожна зміна в CRM: хто, коли і що саме змінив. Журнал веде сама база, його не можна ні
         змінити, ні стерти.
       </Notification>
