@@ -24,6 +24,7 @@ import SectionTitle from "../shared/titles/SectionTitle";
 interface PaymentsContentProps {
   params: PaymentParams;
   queueCount: number;
+  queuePage: number;
   queue: QueueItem[] | null;
   statement: StatementPage | null;
   debts: ClientDebt[] | null;
@@ -49,6 +50,7 @@ interface PaymentsContentProps {
 export default function PaymentsContent({
   params,
   queueCount,
+  queuePage,
   queue,
   statement,
   debts,
@@ -83,7 +85,9 @@ export default function PaymentsContent({
         />
         <div id={PAYMENTS_CONTROLS_ID} className="flex shrink-0 items-center empty:hidden" />
       </div>
-      {params.tab === "queue" && queue ? <QueueTab items={queue} actions={actions} /> : null}
+      {params.tab === "queue" && queue ? (
+        <QueueTab items={queue} total={queueCount} page={queuePage} actions={actions} />
+      ) : null}
       {params.tab === "statement" && statement ? (
         <StatementTab
           statement={statement}

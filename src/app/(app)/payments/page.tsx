@@ -13,6 +13,7 @@ import {
   listQueue,
   listStatement,
   loadDebtDays,
+  PAGE_SIZE,
 } from "@/server/payment-views";
 import { can } from "@/server/permissions";
 import { requirePageUser } from "@/server/page-access";
@@ -50,10 +51,13 @@ export default async function PaymentsPage({
   const needsRequisites = params.tab === "debts" || params.tab === "bank";
   const location = params.tab === "summary" ? await getLocationFilter() : null;
   const month = params.month ?? todayIso().slice(0, 7);
-  const [queueCount, queue, statement, debts, summary, debtDays, requisites, monobank, links] =
+  // Скільки в черзі, знаємо до її сторінки: після зіставлення останнього платежу на останній
+  // сторінці показуємо попередню, а не порожню (D341).
+  const queueCount = await countQueue(db, user);
+  const queuePage = Math.min(params.page, Math.max(1, Math.ceil(queueCount / PAGE_SIZE)));
+  const [queue, statement, debts, summary, debtDays, requisites, monobank, links] =
     await Promise.all([
-      countQueue(db, user),
-      params.tab === "queue" ? listQueue(db, user) : null,
+      params.tab === "queue" ? listQueue(db, user, queuePage) : null,
       params.tab === "statement" ? listStatement(db, user, params) : null,
       params.tab === "debts" ? listDebts(db, user) : null,
       params.tab === "summary"
@@ -68,6 +72,7 @@ export default async function PaymentsPage({
     <PaymentsContent
       params={params}
       queueCount={queueCount}
+      queuePage={queuePage}
       queue={queue}
       statement={statement}
       debts={debts}

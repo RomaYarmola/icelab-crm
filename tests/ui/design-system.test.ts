@@ -700,4 +700,13 @@ describe("курсор і фокус", () => {
     expect(sizes.length).toBeGreaterThan(5);
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
   });
+
+  it("Черга оплат по сторінках і шапка на вузькому телефоні (D341)", () => {
+    expect(read("src/components/paymentsPage/QueueTab.tsx")).toContain("<PageNav");
+    expect(read("src/components/paymentsPage/StatementTab.tsx")).toContain("<PageNav");
+    const css = read("src/app/globals.css");
+    expect(css).toContain("--breakpoint-2xs: 24.3rem");
+    expect(css).toMatch(/max-width: 24\.3rem\)[^}]*--fs-h1: 1\.25rem/);
+    expect(read("src/components/shared/header/Header.tsx")).toContain("max-2xs:px-3");
+  });
 });

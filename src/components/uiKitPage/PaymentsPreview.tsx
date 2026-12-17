@@ -214,6 +214,7 @@ export default function PaymentsPreview({
     <PaymentsContent
       params={parsePaymentParams({ tab })}
       queueCount={QUEUE.length}
+      queuePage={1}
       queue={QUEUE}
       debts={DEBTS}
       summary={SUMMARY}

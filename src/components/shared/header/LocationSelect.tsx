@@ -78,7 +78,7 @@ export default function LocationSelect({
         onClick={() => setIsOpen(true)}
         className={cn(
           getButtonClassName({ variant: "outline" }),
-          "pr-3 pl-3.5",
+          "pr-3 pl-3.5 max-2xs:px-2.5",
           isPending && "opacity-60",
         )}
       >
