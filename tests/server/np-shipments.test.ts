@@ -297,6 +297,36 @@ describe("накладні Нової Пошти із замовлення (B10,
     expect(await t.db.select().from(shipments)).toHaveLength(1);
   });
 
+  it("відділення з лімітом ваги на місце: ТТН створюється з вагою в межах ліміту (D355)", async () => {
+    await t.db.delete(shipments).where(eq(shipments.orderId, orderId));
+    const limited = fakeNp((method, props) =>
+      method === "InternetDocument/save" && Number(props.Weight) > Number(props.SeatsAmount)
+        ? { errors: ["Recipient Warehouse max allowed weight: 1"] }
+        : HAPPY(method, props),
+    );
+    await createShipment(t.db, owner(), { orderId }, limited.api);
+    const saves = limited.calls.filter((c) => c.method === "InternetDocument/save");
+    expect(saves).toHaveLength(2);
+    const seats = Number(saves[1]!.props.SeatsAmount);
+    expect(Number(saves[0]!.props.Weight)).toBeGreaterThan(seats);
+    expect(saves[1]!.props.Weight).toBe(String(seats));
+    const [row] = await t.db.select().from(shipments).where(eq(shipments.orderId, orderId));
+    expect(row).toMatchObject({ status: "created", weightKg: `${seats}.000`, errorText: null });
+    await t.db.delete(shipments).where(eq(shipments.orderId, orderId));
+
+    // Вага вже в межах ліміту: повторювати нічого, помилка як є.
+    const other = fakeNp((method, props) =>
+      method === "InternetDocument/save"
+        ? { errors: ["Recipient Warehouse max allowed weight: 1000"] }
+        : HAPPY(method, props),
+    );
+    await expect(createShipment(t.db, owner(), { orderId }, other.api)).rejects.toThrow(
+      "max allowed weight: 1000",
+    );
+    expect(other.calls.filter((c) => c.method === "InternetDocument/save")).toHaveLength(1);
+    await t.db.delete(shipments).where(eq(shipments.orderId, orderId));
+  });
+
   it("мережева помилка теж записується, наступна спроба проходить", async () => {
     const down = fakeNp((method) =>
       method === "Counterparty/save" ? new TypeError("fetch failed") : [],

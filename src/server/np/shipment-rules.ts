@@ -246,6 +246,26 @@ function shipmentParamsByLines(
   };
 }
 
+/**
+ * Ліміт ваги на одне місце з помилки Нової Пошти «Recipient Warehouse max allowed weight: 30»
+ * (D355): відділення «до 30 кг на одне місце». `null`, якщо помилка про інше.
+ */
+export function warehouseWeightLimit(message: string): number | null {
+  const match = /max allowed weight:\s*([0-9]+(?:[.,][0-9]+)?)/i.exec(message);
+  if (!match) return null;
+  const limit = Number(match[1]!.replace(",", "."));
+  return Number.isFinite(limit) && limit > 0 ? limit : null;
+}
+
+/**
+ * Вага, з якою ТТН пройде у відділення з лімітом (D355): не більше ліміту на кожне місце. Так само
+ * роблять вручну (Роман, 17.12.2026: 30,6 кг ставлять як 30). `null`, якщо вага вже в межах ліміту.
+ */
+export function weightWithinLimit(weightKg: number, seats: number, limitKg: number): number | null {
+  const allowed = round3(limitKg * Math.max(seats, 1));
+  return weightKg > allowed ? allowed : null;
+}
+
 /** Дата для Нової Пошти `дд.мм.рррр`; ТТН не створюють заднім числом, тож не раніше за сьогодні. */
 export function npDate(orderDate: string, today: string): string {
   const day = orderDate < today ? today : orderDate;
