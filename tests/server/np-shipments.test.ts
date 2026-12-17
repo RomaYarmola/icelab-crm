@@ -247,6 +247,22 @@ describe("накладні Нової Пошти із замовлення (B10,
     });
   });
 
+  it("одержувач-юрособа платить безготівкою, людина й відправник готівкою (D357)", async () => {
+    const paymentOf = async (payer?: "Sender" | "Recipient") => {
+      await t.db.delete(shipments);
+      const np = fakeNp(HAPPY);
+      await createShipment(t.db, owner(), { orderId, payer }, np.api);
+      return np.calls.find((c) => c.method === "InternetDocument/save")!.props.PaymentMethod;
+    };
+    expect(await paymentOf()).toBe("Cash");
+    await t.db
+      .update(clients)
+      .set({ legalType: "company", edrpou: "87654321" })
+      .where(eq(clients.id, t.client.id));
+    expect(await paymentOf()).toBe("NonCash");
+    expect(await paymentOf("Sender")).toBe("Cash");
+  });
+
   it("контрагент запам'ятовується в контакті з тим самим телефоном і вдруге не створюється", async () => {
     await t.db.insert(clientContacts).values({
       clientId: t.client.id,
