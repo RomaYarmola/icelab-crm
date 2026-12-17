@@ -16,7 +16,6 @@ import TickIcon from "../shared/icons/TickIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import DataTable from "../shared/table/DataTable";
 import Text from "../shared/texts/Text";
-import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
 import { deltaOf, MONTH_NAMES, MONTH_SHORT, percentOf } from "./planFactFormat";
 import SalesPlanForm from "./SalesPlanForm";
@@ -32,6 +31,8 @@ interface PlanFactSectionProps {
 }
 
 const kgText = (value: number) => `${formatNumber(Math.round(value))} кг`;
+/** Число в таблиці без «кг» у кожній клітинці (D350), як у прототипі: одиниця в підписі таблиці. */
+const num = (value: number) => formatNumber(Math.round(value));
 
 function PercentTag({ value }: { value: number | null }) {
   if (value === null)
@@ -95,22 +96,8 @@ export default function PlanFactSection({
   const rows: Row[] = data.months.map((month, index) => ({ ...month, index }));
 
   return (
-    <section aria-labelledby="plan-fact" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle id="plan-fact">{`План і факт ${year}`}</SectionTitle>
-        {saveAction && data.plans ? (
-          <ModalButton
-            label="План продажів"
-            title={`План продажів ${year}`}
-            subtitle="Кілограми на кожен місяць для кожної локації"
-            buttonSize="sm"
-            size="wide"
-          >
-            <SalesPlanForm action={saveAction} year={year} plans={data.plans} />
-          </ModalButton>
-        ) : null}
-      </div>
-
+    // Без окремого заголовка «План і факт» (D350): картки року одразу під перемикачем, як у прототипі.
+    <section aria-label={`План і факт ${year}`} className="flex flex-col gap-4">
       <ul aria-label={`План і факт ${year}`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <li>
           <KpiCard
@@ -187,20 +174,38 @@ export default function PlanFactSection({
             <SubTitle>Продажі сухого льоду</SubTitle>
             <Text variant="muted">{`${locationLabel} · кг по місяцях`}</Text>
           </div>
-          <ul aria-label="Позначення" className="flex flex-wrap gap-2 text-caption text-grey-text">
-            <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
-              <Swatch className="bg-chart-plan" />
-              {`План ${year}`}
-            </li>
-            <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
-              <Swatch className="h-1 bg-chart-fact" />
-              {`Факт ${year}`}
-            </li>
-            <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
-              <Swatch className="h-1 bg-chart-last-year" />
-              {`Факт ${year - 1}`}
-            </li>
-          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <ul
+              aria-label="Позначення"
+              className="flex flex-wrap gap-2 text-caption text-grey-text"
+            >
+              <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
+                <Swatch className="bg-chart-plan" />
+                {`План ${year}`}
+              </li>
+              <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
+                <Swatch className="h-1 bg-chart-fact" />
+                {`Факт ${year}`}
+              </li>
+              <li className="flex h-7 items-center gap-1.5 rounded-full bg-ice px-2.5">
+                <Swatch className="h-1 bg-chart-last-year" />
+                {`Факт ${year - 1}`}
+              </li>
+            </ul>
+            {/* План вносять тут, поруч із його смужками на графіку (D350). */}
+            {saveAction && data.plans ? (
+              <ModalButton
+                label="План продажів"
+                title={`План продажів ${year}`}
+                subtitle="Кілограми на кожен місяць для кожної локації"
+                buttonVariant="outline"
+                buttonSize="sm"
+                size="wide"
+              >
+                <SalesPlanForm action={saveAction} year={year} plans={data.plans} />
+              </ModalButton>
+            ) : null}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <PlanFactChart
@@ -228,7 +233,7 @@ export default function PlanFactSection({
           label={`План і факт ${year} по місяцях`}
           heading={
             <div className="flex flex-col gap-0.5">
-              <SubTitle>По місяцях</SubTitle>
+              <SubTitle>По місяцях, кг</SubTitle>
               {best && best.fact > 0 ? (
                 <Text variant="muted">
                   {`Найкращий місяць — ${MONTH_NAMES[Number(best.month.slice(5, 7)) - 1]!.toLowerCase()}, ${kgText(best.fact)}`}
@@ -239,10 +244,10 @@ export default function PlanFactSection({
           isRowHighlighted={(row) => row.index === currentIndex}
           totals={{
             month: "Разом",
-            plan: hasPlan ? kgText(planYear) : "—",
-            fact: kgText(factYear),
+            plan: hasPlan ? num(planYear) : "—",
+            fact: num(factYear),
             percent: hasPlan ? <PercentTag value={percentOf(factYear, planYear)} /> : "—",
-            lastYear: kgText(lastYear),
+            lastYear: num(lastYear),
             delta: <DeltaTag value={deltaOf(factYear, lastYear)} />,
           }}
           getRowKey={(row) => row.month}
@@ -266,13 +271,13 @@ export default function PlanFactSection({
               key: "plan",
               header: "План",
               align: "end",
-              cell: (row) => (row.plan === null ? "—" : kgText(row.plan)),
+              cell: (row) => (row.plan === null ? "—" : num(row.plan)),
             },
             {
               key: "fact",
               header: `Факт ${year}`,
               align: "end",
-              cell: (row) => (isFuture(row.index) ? "—" : <b>{kgText(row.fact)}</b>),
+              cell: (row) => (isFuture(row.index) ? "—" : <b>{num(row.fact)}</b>),
             },
             {
               key: "percent",
@@ -291,7 +296,7 @@ export default function PlanFactSection({
               key: "lastYear",
               header: `Факт ${year - 1}`,
               align: "end",
-              cell: (row) => kgText(row.lastYear),
+              cell: (row) => num(row.lastYear),
             },
             {
               key: "delta",

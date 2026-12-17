@@ -42,7 +42,7 @@ export const LOCATION_SCOPED_NAV_IDS = [
   "cash",
   "shipments",
   "boxes",
-  "analytics",
+  // Аналітика без вибору в шапці (D350): перемикач «Київ / Львів / Разом» на самій сторінці.
 ] as const satisfies readonly NavItemId[];
 
 export const NAV_ITEMS: Record<NavItemId, NavItem> = {

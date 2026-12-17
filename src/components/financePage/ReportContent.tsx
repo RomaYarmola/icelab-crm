@@ -11,6 +11,7 @@ import TabLinks from "../shared/tabs/TabLinks";
 import Text from "../shared/texts/Text";
 import FinanceTabs from "./FinanceTabs";
 import MonthNav from "./MonthNav";
+import ReportPhone from "./ReportPhone";
 
 interface ReportContentProps {
   data: MonthReportData;
@@ -115,8 +116,13 @@ export default function ReportContent({ data, currency }: ReportContentProps) {
           : `Курс долара: ${formatMoney(rate)}.`}
       </Text>
 
+      {/* На телефоні картки з перемикачем локації (D350), від 768 px таблиця. */}
+      <div className="md:hidden">
+        <ReportPhone table={table} sign={inUsd ? "$" : "₴"} />
+      </div>
+
       {/* Таблиця в білій картці з рядками-заголовками «Доходи» й «Витрати» (D332). */}
-      <Card className="overflow-x-auto px-4 py-2">
+      <Card className="overflow-x-auto px-4 py-2 max-md:hidden">
         <table className="w-full table-fixed border-collapse">
           <caption className="sr-only">Фінансовий результат, {inUsd ? "долари" : "гривні"}</caption>
           <thead>

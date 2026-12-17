@@ -39,7 +39,7 @@ describe("експорт аналітики (B14, D212)", () => {
     return { file, book: readXlsx(new Uint8Array(file.buffer)) };
   };
 
-  it("панель: шість аркушів; сума й кг збігаються з даними", async () => {
+  it("панель: сім аркушів (з локаціями, D350); сума й кг збігаються з даними", async () => {
     const { file, book } = await sheetsOf("panel");
     expect(file.kind).toBe("analytics");
     expect(file.fileName).toBe("icelab-analytics-panel-2026-11.xlsx");
@@ -50,10 +50,17 @@ describe("експорт аналітики (B14, D212)", () => {
       "Типи льоду",
       "Застосування",
       "Джерела",
+      "Локації",
     ]);
     const months = book.sheets[0]!.rows;
     expect(months.at(-1)!.C!.value).toBe(60);
     expect(book.sheets[1]!.rows).toHaveLength(3);
+  });
+
+  it("«Звіти» (D350): ті самі аркуші, що й панель, з назвою вкладки у файлі", async () => {
+    const { file, book } = await sheetsOf("reports");
+    expect(file.fileName).toBe("icelab-analytics-reports-2026-11.xlsx");
+    expect(book.sheets.map((s) => s.name)).toContain("Клієнти");
   });
 
   it("бокси, доставки й «Давно не замовляли» мають свої аркуші", async () => {

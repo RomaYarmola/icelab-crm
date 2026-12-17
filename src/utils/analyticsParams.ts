@@ -6,7 +6,15 @@
 
 export const ANALYTICS_PARAMS = { tab: "tab", from: "from", to: "to" } as const;
 
-export const ANALYTICS_TABS = ["panel", "boxes", "delivery", "inactive", "reminders"] as const;
+export const ANALYTICS_TABS = [
+  "panel",
+  // Блоки ТЗ 6.11, яких немає на панелі прототипу (D350): разом за період, клієнти, розрізи.
+  "reports",
+  "boxes",
+  "delivery",
+  "inactive",
+  "reminders",
+] as const;
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
 
 export function parseAnalyticsTab(value: string | string[] | undefined): AnalyticsTab {
