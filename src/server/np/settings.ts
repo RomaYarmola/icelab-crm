@@ -1,7 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
-import { boxTypes, locations, settings } from "@/db/schema";
+import { boxTypes, clientContacts, locations, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { parseInput, ValidationError } from "../errors";
 import { type AppUser, requirePermission } from "../guards";
@@ -201,6 +201,16 @@ export async function saveLocationSender(
   await withActor(db, actor.id, async (tx) => {
     const [location] = await tx.select().from(locations).where(eq(locations.id, data.locationId));
     if (!location) throw new ValidationError("Локацію не знайдено.");
+    // Інший відправник, найчастіше інший кабінет (ТОВ замість приватної особи, D358): одержувачів,
+    // створених у старому кабінеті, новий не знає. Забуваємо їх, наступна ТТН створить заново.
+    if (location.npSenderRef && location.npSenderRef !== data.senderRef) {
+      await tx
+        .update(clientContacts)
+        .set({ npCounterpartyRef: null, npContactRef: null })
+        .where(
+          or(isNotNull(clientContacts.npCounterpartyRef), isNotNull(clientContacts.npContactRef)),
+        );
+    }
     await tx
       .update(locations)
       .set({

@@ -263,6 +263,35 @@ describe("накладні Нової Пошти із замовлення (B10,
     expect(await paymentOf("Sender")).toBe("Cash");
   });
 
+  it("новий відправник: збережені одержувачі забуваються, ТТН створює їх заново (D358)", async () => {
+    await t.db.insert(clientContacts).values({
+      clientId: t.client.id,
+      name: "Олена",
+      phone: "+380501234567",
+      npCounterpartyRef: "old-cp",
+      npContactRef: "old-cn",
+    });
+    const sender = {
+      locationId: t.location,
+      contactRef: "c1",
+      addressRef: "a1",
+      cityRef: "sender-city",
+      phone: "+380441112233",
+    };
+    // Той самий відправник: нічого не скидаємо.
+    await saveLocationSender(t.db, owner(), { ...sender, senderRef: "s1" });
+    let [contact] = await t.db.select().from(clientContacts);
+    expect(contact!.npCounterpartyRef).toBe("old-cp");
+
+    await saveLocationSender(t.db, owner(), { ...sender, senderRef: "s-company" });
+    [contact] = await t.db.select().from(clientContacts);
+    expect(contact).toMatchObject({ npCounterpartyRef: null, npContactRef: null });
+    const np = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    expect(np.calls.some((c) => c.method === "Counterparty/save")).toBe(true);
+    await saveLocationSender(t.db, owner(), { ...sender, senderRef: "s1" });
+  });
+
   it("контрагент запам'ятовується в контакті з тим самим телефоном і вдруге не створюється", async () => {
     await t.db.insert(clientContacts).values({
       clientId: t.client.id,
