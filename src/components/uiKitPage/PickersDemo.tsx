@@ -10,8 +10,10 @@ import ParcelIcon from "../shared/icons/ParcelIcon";
 import TickIcon from "../shared/icons/TickIcon";
 import RowGroupHeader from "../shared/rowList/RowGroupHeader";
 import StepStrip from "../shared/steps/StepStrip";
+import { getButtonClassName } from "../shared/buttons/buttonStyles";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
+import RowMenu from "../shared/rowList/RowMenu";
 import ChoiceGroup from "../shared/customizedInput/ChoiceGroup";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import OptionList from "../shared/optionList/OptionList";
@@ -116,6 +118,25 @@ export default function PickersDemo() {
             lines={["Самовивіз · Київ"]}
             end={{ value: `${row.kg} кг`, caption: "продано" }}
             side={<Tag variant="green">Запаковано</Tag>}
+            // Головна дія на всю ширину картки й «⋯» з рідкісними діями (D343).
+            action={
+              <button type="button" className={getButtonClassName({ size: "sm" })}>
+                Прийняти оплату
+              </button>
+            }
+            menu={
+              <RowMenu
+                items={[
+                  { label: "Відкрити замовлення", href: "/ui-kit" },
+                  {
+                    label: "Сторно запису",
+                    isDanger: true,
+                    hasSeparator: true,
+                    modal: { title: "Сторно запису", content: "Тут форма з причиною." },
+                  },
+                ]}
+              />
+            }
           />
         ))}
       </RowList>
