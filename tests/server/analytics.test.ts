@@ -130,7 +130,7 @@ describe("панель аналітики (B14, ТЗ 6.11, D204, D205)", () => {
     });
     await order("2026-11-02", 10, { iceTypeId: t.ice3 });
     const data = await getAnalytics(t.db, t.users.accountant, period);
-    for (const slice of [data.byIceType, data.byApplication, data.bySource]) {
+    for (const slice of [data.byIceType, data.byApplication, data.bySource, data.byLocation]) {
       expect(slice.reduce((sum, r) => sum + r.kg, 0)).toBe(data.totals.kg);
     }
     expect(data.byIceType).toHaveLength(2);

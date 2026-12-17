@@ -45,9 +45,9 @@ function Slice({ title, rows }: { title: string; rows: SliceRow[] }) {
 }
 
 /**
- * Панель «Аналітика» (ТЗ 6.11, D204–D206): кг і гривні по місяцях, таблиця по клієнтах із динамікою
- * й розрізи за менеджерами, типами льоду, застосуванням і джерелами. Менеджер бачить своїх клієнтів,
- * а загальні підсумки по компанії (позначено підписом).
+ * Вкладка «Звіти» аналітики (ТЗ 6.11, D204–D206, D350): разом за період, гривні по місяцях, таблиця
+ * по клієнтах із динамікою й розрізи за застосуванням і джерелами. На панелі прототипу цих блоків
+ * немає, тож вони тут. Менеджер бачить своїх клієнтів, а загальні підсумки по компанії.
  */
 export default function AnalyticsContent({ data }: { data: Analytics }) {
   const empty = data.totals.orders === 0 && data.clients.length === 0;
@@ -96,12 +96,9 @@ export default function AnalyticsContent({ data }: { data: Analytics }) {
             ) : null}
           </section>
 
+          {/* Кілограми по місяцях уже на «Панелі» (D350): тут лише гривні, без другого «По місяцях». */}
           <section aria-labelledby="analytics-months" className="flex flex-col gap-4">
-            <SectionTitle id="analytics-months">По місяцях</SectionTitle>
-            <MonthBars
-              label="Кілограми"
-              points={data.months.map((m) => ({ month: m.month, value: m.kg, text: kg(m.kg) }))}
-            />
+            <SectionTitle id="analytics-months">Виручка по місяцях</SectionTitle>
             <MonthBars
               label="Гривні"
               points={data.months.map((m) => ({
@@ -139,9 +136,8 @@ export default function AnalyticsContent({ data }: { data: Analytics }) {
           </section>
 
           <section aria-labelledby="analytics-slices" className="flex flex-col gap-3">
+            {/* Менеджери й типи льоду картками на «Панелі» (D350). */}
             <SectionTitle id="analytics-slices">Розрізи</SectionTitle>
-            <Slice title={data.ownOnly ? "Мій результат" : "По менеджерах"} rows={data.byManager} />
-            <Slice title="По типах льоду" rows={data.byIceType} />
             <Slice title="По застосуванню" rows={data.byApplication} />
             <Slice title="По джерелах" rows={data.bySource} />
           </section>

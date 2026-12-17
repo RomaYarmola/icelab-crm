@@ -1367,11 +1367,14 @@ async function analyticsSheets(
     sliceSheet("Типи льоду", "Тип льоду", data.byIceType),
     sliceSheet("Застосування", "Застосування", data.byApplication),
     sliceSheet("Джерела", "Джерело", data.bySource),
+    sliceSheet("Локації", "Локація", data.byLocation),
   ];
 }
 
 const ANALYTICS_TAB_LABELS: Record<string, string> = {
   panel: "Панель",
+  // «Звіти» (D350): ті самі аркуші, що й панель (по місяцях, клієнти, розрізи).
+  reports: "Звіти",
   boxes: "Бокси",
   delivery: "Доставки",
   inactive: "Давно не замовляли",
