@@ -286,7 +286,7 @@ describe("курсор і фокус", () => {
 
   it("нові спільні компоненти вживаються на сторінках, а не лише в каталозі", () => {
     const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
-    expect(read("src/components/cashPage/CashSummary.tsx")).toContain("<KpiCard accent");
+    expect(read("src/components/cashPage/CashSummary.tsx")).toMatch(/<KpiCard\s+accent/);
     expect(read("src/components/productionPage/ProductionSummary.tsx")).toContain("<KpiGrid");
     expect(read("src/components/ordersPage/OrderHistory.tsx")).toContain("<Timeline");
     expect(read("src/components/pricesPage/PriceHistory.tsx")).toContain("<Timeline");
@@ -509,6 +509,23 @@ describe("курсор і фокус", () => {
     ]) {
       expect(read(file), file).toContain("<Fab");
     }
+  });
+
+  it("Картки вгорі як у прототипі (D345)", () => {
+    const card = read("src/components/shared/cards/KpiCard.tsx");
+    // Сніжинка в куті головної картки, другорядна картка лише на широкому, пояснення в один рядок.
+    expect(card).toContain("{mark ?? <FlakeIcon />}");
+    expect(card).toContain('isOptional && "max-wide:hidden"');
+    expect(card).toContain('"truncate text-grey-muted"');
+    // На телефоні без сиріт: непарна остання картка на всю ширину.
+    expect(read("src/components/shared/cards/KpiGrid.tsx")).toContain(
+      ":last-child:nth-child(even)]:col-span-full",
+    );
+    expect(read("src/components/ordersPage/OrdersSummary.tsx")).toContain("isOptional");
+    expect(read("src/components/cashPage/CashSummary.tsx")).toContain("mark={<CashIcon />}");
+    // Прайс: темна картка виду льоду, якого продали найбільше за 30 днів.
+    expect(read("src/components/pricesPage/PricesPageContent.tsx")).toContain("accent={isMain}");
+    expect(read("src/app/(app)/prices/page.tsx")).toContain("summarizeOrders(");
   });
 
   it("Рядок і картка списку як у прототипі (D343)", () => {
