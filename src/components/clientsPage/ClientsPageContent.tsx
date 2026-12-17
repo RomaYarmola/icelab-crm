@@ -62,15 +62,16 @@ export default function ClientsPageContent({
         search={
           <SearchField label="Пошук клієнтів" placeholder="Код, назва, телефон або контакт" />
         }
-      >
-        <ClientFilters
-          statuses={options.statuses}
-          managers={options.managers}
-          applications={options.applications}
-          activeCount={countActiveFilters(filters)}
-          canSeeDeleted={canSeeDeleted}
-        />
-      </ListToolbar>
+        filters={
+          <ClientFilters
+            statuses={options.statuses}
+            managers={options.managers}
+            applications={options.applications}
+            activeCount={countActiveFilters(filters)}
+            canSeeDeleted={canSeeDeleted}
+          />
+        }
+      />
       {canExport ? (
         <ExportButton placement="header" list="clients" hint={INLINE_HINTS.exportClients} />
       ) : null}

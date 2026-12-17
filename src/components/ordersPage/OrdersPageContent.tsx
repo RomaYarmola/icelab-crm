@@ -84,9 +84,9 @@ export default function OrdersPageContent({
         search={
           <SearchField label="Пошук замовлень" placeholder="Клієнт, код, телефон або номер" />
         }
+        filters={<OrderFilters managers={managers} activeCount={countActiveFilters(filters)} />}
       >
         <DayChips dateFrom={filters.dateFrom} dateTo={filters.dateTo} />
-        <OrderFilters managers={managers} activeCount={countActiveFilters(filters)} />
       </ListToolbar>
       {canExport ? (
         <ExportButton placement="header" list="orders" hint={INLINE_HINTS.exportOrders} />
