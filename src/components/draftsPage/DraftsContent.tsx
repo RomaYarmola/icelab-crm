@@ -17,6 +17,7 @@ import { rowListClassName } from "../shared/rowList/RowList";
 import ListViewSwitcher from "../shared/table/ListViewSwitcher";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
+import DraftsSummary from "./DraftsSummary";
 import OrdersTabs from "./OrdersTabs";
 import { withoutMethodName } from "@/utils/delivery";
 import { getCardClassName } from "@/components/shared/cards/cardStyles";
@@ -28,6 +29,8 @@ export interface DraftsActions {
 
 interface DraftsContentProps {
   drafts: IntakeDraft[];
+  /** Число на вкладці «Замовлення»: замовлень на сьогодні, як на самій вкладці без фільтрів. */
+  ordersCount?: number;
   actions: DraftsActions;
 }
 
@@ -63,10 +66,12 @@ function fieldsOf(draft: IntakeDraft): { label: string; value: string | null }[]
  * полями (порожні підсвічені) і кнопками. Чернетку без визначеного клієнта підтвердити не можна:
  * спершу «Виправити» й вибір справжнього клієнта.
  */
-export default function DraftsContent({ drafts, actions }: DraftsContentProps) {
+export default function DraftsContent({ drafts, ordersCount, actions }: DraftsContentProps) {
   return (
     <div className="flex flex-col gap-4">
-      <OrdersTabs active="drafts" draftsCount={drafts.length} />
+      {/* Картки зверху лишаються на всіх вкладках, як у прототипі (D353). */}
+      <DraftsSummary drafts={drafts} />
+      <OrdersTabs active="drafts" draftsCount={drafts.length} ordersCount={ordersCount} />
       <ScreenHint placement="header" hint={SCREEN_HINTS.drafts} />
       {drafts.length === 0 ? (
         <EmptyState
@@ -104,7 +109,7 @@ export default function DraftsContent({ drafts, actions }: DraftsContentProps) {
                     </div>
 
                     {draft.sourceText ? (
-                      <blockquote className="rounded-field bg-grey-light px-4 py-3 text-body whitespace-pre-line text-navy">
+                      <blockquote className="rounded-field bg-grey-light px-4 py-3 text-body break-words whitespace-pre-line text-navy">
                         {draft.sourceText}
                       </blockquote>
                     ) : null}
