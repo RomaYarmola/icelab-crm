@@ -1,0 +1,1 @@
+ALTER TABLE "orders" ADD COLUMN "np_payer" "np_payer" DEFAULT 'Recipient' NOT NULL;

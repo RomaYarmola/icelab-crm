@@ -337,6 +337,13 @@
       "when": 1797508298240,
       "tag": "0047_client_fractional_kg",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797510102984,
+      "tag": "0048_order_np_payer",
+      "breakpoints": true
     }
   ]
 }

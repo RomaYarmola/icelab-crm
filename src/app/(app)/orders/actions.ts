@@ -174,6 +174,7 @@ function readCreateFields(formData: FormData): CreateOrderInput {
     sourceId: optional(formData, "sourceId"),
     deliveryMethod: optional(formData, "deliveryMethod") as CreateOrderInput["deliveryMethod"],
     npDeliveryKind: optional(formData, "npDeliveryKind") as CreateOrderInput["npDeliveryKind"],
+    npPayer: optional(formData, "npPayer") as CreateOrderInput["npPayer"],
     deliveryPrice: optional(formData, "deliveryPrice"),
     addressId: optional(formData, "addressId"),
     deliveryText: optional(formData, "deliveryText"),

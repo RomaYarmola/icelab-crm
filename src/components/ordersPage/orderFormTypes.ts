@@ -65,6 +65,8 @@ export interface OrderFormValues {
   extraIce: IceLineDraft[];
   sourceId: string;
   deliveryMethod: string;
+  /** Хто платить Новій Пошті за доставку (D356): `Recipient` чи `Sender`. */
+  npPayer: string;
   /** Платна доставка, грн (D235); порожньо: безкоштовна чи входить у ціну. */
   deliveryPrice: string;
   /** Оренда боксів, грн (D268): є лише там, де її принесла заявка з сайту. */

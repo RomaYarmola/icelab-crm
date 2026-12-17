@@ -22,6 +22,7 @@ import {
 } from "@/server/np/shipments";
 import { fetchStickerPdf, stickerUrl } from "@/server/np/sticker";
 import { transitionOrder } from "@/server/order-status";
+import { getOrder, updateOrder } from "@/server/orders";
 import { USER_ROLES } from "@/server/permissions";
 import { ValidationError } from "@/server/errors";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
@@ -295,6 +296,36 @@ describe("накладні Нової Пошти із замовлення (B10,
     [row] = await t.db.select().from(shipments).where(eq(shipments.orderId, orderId));
     expect(row).toMatchObject({ status: "created", errorText: null });
     expect(await t.db.select().from(shipments)).toHaveLength(1);
+  });
+
+  it("платник доставки з замовлення: без вибору ТТН бере його, блок показує його типовим (D356)", async () => {
+    const order = (await getOrder(t.db, owner(), orderId))!;
+    expect(order.npPayer).toBe("Recipient");
+    await updateOrder(t.db, owner(), orderId, { npPayer: "Sender" });
+    expect((await getShipmentCard(t.db, owner(), orderId))!.payer).toBe("Sender");
+    const np = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    const doc = np.calls.find((c) => c.method === "InternetDocument/save")!.props;
+    expect(doc.PayerType).toBe("Sender");
+    const [row] = await t.db.select().from(shipments).where(eq(shipments.orderId, orderId));
+    expect(row!.payer).toBe("Sender");
+
+    // Вибір у блоці накладної важить більше за замовлення, але лише для цієї накладної.
+    await t.db.delete(shipments);
+    const chosen = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId, payer: "Recipient" }, chosen.api);
+    expect(chosen.calls.find((c) => c.method === "InternetDocument/save")!.props.PayerType).toBe(
+      "Recipient",
+    );
+    expect((await getOrder(t.db, owner(), orderId))!.npPayer).toBe("Sender");
+  });
+
+  it("платник лише для Нової Пошти: зі зміною способу доставки повертається одержувач (D356)", async () => {
+    await updateOrder(t.db, owner(), orderId, { npPayer: "Sender" });
+    await updateOrder(t.db, owner(), orderId, { deliveryMethod: "pickup", addressId: null });
+    expect((await getOrder(t.db, owner(), orderId))!.npPayer).toBe("Recipient");
+    const pickup = await t.create({ orderDate: "2034-02-11", kgSold: 5, npPayer: "Sender" });
+    expect((await getOrder(t.db, owner(), pickup.id))!.npPayer).toBe("Recipient");
   });
 
   it("відділення з лімітом ваги на місце: ТТН створюється з вагою в межах ліміту (D355)", async () => {

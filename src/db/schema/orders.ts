@@ -19,6 +19,7 @@ import {
   boxOwnership,
   deliveryMethod,
   npDeliveryKind,
+  npPayer,
   orderItemKind,
   orderStatus,
   paymentKind,
@@ -105,6 +106,8 @@ export const orders = pgTable(
     deliveryMethod: deliveryMethod("delivery_method").notNull().default("other"),
     /** Лише для Нової Пошти: відділення чи кур'єр. `null` для інших способів. */
     npDeliveryKind: npDeliveryKind("np_delivery_kind"),
+    /** Хто платить Новій Пошті за доставку (D356): одержувач, у рідких випадках ми (відправник). */
+    npPayer: npPayer("np_payer").notNull().default("Recipient"),
     addressId: uuid("address_id").references(() => clientAddresses.id, restrict),
     deliveryText: text("delivery_text"),
     timeWindow: text("time_window"),

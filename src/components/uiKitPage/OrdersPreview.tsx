@@ -102,6 +102,7 @@ function orderRow(status: OrderStatus, overrides: Partial<OrderRow> = {}): Order
     boxTypeId: "box-46",
     clientOwnBoxId: null,
     npDeliveryKind: null,
+    npPayer: "Recipient",
     boxCount: 2,
     boxOwnership: "ours",
     comment: "Пакувати в два бокси, привезти до 10:00.",

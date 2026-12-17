@@ -169,6 +169,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       price_manual: bool("Ціну вказано вручну"),
       delivery_method: choice("Спосіб доставки", DELIVERY_METHOD_LABELS),
       np_delivery_kind: choice("Вид відправки Новою Поштою", NP_DELIVERY_KIND_LABELS),
+      np_payer: choice("Хто платить за доставку", NP_PAYER_LABELS),
       address_id: ref("Адреса", "address"),
       delivery_text: text("Доставка (текст)"),
       time_window: text("Вікно часу"),
