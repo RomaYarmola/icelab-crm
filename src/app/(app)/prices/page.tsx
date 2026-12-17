@@ -11,10 +11,11 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getClientFormOptions } from "@/server/client-options";
 import { can } from "@/server/permissions";
+import { summarizeOrders } from "@/server/orders";
 import { listDefaultPrices } from "@/server/prices";
 import { listBoxPrices, listProductPrices } from "@/server/product-prices";
 import { listProducts } from "@/server/products";
-import { todayIso } from "@/utils/isoDate";
+import { addDays, todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Прайс" };
 
@@ -22,11 +23,16 @@ export const metadata: Metadata = { title: "Прайс" };
 export default async function PricesPage() {
   const user = await requireUser();
   const db = getDb();
-  const [prices, options, boxPrices, productList] = await Promise.all([
+  const today = todayIso();
+  const [prices, options, boxPrices, productList, sold] = await Promise.all([
     listDefaultPrices(db, user),
     getClientFormOptions(db, user),
     listBoxPrices(db, user),
     listProducts(db, user),
+    // Головна темна картка: вид льоду, якого продали найбільше за 30 днів (D344).
+    can(user.role, "orders", "read")
+      ? summarizeOrders(db, user, { dateFrom: addDays(today, -30), dateTo: today })
+      : null,
   ]);
   const productPrices = Object.fromEntries(
     await Promise.all(
@@ -40,7 +46,8 @@ export default async function PricesPage() {
     <PricesPageContent
       prices={prices}
       iceTypes={options.iceTypes}
-      today={todayIso()}
+      mainIceTypeName={sold?.byIceType[0]?.name ?? null}
+      today={today}
       canEdit={can(user.role, "default_prices", "write")}
       action={changeDefaultPriceAction}
       boxTypes={options.boxTypes.filter((type) => !type.isClientOwned && type.kind !== "dewar")}
