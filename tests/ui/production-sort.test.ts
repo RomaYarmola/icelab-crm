@@ -53,6 +53,10 @@ describe("порядок карток на екрані виробництва (
     expect(board).toContain("useProductionSort()");
     expect(board).toContain("sortProductionQueue(cards, sortMode)");
     expect(board).toContain("orderedCards.map(");
-    expect(board).toContain("<ProductionSortControl");
+    // Вибір порядку у вікні зі значка звуку (D347).
+    expect(board).toContain("<ProductionSignalButton sortMode={sortMode}");
+    expect(read("src/components/productionPage/ProductionSignalButton.tsx")).toContain(
+      "<ProductionSortControl",
+    );
   });
 });

@@ -597,6 +597,24 @@ describe("курсор і фокус", () => {
     expect(audit).toContain("grid grid-cols-2");
   });
 
+  it("Виробництво як у прототипі (D347)", () => {
+    const board = read("src/components/productionPage/ProductionBoard.tsx");
+    // Один рядок керування: звук, вібрація й порядок у вікні зі значка звуку.
+    expect(board).toContain("<ProductionSignalButton");
+    expect(board).not.toContain("<DeviceToggles");
+    // «Нове ×» на картці й у рядку.
+    expect(board).toContain("dismissNew(card)");
+    expect(read("src/components/shared/chips/Tag.tsx")).toContain("onDismiss?: () => void");
+    expect(read("src/components/productionPage/ProductionCard.tsx")).toContain(
+      "onDismiss={onDismissNew}",
+    );
+    expect(read("src/components/productionPage/ProductionRow.tsx")).toContain(
+      "onDismiss={onDismissNew}",
+    );
+    // Картки не вужчі за 280 px, як `.cgrid` у прототипі.
+    expect(board).toContain("minmax(17.5rem,1fr)");
+  });
+
   it("Замовлення як у прототипі (D346)", () => {
     // Картка: клієнт і код, вага великим числом і лід, під рискою статус і «№ · сума».
     const row = read("src/components/ordersPage/OrderListRow.tsx");
@@ -701,7 +719,9 @@ describe("курсор і фокус", () => {
     expect(card).toContain("<TruckIcon");
     expect(card).toContain('title="Коментар"');
     expect(card).toContain("border-green");
-    expect(read("src/components/productionPage/ProductionBoard.tsx")).toContain("xl:grid-cols-4");
+    expect(read("src/components/productionPage/ProductionBoard.tsx")).toContain(
+      "minmax(17.5rem,1fr)",
+    );
   });
 
   it("екран «Оплати» як у прототипі (D326)", () => {

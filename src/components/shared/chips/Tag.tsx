@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { cn } from "@/utils/cn";
+import CloseIcon from "../icons/CloseIcon";
 
 export type TagVariant =
   "outline" | "plain" | "neutral" | "blue" | "green" | "amber" | "red" | "navy" | "glass";
@@ -12,6 +13,12 @@ interface TagProps {
    */
   variant?: TagVariant;
   className?: string;
+  /**
+   * Хрестик «×» усередині мітки (D347), як «Нове ×» у цеху прототипу: знімає мітку з одного
+   * елемента. Підпис хрестика для читалок у `dismissLabel`.
+   */
+  onDismiss?: () => void;
+  dismissLabel?: string;
 }
 
 const variants: Record<TagVariant, string> = {
@@ -29,11 +36,17 @@ const variants: Record<TagVariant, string> = {
 };
 
 /**
- * Невелика мітка без дії: локація в шапці, місто, код, «Нове», роль. Не клікабельна, тож зона
- * натискання 44 px не потрібна. Клікабельний аналог (вибір локації) це `LocationSelect`, фільтр це
- * `Chip`.
+ * Невелика мітка без дії: локація в шапці, місто, код, «Нове», роль. Сама не клікабельна;
+ * клікабельний аналог (вибір локації) це `LocationSelect`, фільтр це `Chip`. Єдина дія — хрестик
+ * `onDismiss`, у якого зона натискання розширена до 44 px.
  */
-export default function Tag({ children, variant = "outline", className = "" }: TagProps) {
+export default function Tag({
+  children,
+  variant = "outline",
+  className = "",
+  onDismiss,
+  dismissLabel = "Прибрати",
+}: TagProps) {
   return (
     <span
       className={cn(
@@ -43,6 +56,16 @@ export default function Tag({ children, variant = "outline", className = "" }: T
       )}
     >
       {children}
+      {onDismiss ? (
+        <button
+          type="button"
+          aria-label={dismissLabel}
+          onClick={onDismiss}
+          className="relative -mr-1 grid size-4 place-items-center rounded-full opacity-70 transition after:absolute after:-inset-3.5 hover:opacity-100"
+        >
+          <CloseIcon className="size-3.5" />
+        </button>
+      ) : null}
     </span>
   );
 }

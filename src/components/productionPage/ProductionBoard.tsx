@@ -15,14 +15,13 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import { playAlertSound, vibrateAlert } from "./alerts";
 import { useDeviceFlag, useProductionSort, writeDeviceFlag } from "./deviceSettings";
-import DeviceToggles from "./DeviceToggles";
 import MarkAllSeenForm from "./MarkAllSeenForm";
 import ProductionCard from "./ProductionCard";
 import { cn } from "@/utils/cn";
 import ProductionRow from "./ProductionRow";
 import { rowListClassName } from "../shared/rowList/RowList";
 import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
-import ProductionSortControl from "./ProductionSortControl";
+import ProductionSignalButton from "./ProductionSignalButton";
 import type { ProductionActions } from "./productionTypes";
 import { useProductionLive } from "./useProductionLive";
 import { useWakeLock } from "./useWakeLock";
@@ -127,7 +126,20 @@ export default function ProductionBoard({
     if (wall) writeDeviceFlag("wall", true);
   }, [wall]);
 
-  const newCount = cards.filter((card) => card.isNew || highlighted.has(card.id)).length;
+  // «Нове ×» на одній картці (D347): позначка зникає одразу, сервер дізнається, що замовлення
+  // побачене, тим самим кроком, що й після показу екрана.
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const isHighlighted = (card: ProductionCardData) =>
+    (card.isNew || highlighted.has(card.id)) && !dismissed.has(card.id);
+  function dismissNew(card: ProductionCardData) {
+    setDismissed((current) => new Set(current).add(card.id));
+    if (canWork && card.isNew) {
+      reported.current.add(card.id);
+      void actions.openScreen({ date, seenOrderIds: [card.id] });
+    }
+  }
+
+  const newCount = cards.filter(isHighlighted).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -143,28 +155,29 @@ export default function ProductionBoard({
         </Notification>
       ) : null}
 
-      {/* Один рядок, як у прототипі (D325): ліворуч нові й час, праворуч дії й вигляд. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex items-center gap-3">
-          <Tag variant={newCount > 0 ? "green" : "neutral"}>нових: {newCount}</Tag>
-          <Text variant="muted">Оновлено о {formatClock(generatedAt)}</Text>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+      {/* Один рядок, як у прототипі (D325, D347): ліворуч нові й час, праворуч значки дій, звук,
+          «Екран для цеху» й вигляд. На телефоні підписи лише в «Прибрати «Нове»». */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <Tag variant={newCount > 0 ? "green" : "neutral"}>нових: {newCount}</Tag>
+        <Text variant="muted" className="text-caption">
+          Оновлено о {formatClock(generatedAt)}
+        </Text>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <MainButton
             variant="outline"
             size="sm"
             fullWidth={false}
             icon={<RefreshIcon className="size-4" />}
             onClick={refresh}
+            aria-label="Оновити"
           >
-            Оновити
+            <span className="max-md:hidden">Оновити</span>
           </MainButton>
           {canWork && !wall && newCount > 0 ? (
             <MarkAllSeenForm date={date} action={actions.markAllSeen} />
           ) : null}
-          <ProductionSortControl mode={sortMode} onChange={setSortMode} />
-          <DeviceToggles />
-          {wall ? null : toolbarExtra}
+          <ProductionSignalButton sortMode={sortMode} onSortChange={setSortMode} />
+          {wall ? null : <div className="flex gap-2 max-md:hidden">{toolbarExtra}</div>}
           {wall ? null : (
             <ViewSwitch
               views={["list", "cards"]}
@@ -191,7 +204,8 @@ export default function ProductionBoard({
                 <ProductionRow
                   key={card.id}
                   card={card}
-                  highlighted={card.isNew || highlighted.has(card.id)}
+                  highlighted={isHighlighted(card)}
+                  onDismissNew={wall ? undefined : () => dismissNew(card)}
                   canWork={canWork}
                   canEdit={canEdit}
                   showLocation={showLocation}
@@ -207,14 +221,15 @@ export default function ProductionBoard({
                 : // У вигляді «список» картки лишаються лише на телефоні.
                   isList
                   ? "flex flex-col gap-3 md:hidden"
-                  : "flex flex-col gap-3 md:grid md:grid-cols-2 xl:grid-cols-4"
+                  : "flex flex-col gap-3 md:grid md:grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))]"
             }
           >
             {orderedCards.map((card) => (
               <ProductionCard
                 key={card.id}
                 card={card}
-                highlighted={card.isNew || highlighted.has(card.id)}
+                highlighted={isHighlighted(card)}
+                onDismissNew={wall ? undefined : () => dismissNew(card)}
                 wall={wall}
                 canWork={canWork}
                 canEdit={canEdit}
