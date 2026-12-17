@@ -290,6 +290,8 @@ describe("чернетка в Telegram: відповідь бота й кноп�
   it("підтвердити не вдалось (немає типу льоду чи клієнта): текст причини, чернетка лишається, кнопки не зникають", async () => {
     reset();
     const noIce = await draft(parsed({ ice_type: null }));
+    // Бот ставить 16 мм сам (D359); тип льоду міг прибрати менеджер.
+    await t.db.update(orders).set({ iceTypeId: null }).where(eq(orders.id, noIce.orderId));
     const a = await handleCallback(t.db, callback(callbackData(noIce.orderId, "confirm")), deps);
     expect(a).toMatchObject({ kind: "error" });
     expect(answers.at(-1)!.text).toContain("тип льоду");

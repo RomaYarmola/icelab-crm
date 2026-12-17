@@ -417,7 +417,7 @@ describe("картки чернеток у групі показують пот�
       "тип льоду в повідомленні не названо",
     ])("пункт моделі «%s» не дублює наш", async (note) => {
       const { orderId } = await draft(parsed({ ice_type: null, unclear: [note] }));
-      expect(await unclearOf(orderId)).toEqual(["Не вказано тип льоду."]);
+      expect(await unclearOf(orderId)).toEqual(["Тип льоду не вказано: поставлено 16 мм."]);
     });
 
     it("так само кілограми, дата й спосіб доставки", async () => {
@@ -439,10 +439,10 @@ describe("картки чернеток у групі показують пот�
     it("пункт із подробицями лишається, а між пунктами немає «.;»", async () => {
       const detail = "Тип льоду не вказано точно: «крупний чи дрібний».";
       const { orderId } = await draft(parsed({ ice_type: null, unclear: [detail] }));
-      expect(await unclearOf(orderId)).toEqual([detail, "Не вказано тип льоду."]);
+      expect(await unclearOf(orderId)).toEqual([detail, "Тип льоду не вказано: поставлено 16 мм."]);
       const { text } = (await describeDraft(t.db, orderId))!;
       expect(text).toContain(
-        "Неясно: Тип льоду не вказано точно: «крупний чи дрібний»; Не вказано тип льоду.",
+        "Неясно: Тип льоду не вказано точно: «крупний чи дрібний»; Тип льоду не вказано: поставлено 16 мм.",
       );
       expect(text).not.toMatch(/\.;|\.\./);
     });

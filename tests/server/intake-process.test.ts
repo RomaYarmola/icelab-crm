@@ -855,13 +855,35 @@ describe("розбір заявки: підказка, чернетка, обр�
     const stranger = await draft({
       client: { code: null, name_guess: "Невідомий бар", confidence: 0.9 },
     });
-    expect(stranger.input.iceTypeId).toBeNull();
-    expect(aboutIce(stranger.unclear)).toEqual(["Не вказано тип льоду."]);
+    // Ні в повідомленні, ні в картці: 16 мм з позначкою в «Неясно» (D359).
+    expect(stranger.input.iceTypeId).toBe(idOf("16mm"));
+    expect(aboutIce(stranger.unclear)).toEqual(["Тип льоду не вказано: поставлено 16 мм."]);
 
     await setCardIce(null);
     const emptyCard = await draft();
-    expect(emptyCard.input.iceTypeId).toBeNull();
-    expect(aboutIce(emptyCard.unclear)).toEqual(["Не вказано тип льоду."]);
+    expect(emptyCard.input.iceTypeId).toBe(idOf("16mm"));
+    expect(aboutIce(emptyCard.unclear)).toEqual(["Тип льоду не вказано: поставлено 16 мм."]);
+
+    // Без 16 мм у довіднику: як раніше, тип льоду лишається порожнім.
+    const without16 = await buildDraft(
+      t.db,
+      parsed({
+        client: { code: card!.code, name_guess: null, confidence: 0.9 },
+        kg_sold: 10,
+        ice_type: null,
+        unclear: [],
+      }),
+      {
+        locationId: kyivId,
+        messageDay: "2034-06-01",
+        dictionaries: {
+          ...dictionaries,
+          iceTypes: dictionaries.iceTypes.filter((type) => type.code !== "16mm"),
+        },
+      },
+    );
+    expect(without16.input.iceTypeId).toBeNull();
+    expect(aboutIce(without16.unclear)).toEqual(["Не вказано тип льоду."]);
 
     await setCardIce(card!.iceTypeId);
   });
