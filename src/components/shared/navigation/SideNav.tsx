@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV_GROUPS, NAV_ITEMS, NavItem as NavItemData } from "@/constants/navigation";
+import { useEffect, useRef } from "react";
+import { NAV_GROUPS, NAV_ITEMS, NavItem as NavItemData, NavItemId } from "@/constants/navigation";
 import { cn } from "@/utils/cn";
 import { getInitial } from "@/utils/initials";
 import { isActivePath } from "@/utils/navigation";
@@ -17,6 +18,8 @@ interface SideNavProps {
   userName: string;
   /** Роль і локація: «Менеджер · Київ». */
   userDescription: string;
+  /** Числа біля пунктів (D342): «Виробництво», «Оплати». */
+  counts?: Partial<Record<NavItemId, number>>;
   signOutAction: () => Promise<void>;
 }
 
@@ -28,8 +31,15 @@ const panelIconClassName =
  * Темна бічна панель комп'ютера (від lg, D313): логотип, розділи, групи «Звіти» й
  * «Адміністрування», що згортаються, і блок користувача внизу з налаштуваннями й виходом.
  */
-export default function SideNav({ items, userName, userDescription, signOutAction }: SideNavProps) {
+export default function SideNav({
+  items,
+  userName,
+  userDescription,
+  counts,
+  signOutAction,
+}: SideNavProps) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
   const activeId = items.find((item) => isActivePath(pathname, item.href))?.id ?? null;
   const groupedIds = new Set(NAV_GROUPS.flatMap((group) => group.items));
   const mainItems = items.filter((item) => !groupedIds.has(item.id));
@@ -39,6 +49,24 @@ export default function SideNav({ items, userName, userDescription, signOutActio
     items: items.filter((item) => group.items.includes(item.id)),
   })).filter(({ items: groupItems }) => groupItems.length > 0);
   const isProfile = pathname === NAV_ITEMS.more.href;
+
+  // Активний пункт завжди видно (D342), як у прототипі: якщо він нижче краю меню (під блоком
+  // користувача), меню прокручується до нього. Група з ним розгортається плавно, тому чекаємо її.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const timer = window.setTimeout(() => {
+      const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!active) return;
+      const navBox = nav.getBoundingClientRect();
+      const box = active.getBoundingClientRect();
+      // Низ меню м'яко зникає (1.5rem), тому пункт має стати вище цієї смуги.
+      const fade = 24;
+      if (box.bottom > navBox.bottom - fade) nav.scrollTop += box.bottom - navBox.bottom + fade;
+      else if (box.top < navBox.top) nav.scrollTop -= navBox.top - box.top;
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
 
   return (
     <aside className="fixed inset-y-0 left-0 isolate z-40 hidden w-sidebar flex-col overflow-clip bg-gradient-sidebar px-4.5 pt-7 pb-4.5 text-white lg:flex">
@@ -59,13 +87,19 @@ export default function SideNav({ items, userName, userDescription, signOutActio
 
       {/* Коли пунктів більше, ніж вміщається, меню гортається; низ м'яко зникає. */}
       <nav
+        ref={navRef}
         aria-label="Основне меню"
         className="-mx-1 mb-4 min-h-0 flex-1 overflow-y-auto px-1 mask-b-from-[calc(100%-1.5rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <ul className="flex flex-col gap-0.5">
           {mainItems.map((item) => (
             <li key={item.id}>
-              <NavItem item={item} variant="side" isActive={item.id === activeId} />
+              <NavItem
+                item={item}
+                variant="side"
+                isActive={item.id === activeId}
+                count={counts?.[item.id]}
+              />
             </li>
           ))}
         </ul>
