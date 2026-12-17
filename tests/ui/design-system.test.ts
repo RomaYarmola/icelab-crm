@@ -715,6 +715,17 @@ describe("курсор і фокус", () => {
     expect(read("src/app/(app)/audit/page.tsx")).toContain("withDefaultAuditPeriod(");
   });
 
+  it("закриття вкладеного вікна не закриває зовнішнє (D352)", () => {
+    // Календар у формі замовлення — <dialog> усередині вікна. React передає його close і вікну,
+    // тож кожне вікно реагує лише на власну подію close.
+    for (const file of [
+      "src/components/shared/modal/Modal.tsx",
+      "src/components/shared/popup/Popup.tsx",
+    ]) {
+      expect(read(file)).toContain("if (event.target === event.currentTarget) onClose();");
+    }
+  });
+
   it("решта вікон і невеликих блоків прототипу (D321)", () => {
     const debts = read("src/components/paymentsPage/DebtsTab.tsx");
     expect(debts).toContain("<StatSummary");
