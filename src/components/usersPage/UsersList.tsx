@@ -1,4 +1,5 @@
 import { ALL_LOCATIONS_LABEL } from "@/constants/constants";
+import { getInitial } from "@/utils/initials";
 import { roleLabelOf } from "@/server/permissions";
 import type { UserRole } from "@/server/permissions";
 import type { UserListItem } from "@/server/users";
@@ -8,9 +9,11 @@ import { dayLabel } from "@/utils/productionView";
 import EmptyState from "../shared/emptyState/EmptyState";
 import Tag, { type TagVariant } from "../shared/chips/Tag";
 import UsersIcon from "../shared/icons/UsersIcon";
-import ModalButton from "../shared/modal/ModalButton";
+import LockIcon from "../shared/icons/LockIcon";
+import PencilIcon from "../shared/icons/PencilIcon";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
+import RowMenu from "../shared/rowList/RowMenu";
 import ResetPasswordForm from "./ResetPasswordForm";
 
 interface UsersListProps {
@@ -39,7 +42,7 @@ function lastSeen(at: Date | null) {
 
 /**
  * Список користувачів рядками чи картками (D318, типово картки, як у прототипі): рядок відкриває
- * користувача бічною панеллю, «Новий пароль» вікном просто з рядка (D321). Вимкнені бліді,
+ * користувача бічною панеллю, «Новий пароль» вікном з меню «⋯» рядка (D321, D343). Вимкнені бліді,
  * позначені й стоять у кінці. Картка як у прототипі (D336): «це ви», локація й останній вхід,
  * кольорова мітка ролі.
  */
@@ -54,7 +57,8 @@ export default function UsersList({ users, currentUserId, switchSlotId }: UsersL
         <RowItem
           key={user.id}
           href={`/users/${user.id}`}
-          avatar={user.fullName.slice(0, 1)}
+          avatar={getInitial(user.fullName)}
+          avatarTone={user.role === "owner" ? "navy" : "blue"}
           title={user.fullName}
           code={user.id === currentUserId ? "це ви" : undefined}
           lines={[
@@ -68,16 +72,23 @@ export default function UsersList({ users, currentUserId, switchSlotId }: UsersL
             <>
               <Tag variant={ROLE_TAGS[user.role]}>{roleLabelOf(user)}</Tag>
               {user.isActive ? null : <Tag variant="red">Вимкнено</Tag>}
-              <ModalButton
-                label="Новий пароль"
-                title="Новий пароль"
-                subtitle={user.email ? `${user.fullName} · ${user.email}` : user.fullName}
-                buttonVariant="ghost"
-                buttonSize="sm"
-              >
-                <ResetPasswordForm userId={user.id} />
-              </ModalButton>
             </>
+          }
+          menu={
+            <RowMenu
+              items={[
+                { label: "Редагувати", icon: <PencilIcon />, href: `/users/${user.id}` },
+                {
+                  label: "Задати новий пароль",
+                  icon: <LockIcon />,
+                  modal: {
+                    title: "Новий пароль",
+                    subtitle: user.email ? `${user.fullName} · ${user.email}` : user.fullName,
+                    content: <ResetPasswordForm userId={user.id} />,
+                  },
+                },
+              ]}
+            />
           }
         />
       ))}

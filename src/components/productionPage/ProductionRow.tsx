@@ -7,7 +7,7 @@ import StatusChip from "../shared/chips/StatusChip";
 import Tag from "../shared/chips/Tag";
 import RowItem from "../shared/rowList/RowItem";
 import ProductionCardActions from "./ProductionCardActions";
-import ProductionEditForm from "./ProductionEditForm";
+import ProductionMenu from "./ProductionMenu";
 import type { ProductionActions } from "./productionTypes";
 
 interface ProductionRowProps {
@@ -81,36 +81,19 @@ export default function ProductionRow({
         <>
           {highlighted ? <Tag variant="blue">Нове</Tag> : null}
           <StatusChip status={card.status} />
-          {canWork ? (
-            <ProductionCardActions
-              orderId={card.id}
-              status={card.status}
-              canReturn={canEdit}
-              action={actions.transition}
-              compact
-            />
-          ) : null}
         </>
       }
-      below={
-        canWork && canEdit ? (
-          <ProductionEditForm
+      action={
+        canWork && (card.status === "confirmed" || card.status === "in_production") ? (
+          <ProductionCardActions
             orderId={card.id}
-            kgToProduce={formatKgPlain(toProduce)}
-            lines={
-              several
-                ? card.iceLines.map((line) => ({
-                    iceTypeId: line.iceTypeId ?? "",
-                    name: line.iceTypeName ?? "Лід",
-                    kgToProduce: formatKgPlain(parseDecimal(line.kgToProduce)),
-                  }))
-                : undefined
-            }
-            comment={card.comment}
-            action={actions.updateOrder}
+            status={card.status}
+            action={actions.transition}
+            compact
           />
         ) : null
       }
+      menu={<ProductionMenu card={card} canWork={canWork} canEdit={canEdit} actions={actions} />}
     />
   );
 }

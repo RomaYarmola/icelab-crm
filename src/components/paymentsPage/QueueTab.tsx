@@ -14,7 +14,9 @@ import {
 } from "./MatchForms";
 import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
+import CloseIcon from "../shared/icons/CloseIcon";
 import RowList from "../shared/rowList/RowList";
+import RowMenu from "../shared/rowList/RowMenu";
 import { PAYMENTS_CONTROLS_ID } from "./paymentsControls";
 import PageNav from "./PageNav";
 import PaymentCard from "./PaymentCard";
@@ -61,11 +63,8 @@ export default function QueueTab({ items, total, page, actions }: QueueTabProps)
             payment={payment}
             action={
               <ModalButton
-                label={
-                  named.length > 0 || suggestions.length > 0
-                    ? "Зіставити · є підказки"
-                    : "Зіставити"
-                }
+                // Один підпис для всіх (D343): кнопки однієї ширини, підказки видно у вікні.
+                label="Зіставити"
                 title="Зіставити платіж"
                 subtitle={formatMoney(parseDecimal(payment.amount))}
                 buttonVariant="fill"
@@ -156,18 +155,36 @@ export default function QueueTab({ items, total, page, actions }: QueueTabProps)
                     unallocated={payment.unallocated}
                     action={actions.match}
                   />
-                  {payment.matches.length === 0 ? (
-                    <ReasonForm
-                      paymentId={payment.id}
-                      action={actions.ignore}
-                      summary="Ігнорувати платіж"
-                      button="Ігнорувати"
-                      loadingText="Зберігаємо…"
-                      hint="Наприклад, переказ між своїми рахунками."
-                    />
-                  ) : null}
                 </div>
               </ModalButton>
+            }
+            menu={
+              payment.matches.length === 0 ? (
+                <RowMenu
+                  items={[
+                    {
+                      label: "Ігнорувати платіж",
+                      icon: <CloseIcon />,
+                      isDanger: true,
+                      modal: {
+                        title: "Ігнорувати платіж",
+                        subtitle: formatMoney(parseDecimal(payment.amount)),
+                        content: (
+                          <ReasonForm
+                            paymentId={payment.id}
+                            action={actions.ignore}
+                            summary="Ігнорувати платіж"
+                            button="Ігнорувати"
+                            loadingText="Зберігаємо…"
+                            hint="Наприклад, переказ між своїми рахунками."
+                            isBare
+                          />
+                        ),
+                      },
+                    },
+                  ]}
+                />
+              ) : null
             }
           />
         ))}

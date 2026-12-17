@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getInitial } from "@/utils/initials";
 import StatPills from "../shared/chips/StatPills";
 import Tag from "../shared/chips/Tag";
 import ProgressBar from "../shared/charts/ProgressBar";
@@ -109,7 +110,7 @@ export default function PickersDemo() {
         {ROWS.map((row) => (
           <RowItem
             key={row.id}
-            avatar={row.client.slice(0, 1)}
+            avatar={getInitial(row.client)}
             title={row.client}
             code={`№ ${row.number}`}
             lines={["Самовивіз · Київ"]}
