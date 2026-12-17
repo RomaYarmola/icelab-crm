@@ -468,7 +468,7 @@ describe("клієнти: створення, зміна, список, карт
       await restoreClient(db, users.owner, lvivBar.id);
     });
 
-    it("рядок містить основний телефон, статус і менеджера, але не ціни", async () => {
+    it("рядок містить основний телефон, статус і менеджера; ціну лише ролям з правом на ціни (D349)", async () => {
       await changeClientPrice(db, users.manager, {
         locationId,
         clientId: kyivCafe.id,
@@ -483,7 +483,11 @@ describe("клієнти: створення, зміна, список, карт
         managerName: "Тест manager",
         isDeleted: false,
       });
-      expect(JSON.stringify(page)).not.toMatch(/price/i);
+      // Ціна за кг у рядку, як у прототипі (D349), для менеджера є.
+      expect(Number(page.items[0]!.price?.pricePerKg)).toBe(60);
+      // Старший локації цін клієнтів не бачить.
+      const lead = await listClients(db, users.location_lead, { search: kyivCafe.code });
+      expect(JSON.stringify(lead)).not.toMatch(/price/i);
     });
 
     it("читають власник, менеджер, старший локації й бухгалтер; виробництво і водій ні", async () => {

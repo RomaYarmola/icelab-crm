@@ -22,6 +22,8 @@ import { CLIENTS_CONTROLS_ID } from "./clientsControls";
 interface ClientsPageContentProps {
   page: ClientListPage;
   filters: ClientListFilters;
+  /** Локація з шапки: інша локація дає новий список (D349). */
+  locationId?: string | null;
   options: Pick<ClientFormOptions, "statuses" | "managers" | "applications">;
   /** Менеджер і власник створюють клієнтів, решта лише дивиться. */
   canCreate: boolean;
@@ -42,6 +44,7 @@ interface ClientsPageContentProps {
 export default function ClientsPageContent({
   page,
   filters,
+  locationId = null,
   options,
   canCreate,
   canSeeDeleted,
@@ -77,7 +80,7 @@ export default function ClientsPageContent({
       ) : null}
       <ClientsList
         // Новий пошук чи фільтр: список починається спочатку, довантажені раніше клієнти зникають.
-        key={JSON.stringify(filters)}
+        key={JSON.stringify({ ...filters, locationId })}
         initialItems={page.items}
         initialHasMore={page.hasMore}
         filters={filters}

@@ -23,6 +23,8 @@ import { nextClientCode, peekNextClientCode, retryOnCodeConflict } from "./clien
 import { type ClientCardView, type ClientListItem, toClientCardView } from "./client-views";
 import { parseInput, ValidationError } from "./errors";
 import { type AppUser, requirePermission, requireRole } from "./guards";
+import { loadClientListPrices } from "./client-list-prices";
+import { can } from "./permissions";
 import { listClientPrices } from "./prices";
 
 /**
@@ -58,6 +60,11 @@ export type ClientListQuery = {
   applicationId?: string;
   /** Лише власник: показати й видалених клієнтів. */
   includeDeleted?: boolean;
+  /**
+   * Локація з шапки (D349): клієнти, у яких є замовлення в ній, і ціна в рядку саме для неї. Клієнт
+   * сам до локації не прив'язаний, тож без неї показуємо всіх.
+   */
+  locationId?: string;
   offset?: number;
   limit?: number;
 };
@@ -122,6 +129,13 @@ export async function listClients(
     conditions.push(eq(clients.applicationId, parseInput(uuid, query.applicationId)));
   }
   if (query.search) conditions.push(clientSearchCondition(query.search));
+  const locationId = query.locationId ? parseInput(uuid, query.locationId) : null;
+  if (locationId) {
+    conditions.push(
+      sql`exists (select 1 from orders o where o.client_id = "clients"."id"
+        and o.location_id = ${locationId} and o.deleted_at is null)`,
+    );
+  }
 
   const normalizedCode = normalizeClientCode((query.search ?? "").trim());
   // Обсяг за 30 днів і останнє замовлення (D329): лише ролям, що бачать усі локації.
@@ -136,6 +150,7 @@ export async function listClients(
       name: clients.name,
       statusId: clients.statusId,
       statusName: clientStatuses.name,
+      statusCode: clientStatuses.code,
       managerId: clients.managerId,
       managerName: profiles.fullName,
       isOneTime: clients.isOneTime,
@@ -168,10 +183,20 @@ export async function listClients(
     .limit(limit + 1)
     .offset(offset);
 
-  const items = rows.slice(0, limit).map(({ deletedAt, kgLast30, ...item }) => ({
+  const pageRows = rows.slice(0, limit);
+  // Ціна в рядку (D349): лише ролям, що бачать ціни клієнтів.
+  const prices = can(actor.role, "client_prices", "read")
+    ? await loadClientListPrices(
+        db,
+        pageRows.map((row) => row.id),
+        locationId,
+      )
+    : null;
+  const items = pageRows.map(({ deletedAt, kgLast30, ...item }) => ({
     ...item,
     kgLast30: kgLast30 === null ? null : Number(kgLast30),
     isDeleted: deletedAt !== null,
+    ...(prices ? { price: prices.get(item.id) ?? null } : {}),
   }));
   return { items, hasMore: rows.length > limit };
 }

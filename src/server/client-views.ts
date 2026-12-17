@@ -20,6 +20,8 @@ export type ClientListItem = {
   name: string;
   statusId: string | null;
   statusName: string | null;
+  /** Код статусу з довідника (`active`, `paused`…): колір мітки в картці списку (D349). */
+  statusCode?: string | null;
   managerId: string | null;
   managerName: string | null;
   isOneTime: boolean;
@@ -36,6 +38,11 @@ export type ClientListItem = {
    */
   kgLast30?: number | null;
   lastOrderDate?: string | null;
+  /**
+   * Чинна ціна за кг на основний вид льоду клієнта (D349), як праворуч у рядку прототипу. Лише для
+   * ролей з правом на ціни клієнтів.
+   */
+  price?: { pricePerKg: string; iceTypeName: string } | null;
 };
 
 export type ContactView = Pick<ContactRow, "id" | "name" | "phone" | "role" | "isPrimary">;
