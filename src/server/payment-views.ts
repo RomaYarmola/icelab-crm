@@ -170,14 +170,19 @@ export type QueueItem = {
   clientOrders: ClientOrderOption[];
 };
 
-/** Вкладка «Нерозпізнані»: платежі, розкладені не повністю, з підказками замовлень. */
-export async function listQueue(db: AnyPgDatabase, actor: AppUser): Promise<QueueItem[]> {
+/**
+ * Вкладка «Нерозпізнані»: платежі, розкладені не повністю, з підказками замовлень. По `PAGE_SIZE`
+ * на сторінку, як «Виписка» (D341): підказки рахуємо лише для показаних платежів.
+ */
+export async function listQueue(db: AnyPgDatabase, actor: AppUser, page = 1): Promise<QueueItem[]> {
   requirePermission(actor, "bank_payments", "read");
   const rows = await db
     .select()
     .from(payments)
     .where(eq(payments.matchStatus, "unmatched"))
-    .orderBy(desc(payments.occurredAt));
+    .orderBy(desc(payments.occurredAt), desc(payments.createdAt))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE);
   const views = await toViews(db, rows);
   if (views.length === 0) return [];
   const [candidates, tolerance] = await Promise.all([

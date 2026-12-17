@@ -1,4 +1,5 @@
-import type { QueueItem } from "@/server/payment-views";
+import { PAGE_SIZE, type QueueItem } from "@/server/payment-views";
+import { PAYMENT_PARAMS } from "@/utils/paymentParams";
 import { formatIsoDate } from "@/utils/isoDate";
 import { formatMoney } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
@@ -15,12 +16,22 @@ import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import RowList from "../shared/rowList/RowList";
 import { PAYMENTS_CONTROLS_ID } from "./paymentsControls";
+import PageNav from "./PageNav";
 import PaymentCard from "./PaymentCard";
 import type { PaymentActions } from "./paymentTypes";
 
 interface QueueTabProps {
   items: QueueItem[];
+  /** Скільки всього в черзі: від цього кількість сторінок. */
+  total: number;
+  page: number;
   actions: PaymentActions;
+}
+
+function queueHref(page: number): string {
+  const search = new URLSearchParams({ [PAYMENT_PARAMS.tab]: "queue" });
+  if (page > 1) search.set(PAYMENT_PARAMS.page, String(page));
+  return `/payments?${search.toString()}`;
 }
 
 const REASON_LABELS = {
@@ -34,7 +45,7 @@ const REASON_LABELS = {
  * (замовлення з номера в коментарі, того ж клієнта, з такою самою сумою): вибір одним натисканням;
  * або ввід номера замовлення й суми, щоб розкласти платіж на кілька замовлень; або «Ігнорувати».
  */
-export default function QueueTab({ items, actions }: QueueTabProps) {
+export default function QueueTab({ items, total, page, actions }: QueueTabProps) {
   if (items.length === 0) {
     return <EmptyState title="Нерозпізнаних платежів немає" description="Усе зіставлено." />;
   }
@@ -161,6 +172,12 @@ export default function QueueTab({ items, actions }: QueueTabProps) {
           />
         ))}
       </RowList>
+      <PageNav
+        label="Сторінки нерозпізнаних платежів"
+        page={page}
+        pages={Math.ceil(total / PAGE_SIZE)}
+        hrefOf={queueHref}
+      />
     </div>
   );
 }

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PAYMENT_MATCH_STATUS_LABELS } from "@/server/audit-labels";
 import type { StatementPage } from "@/server/payment-views";
 import { PAYMENT_PARAMS, type PaymentParams } from "@/utils/paymentParams";
@@ -7,6 +6,7 @@ import Text from "../shared/texts/Text";
 import { RestoreForm, ReasonForm } from "./MatchForms";
 import { PAYMENTS_CONTROLS_ID } from "./paymentsControls";
 import RowList from "../shared/rowList/RowList";
+import PageNav from "./PageNav";
 import PaymentCard from "./PaymentCard";
 import type { PaymentActions } from "./paymentTypes";
 import StatementFilters from "./StatementFilters";
@@ -83,33 +83,12 @@ export default function StatementTab({
           )}
         </RowList>
       )}
-      {pages > 1 ? (
-        <nav aria-label="Сторінки виписки" className="flex items-center justify-between gap-3">
-          {statement.page > 1 ? (
-            <Link
-              href={pageHref(params, statement.page - 1)}
-              className="text-body font-semibold text-navy"
-            >
-              ← Новіші
-            </Link>
-          ) : (
-            <span />
-          )}
-          <Text variant="muted">
-            Сторінка {statement.page} з {pages}
-          </Text>
-          {statement.page < pages ? (
-            <Link
-              href={pageHref(params, statement.page + 1)}
-              className="text-body font-semibold text-navy"
-            >
-              Старіші →
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      ) : null}
+      <PageNav
+        label="Сторінки виписки"
+        page={statement.page}
+        pages={pages}
+        hrefOf={(page) => pageHref(params, page)}
+      />
     </div>
   );
 }

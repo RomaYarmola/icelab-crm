@@ -154,6 +154,19 @@ describe("екран «Оплати»: виписка й черга (B13)", () =
     expect(queue[0]!.suggestions.map((s) => s.orderId)).not.toContain(id);
   });
 
+  it("черга по сторінках, найновіші першими (D341)", async () => {
+    const start = Date.parse("2026-11-01T09:00:00Z");
+    for (let i = 0; i <= PAGE_SIZE; i += 1) {
+      await pay({ amount: `${100 + i}.00`, occurredAt: new Date(start + i * 60_000) });
+    }
+    const first = await listQueue(t.db, t.users.owner);
+    expect(first).toHaveLength(PAGE_SIZE);
+    expect(first[0]!.payment.amount).toBe(`${100 + PAGE_SIZE}.00`);
+    const second = await listQueue(t.db, t.users.owner, 2);
+    expect(second.map((item) => item.payment.amount)).toEqual(["100.00"]);
+    expect(await countQueue(t.db, t.users.owner)).toBe(PAGE_SIZE + 1);
+  });
+
   it("читають лише власник і бухгалтер", async () => {
     for (const role of USER_ROLES) {
       const attempt = listQueue(t.db, t.users[role]);
