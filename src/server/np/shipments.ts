@@ -30,6 +30,8 @@ import {
   shipmentBlockers,
   shipmentParams,
   splitRecipientName,
+  warehouseWeightLimit,
+  weightWithinLimit,
 } from "./shipment-rules";
 
 /**
@@ -550,11 +552,26 @@ export async function createShipment(
       Recipient: recipient.counterpartyRef,
       ContactRecipient: recipient.contactRef,
     };
-    const result = await callNp<SaveDocument>(
-      db,
-      { modelName: "InternetDocument", calledMethod: "save", methodProperties: properties },
-      api,
-    );
+    const save = (methodProperties: typeof properties) =>
+      callNp<SaveDocument>(
+        db,
+        { modelName: "InternetDocument", calledMethod: "save", methodProperties },
+        api,
+      );
+    let weightKg = params.weightKg;
+    let result: Awaited<ReturnType<typeof save>>;
+    try {
+      result = await save(properties);
+    } catch (error) {
+      // Відділення «до 30 кг на місце», а з порожнім боксом вийшло 30,6: повторюємо один раз з вагою
+      // в межах ліміту, як роблять вручну (D355). Інші помилки як є.
+      const limit = error instanceof NpError ? warehouseWeightLimit(error.message) : null;
+      const allowed = limit === null ? null : weightWithinLimit(weightKg, params.seats, limit);
+      if (allowed === null) throw error;
+      weightKg = allowed;
+      properties.Weight = String(allowed);
+      result = await save(properties);
+    }
     const document = result.data[0];
     if (!document?.Ref || !document.IntDocNumber) {
       throw new NpError("Нова Пошта не повернула номер накладної.");
@@ -566,6 +583,7 @@ export async function createShipment(
         .set({
           status: "created",
           npRef: document.Ref,
+          weightKg: weightKg.toFixed(3),
           ttnNumber: document.IntDocNumber,
           costUah: Number.isFinite(cost) ? cost.toFixed(2) : null,
           recipientCounterpartyRef: recipient.counterpartyRef,

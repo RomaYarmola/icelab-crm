@@ -440,6 +440,9 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
                   {row.addressText} · {row.weightKg.toLocaleString("uk-UA")} кг · {row.seats}{" "}
                   {pluralUk(row.seats, ["місце", "місця", "місць"])}
                 </b>,
+                ...(row.weightLimited
+                  ? [<span key="weight">Вагу зменшено до ліміту відділення</span>]
+                  : []),
                 ...(ttn
                   ? [
                       <span key="ttn">

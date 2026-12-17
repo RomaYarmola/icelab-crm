@@ -45,6 +45,8 @@ export type ShipmentDayRow = {
   needsPhone: boolean;
   addressText: string;
   weightKg: number;
+  /** ТТН створено з меншою вагою, ніж розрахована: в межах ліміту відділення (D355). */
+  weightLimited: boolean;
   seats: number;
   /** Що заважає створити ТТН (порожньо, якщо можна). */
   blockers: string[];
@@ -195,7 +197,10 @@ export async function listShipmentDay(
           ]
             .filter(Boolean)
             .join(", ") || "Адреса не вказана",
-        weightKg: params.weightKg,
+        // Створена ТТН показує вагу, з якою її створено (могла бути зменшена до ліміту, D355).
+        weightKg: hasTtn && shipment?.weightKg ? Number(shipment.weightKg) : params.weightKg,
+        weightLimited:
+          hasTtn && shipment?.weightKg ? Number(shipment.weightKg) < params.weightKg : false,
         seats: params.seats,
         blockers,
         needsAddress: Boolean(address && !address.isResolved),

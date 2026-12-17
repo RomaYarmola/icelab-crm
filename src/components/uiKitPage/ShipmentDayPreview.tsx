@@ -17,6 +17,7 @@ const row = (i: number, overrides: Partial<ShipmentDayRow> = {}): ShipmentDayRow
   needsPhone: false,
   addressText: "Київ, відділення № 5",
   weightKg: 36,
+  weightLimited: false,
   seats: 2,
   blockers: [],
   needsAddress: false,

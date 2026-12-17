@@ -9,6 +9,8 @@ import {
   splitRecipientName,
   type ShipmentPrerequisites,
   npServiceType,
+  warehouseWeightLimit,
+  weightWithinLimit,
 } from "@/server/np/shipment-rules";
 
 const ready = (): ShipmentPrerequisites => ({
@@ -202,5 +204,20 @@ describe("правила накладної Нової Пошти (B10, D127, D1
   it("дата: не раніше за сьогодні, формат дд.мм.рррр", () => {
     expect(npDate("2026-11-20", "2026-11-17")).toBe("20.11.2026");
     expect(npDate("2026-11-10", "2026-11-17")).toBe("17.11.2026");
+  });
+});
+
+describe("ліміт ваги відділення (D355)", () => {
+  it("ліміт береться з помилки Нової Пошти", () => {
+    expect(warehouseWeightLimit("Recipient Warehouse max allowed weight: 30")).toBe(30);
+    expect(warehouseWeightLimit("max allowed weight: 20,5")).toBe(20.5);
+    expect(warehouseWeightLimit("RecipientAddress is invalid")).toBeNull();
+  });
+
+  it("вага не більша за ліміт на кожне місце; у межах ліміту не змінюється", () => {
+    expect(weightWithinLimit(30.6, 1, 30)).toBe(30);
+    expect(weightWithinLimit(61.2, 2, 30)).toBe(60);
+    expect(weightWithinLimit(30, 1, 30)).toBeNull();
+    expect(weightWithinLimit(45, 2, 30)).toBeNull();
   });
 });
