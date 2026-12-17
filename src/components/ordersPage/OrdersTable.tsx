@@ -24,7 +24,7 @@ interface OrdersTableProps {
 }
 
 /** Дні в порядку списку: замовлення приходять уже впорядковані за датою. */
-function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[] {
+export function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[] {
   const today = todayIso();
   const groups = new Map<string, OrderListItem[]>();
   for (const order of orders) {

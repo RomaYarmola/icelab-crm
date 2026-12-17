@@ -26,7 +26,20 @@ export default function HeaderMenu() {
         <MoreIcon className="size-5" />
       </IconButton>
       <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Ще дії">
-        <div id={PAGE_MENU_ID} className="flex flex-col gap-2" />
+        <div
+          id={PAGE_MENU_ID}
+          className="flex flex-col gap-2"
+          // Дія, що міняє сам екран («Обрати замовлення»), закриває вікно: позначена
+          // `data-closes-menu`. Слухаємо подію DOM: дії потрапляють сюди порталом з інших місць.
+          ref={(node) => {
+            if (!node) return;
+            const onClick = (event: MouseEvent) => {
+              if ((event.target as Element).closest("[data-closes-menu]")) setIsOpen(false);
+            };
+            node.addEventListener("click", onClick);
+            return () => node.removeEventListener("click", onClick);
+          }}
+        />
       </Modal>
     </div>
   );

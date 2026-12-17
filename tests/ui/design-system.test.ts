@@ -610,6 +610,45 @@ describe("курсор і фокус", () => {
     expect(read("src/components/shared/chips/StatPills.tsx")).toContain("gap-1 md:gap-1.5");
   });
 
+  it("Виробництво як у прототипі (D347)", () => {
+    const board = read("src/components/productionPage/ProductionBoard.tsx");
+    // Один рядок керування: звук, вібрація й порядок у вікні зі значка звуку.
+    expect(board).toContain("<ProductionSignalButton");
+    expect(board).not.toContain("<DeviceToggles");
+    // «Нове ×» на картці й у рядку.
+    expect(board).toContain("dismissNew(card)");
+    expect(read("src/components/shared/chips/Tag.tsx")).toContain("onDismiss?: () => void");
+    expect(read("src/components/productionPage/ProductionCard.tsx")).toContain(
+      "onDismiss={onDismissNew}",
+    );
+    expect(read("src/components/productionPage/ProductionRow.tsx")).toContain(
+      "onDismiss={onDismissNew}",
+    );
+    // Картки не вужчі за 280 px, як `.cgrid` у прототипі.
+    expect(board).toContain("minmax(17.5rem,1fr)");
+  });
+
+  it("Замовлення як у прототипі (D346)", () => {
+    // Картка: клієнт і код, вага великим числом і лід, під рискою статус і «№ · сума».
+    const row = read("src/components/ordersPage/OrderListRow.tsx");
+    expect(row).toContain("text-kpi");
+    expect(row).toContain("border-t border-grey-border");
+    // Телефон: перемикач поруч із пошуком, коротка таблиця, дні й вкладки на всю ширину.
+    const list = read("src/components/ordersPage/OrdersList.tsx");
+    expect(list).toContain('useListView("orders-phone", "cards")');
+    expect(list).toContain("<OrdersMobileTable");
+    expect(list).toContain("<OrdersByDay");
+    expect(list).toContain("data-closes-menu");
+    expect(read("src/components/ordersPage/OrdersPageContent.tsx")).toContain(
+      "phoneAsideId={ORDERS_PHONE_CONTROLS_ID}",
+    );
+    expect(read("src/components/ordersPage/DayChips.tsx")).toContain('fullWidth="phone"');
+    expect(read("src/components/shared/tabs/TabLinks.tsx")).toContain(
+      'isPrimary && "max-md:w-full"',
+    );
+    expect(read("src/components/shared/header/HeaderMenu.tsx")).toContain("[data-closes-menu]");
+  });
+
   it("решта вікон і невеликих блоків прототипу (D321)", () => {
     const debts = read("src/components/paymentsPage/DebtsTab.tsx");
     expect(debts).toContain("<StatSummary");
@@ -693,7 +732,9 @@ describe("курсор і фокус", () => {
     expect(card).toContain("<TruckIcon");
     expect(card).toContain('title="Коментар"');
     expect(card).toContain("border-green");
-    expect(read("src/components/productionPage/ProductionBoard.tsx")).toContain("xl:grid-cols-4");
+    expect(read("src/components/productionPage/ProductionBoard.tsx")).toContain(
+      "minmax(17.5rem,1fr)",
+    );
   });
 
   it("екран «Оплати» як у прототипі (D326)", () => {

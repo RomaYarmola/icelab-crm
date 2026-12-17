@@ -19,7 +19,11 @@ import ListToolbar from "../shared/search/ListToolbar";
 import SearchField from "../shared/search/SearchField";
 import DayChips from "./DayChips";
 import OrderFilters from "./OrderFilters";
-import OrdersList, { ORDERS_CONTROLS_ID, type OrdersBulk } from "./OrdersList";
+import OrdersList, {
+  ORDERS_CONTROLS_ID,
+  ORDERS_PHONE_CONTROLS_ID,
+  type OrdersBulk,
+} from "./OrdersList";
 import OrdersSummary from "./OrdersSummary";
 
 interface OrdersPageContentProps {
@@ -77,10 +81,14 @@ export default function OrdersPageContent({
       ) : null}
       <OrdersSummary summary={summary} day={filters.day} />
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">{tabs}</div>
-        <div id={ORDERS_CONTROLS_ID} className="flex shrink-0 items-center gap-2 empty:hidden" />
+        <div className="min-w-0 max-md:flex-1">{tabs}</div>
+        <div
+          id={ORDERS_CONTROLS_ID}
+          className="flex shrink-0 items-center gap-2 empty:hidden max-md:hidden"
+        />
       </div>
       <ListToolbar
+        phoneAsideId={ORDERS_PHONE_CONTROLS_ID}
         search={
           <SearchField label="Пошук замовлень" placeholder="Клієнт, код, телефон або номер" />
         }
