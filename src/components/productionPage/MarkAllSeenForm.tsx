@@ -28,7 +28,8 @@ export default function MarkAllSeenForm({ date, action }: MarkAllSeenFormProps) 
         loadingText="Зберігаємо…"
         icon={<TickIcon className="size-4" />}
       >
-        Прибрати позначки «Нове»
+        <span className="max-md:hidden">Прибрати позначки «Нове»</span>
+        <span className="md:hidden">Прибрати «Нове»</span>
       </MainButton>
     </form>
   );

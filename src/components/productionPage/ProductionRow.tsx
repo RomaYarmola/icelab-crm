@@ -13,6 +13,8 @@ import type { ProductionActions } from "./productionTypes";
 interface ProductionRowProps {
   card: ProductionCardData;
   highlighted: boolean;
+  /** Хрестик «×» у мітці «Нове» (D347): знімає позначку з цього замовлення. */
+  onDismissNew?: () => void;
   canWork: boolean;
   canEdit: boolean;
   showLocation: boolean;
@@ -27,6 +29,7 @@ interface ProductionRowProps {
 export default function ProductionRow({
   card,
   highlighted,
+  onDismissNew,
   canWork,
   canEdit,
   showLocation,
@@ -79,7 +82,15 @@ export default function ProductionRow({
       ]}
       side={
         <>
-          {highlighted ? <Tag variant="blue">Нове</Tag> : null}
+          {highlighted ? (
+            <Tag
+              variant="blue"
+              onDismiss={onDismissNew}
+              dismissLabel={`Прибрати «Нове»: ${card.clientName}`}
+            >
+              Нове
+            </Tag>
+          ) : null}
           <StatusChip status={card.status} />
         </>
       }

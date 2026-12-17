@@ -30,6 +30,8 @@ interface ProductionCardProps {
   card: ProductionCardData;
   /** Підсвічене «Нове»: цех ще не бачив замовлення, або воно з'явилось під час роботи екрана. */
   highlighted: boolean;
+  /** Хрестик «×» у мітці «Нове» (D347): знімає позначку з цього замовлення. */
+  onDismissNew?: () => void;
   /** Режим «планшет на стіні»: крупніше, лише перегляд (D66). */
   wall: boolean;
   /** Цех і старший локації: кнопки «Розпочати» і «Готово». Власник і менеджер лише дивляться. */
@@ -50,6 +52,7 @@ interface ProductionCardProps {
 export default function ProductionCard({
   card,
   highlighted,
+  onDismissNew,
   wall,
   canWork,
   canEdit,
@@ -136,7 +139,15 @@ export default function ProductionCard({
             {card.clientName}
           </h3>
           <span className="flex shrink-0 items-center gap-1">
-            {highlighted ? <Tag variant="green">Нове</Tag> : null}
+            {highlighted ? (
+              <Tag
+                variant="green"
+                onDismiss={onDismissNew}
+                dismissLabel={`Прибрати «Нове»: ${card.clientName}`}
+              >
+                Нове
+              </Tag>
+            ) : null}
             {wall ? null : (
               <ProductionMenu
                 card={card}
