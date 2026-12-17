@@ -109,6 +109,16 @@ function dayFor(screen: CashPreviewScreen): CashDay {
     date: TODAY,
     locationId: "preview-kyiv",
     orders,
+    // Не сплачено за минулі дні (D348): частково сплачене замовлення позавчора.
+    overdue:
+      screen === "cash-empty"
+        ? []
+        : ORDERS.filter((order) => order.isPartial).map((order) => ({
+            ...order,
+            id: `${order.id}-past`,
+            number: order.number === null ? null : order.number - 40,
+            orderDate: "2026-11-11",
+          })),
     summary:
       screen === "cash-empty"
         ? {

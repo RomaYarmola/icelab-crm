@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, type SQL } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { cashEntries, clients, locations, orders, profiles } from "@/db/schema";
 import type { OrderStatus } from "@/constants/constants";
@@ -227,6 +227,11 @@ export type CashDay = {
   date: string;
   locationId: string | null;
   orders: CashOrderView[];
+  /**
+   * Не сплачено за минулі дні (D348), як у прототипі: замовлення з готівкою раніших дат, по яких
+   * ще лишилось прийняти гроші. У підсумок дня не входять.
+   */
+  overdue: CashOrderView[];
   summary: CashDaySummary;
 };
 
@@ -253,15 +258,88 @@ export async function listCashDay(
   requirePermission(actor, "order_cash", "read", { anyLocation: true });
   if (!isIsoDate(scope.date)) throw new ValidationError("Некоректна дата.");
   const locationId = locationScope(actor) ?? scope.locationId ?? null;
+  const tolerance = await loadCashTolerance(db);
+  const base = [eq(orders.paymentKind, "cash"), isNull(orders.deletedAt)];
+  if (locationId) base.push(eq(orders.locationId, locationId));
 
-  const conditions = [
-    eq(orders.orderDate, scope.date),
-    eq(orders.paymentKind, "cash"),
-    inArray(orders.status, CASH_ORDER_STATUSES),
-    isNull(orders.deletedAt),
+  const day = await loadCashOrders(
+    db,
+    [...base, eq(orders.orderDate, scope.date), inArray(orders.status, CASH_ORDER_STATUSES)],
+    tolerance,
+  );
+  // Минулі дні: «Оплачено» й «Закрито» вже не борг (D264), тож беремо лише ще не оплачені.
+  const past = await loadCashOrders(
+    db,
+    [
+      ...base,
+      lt(orders.orderDate, scope.date),
+      inArray(
+        orders.status,
+        CASH_ORDER_STATUSES.filter((status) => status !== "paid" && status !== "closed"),
+      ),
+    ],
+    tolerance,
+  );
+
+  let expected = 0;
+  let entered = 0;
+  for (const view of day) {
+    expected += view.expectedKopecks;
+    entered += view.receivedKopecks;
+  }
+
+  // Прийнято цього дня за датою прийому (будь-які замовлення локації), без сторнованих.
+  const receivedConditions = [
+    eq(cashEntries.receivedOn, scope.date),
+    isNull(cashEntries.reversedAt),
   ];
-  if (locationId) conditions.push(eq(orders.locationId, locationId));
+  if (locationId) receivedConditions.push(eq(cashEntries.locationId, locationId));
+  const receivedToday = await db
+    .select({
+      amount: cashEntries.amount,
+      receivedByText: cashEntries.receivedByText,
+      enteredByName: profiles.fullName,
+    })
+    .from(cashEntries)
+    .innerJoin(profiles, eq(profiles.id, cashEntries.enteredBy))
+    .where(and(...receivedConditions))
+    .orderBy(desc(cashEntries.createdAt));
 
+  const byReceiver = new Map<string, number>();
+  let receivedOnDay = 0;
+  for (const entry of receivedToday) {
+    const kopecks = Math.round(parseDecimal(entry.amount) * 100);
+    receivedOnDay += kopecks;
+    const name = entry.receivedByText ?? entry.enteredByName;
+    byReceiver.set(name, (byReceiver.get(name) ?? 0) + kopecks);
+  }
+
+  const toView = ({ expectedKopecks: _e, receivedKopecks: _r, ...view }: CashOrderRow) => view;
+  return {
+    date: scope.date,
+    locationId,
+    orders: day.map(toView),
+    overdue: past.filter((view) => parseDecimal(view.remainingSum) > 0).map(toView),
+    summary: {
+      expectedSum: kopecksToUah(expected),
+      enteredSum: kopecksToUah(entered),
+      differenceSum: kopecksToUah(Math.max(expected - entered, 0)),
+      receivedOnDaySum: kopecksToUah(receivedOnDay),
+      byReceiver: [...byReceiver.entries()]
+        .map(([name, kopecks]) => ({ name, sumReceived: kopecksToUah(kopecks) }))
+        .sort((a, b) => a.name.localeCompare(b.name, "uk")),
+    },
+  };
+}
+
+type CashOrderRow = CashOrderView & { expectedKopecks: number; receivedKopecks: number };
+
+/** Замовлення з готівкою за умовами з прийнятими сумами й залишком (для дня і для минулих днів). */
+async function loadCashOrders(
+  db: AnyPgDatabase,
+  conditions: SQL[],
+  tolerance: Awaited<ReturnType<typeof loadCashTolerance>>,
+): Promise<CashOrderRow[]> {
   const rows = await db
     .select({
       id: orders.id,
@@ -279,9 +357,8 @@ export async function listCashDay(
     .innerJoin(clients, eq(clients.id, orders.clientId))
     .innerJoin(locations, eq(locations.id, orders.locationId))
     .where(and(...conditions))
-    .orderBy(asc(orders.number));
+    .orderBy(asc(orders.orderDate), asc(orders.number));
 
-  const tolerance = await loadCashTolerance(db);
   const entryRows = rows.length
     ? await db
         .select({
@@ -319,9 +396,7 @@ export async function listCashDay(
     reversalReason: entry.reversalReason,
   });
 
-  let expected = 0;
-  let entered = 0;
-  const orderViews: CashOrderView[] = rows.map((row) => {
+  return rows.map((row) => {
     const own = entryRows.filter((entry) => entry.orderId === row.id);
     const summary = summarizeCash(
       row.total,
@@ -330,9 +405,9 @@ export async function listCashDay(
     );
     // Оплачено вручну (статус «Оплачено» чи «Закрито», а в обліку готівки менше суми): залишок не борг.
     const paidManually = (row.status === "paid" || row.status === "closed") && !summary.paid;
-    expected += paidManually ? summary.received : summary.total;
-    entered += summary.received;
     return {
+      expectedKopecks: paidManually ? summary.received : summary.total,
+      receivedKopecks: summary.received,
       id: row.id,
       number: row.number,
       clientCode: row.clientCode,
@@ -351,47 +426,6 @@ export async function listCashDay(
       entries: own.map(toEntryView),
     };
   });
-
-  // Прийнято цього дня за датою прийому (будь-які замовлення локації), без сторнованих.
-  const receivedConditions = [
-    eq(cashEntries.receivedOn, scope.date),
-    isNull(cashEntries.reversedAt),
-  ];
-  if (locationId) receivedConditions.push(eq(cashEntries.locationId, locationId));
-  const receivedToday = await db
-    .select({
-      amount: cashEntries.amount,
-      receivedByText: cashEntries.receivedByText,
-      enteredByName: profiles.fullName,
-    })
-    .from(cashEntries)
-    .innerJoin(profiles, eq(profiles.id, cashEntries.enteredBy))
-    .where(and(...receivedConditions))
-    .orderBy(desc(cashEntries.createdAt));
-
-  const byReceiver = new Map<string, number>();
-  let receivedOnDay = 0;
-  for (const entry of receivedToday) {
-    const kopecks = Math.round(parseDecimal(entry.amount) * 100);
-    receivedOnDay += kopecks;
-    const name = entry.receivedByText ?? entry.enteredByName;
-    byReceiver.set(name, (byReceiver.get(name) ?? 0) + kopecks);
-  }
-
-  return {
-    date: scope.date,
-    locationId,
-    orders: orderViews,
-    summary: {
-      expectedSum: kopecksToUah(expected),
-      enteredSum: kopecksToUah(entered),
-      differenceSum: kopecksToUah(Math.max(expected - entered, 0)),
-      receivedOnDaySum: kopecksToUah(receivedOnDay),
-      byReceiver: [...byReceiver.entries()]
-        .map(([name, kopecks]) => ({ name, sumReceived: kopecksToUah(kopecks) }))
-        .sort((a, b) => a.name.localeCompare(b.name, "uk")),
-    },
-  };
 }
 
 /**
