@@ -14,7 +14,7 @@ export interface StatPill {
 export default function StatPills({ items, label }: { items: StatPill[]; label: string }) {
   const shown = items.filter((item) => !(item.isWarning && Number(item.value) === 0));
   return (
-    <ul aria-label={label} className="flex flex-wrap gap-1.5">
+    <ul aria-label={label} className="flex flex-wrap gap-1 md:gap-1.5">
       {shown.map((item) => (
         <li
           key={item.label}

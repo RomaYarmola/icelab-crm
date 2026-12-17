@@ -25,6 +25,8 @@ interface CashOrderCardProps {
   canReverse: boolean;
   /** Показувати локацію (коли екран охоплює кілька локацій). */
   showLocation: boolean;
+  /** Показувати дату замовлення (розділ «Не сплачено за минулі дні», D348). */
+  showDate?: boolean;
   actions: CashActions;
 }
 
@@ -47,6 +49,7 @@ export default function CashOrderCard({
   canRecord,
   canReverse,
   showLocation,
+  showDate = false,
   actions,
 }: CashOrderCardProps) {
   const canAccept =
@@ -94,7 +97,7 @@ export default function CashOrderCard({
       title={order.clientName}
       code={order.clientCode}
       lines={[
-        `№ ${order.number ?? "—"} · ${DELIVERY_METHOD_LABELS[order.deliveryMethod]}${showLocation ? ` · ${order.locationName}` : ""}`,
+        `№ ${order.number ?? "—"}${showDate ? ` · ${formatIsoDate(order.orderDate)}` : ""} · ${DELIVERY_METHOD_LABELS[order.deliveryMethod]}${showLocation ? ` · ${order.locationName}` : ""}`,
         <>
           До сплати <b className="font-semibold text-navy">{money(order.amountDue)}</b> · прийнято{" "}
           <b className="font-semibold text-navy">{money(order.receivedSum)}</b>

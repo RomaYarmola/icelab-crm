@@ -1,5 +1,7 @@
 import { INLINE_HINTS, SCREEN_HINTS } from "@/constants/hints";
 import type { CashDay } from "@/server/cash";
+import { formatMoney } from "@/utils/formatNumber";
+import { parseDecimal } from "@/utils/orderMath";
 import EmptyState from "../shared/emptyState/EmptyState";
 import ExportButton from "../shared/export/ExportButton";
 import ScreenHint from "../shared/hint/ScreenHint";
@@ -93,6 +95,39 @@ export default function CashPageContent({
           </RowList>
         )}
       </section>
+
+      {/* Не сплачено за минулі дні (D348), як у прототипі: ті самі картки, з датою замовлення. */}
+      {day.overdue.length > 0 ? (
+        <section aria-label="Не сплачено за минулі дні" className="flex flex-col gap-3">
+          <RowList
+            label="Не сплачено за минулі дні"
+            storageKey="cash"
+            toolbar={
+              <SubTitle className="flex flex-wrap items-baseline gap-x-2">
+                Не сплачено за минулі дні
+                <Text as="span" variant="muted">
+                  {day.overdue.length} замовл. ·{" "}
+                  {formatMoney(
+                    day.overdue.reduce((sum, order) => sum + parseDecimal(order.remainingSum), 0),
+                  )}
+                </Text>
+              </SubTitle>
+            }
+          >
+            {day.overdue.map((order) => (
+              <CashOrderCard
+                key={order.id}
+                order={order}
+                canRecord={canRecord}
+                canReverse={canReverse}
+                showLocation={day.locationId === null}
+                showDate
+                actions={actions}
+              />
+            ))}
+          </RowList>
+        </section>
+      ) : null}
     </div>
   );
 }
