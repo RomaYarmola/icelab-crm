@@ -1,31 +1,59 @@
 import { ReactNode } from "react";
+import { cn } from "@/utils/cn";
+import { FiltersAsIcon, SearchWithInset } from "./toolbarContext";
 
 interface ListToolbarProps {
   /** Поле пошуку (`SearchField`): займає все вільне місце рядка. */
   search: ReactNode;
-  /** Що стоїть праворуч від пошуку: дні, «Фільтри». */
+  /**
+   * «Фільтри» (`FiltersButton`): на телефоні значок усередині поля пошуку, ширше кнопкою з
+   * підписом у рядку (D344), як у прототипі.
+   */
+  filters?: ReactNode;
+  /** Що стоїть праворуч від пошуку: дні, списки, ролі. На телефоні рядком під пошуком. */
   children?: ReactNode;
   /**
    * Місце в кінці рядка для перемикача вигляду (`RowList switchSlotId`), як у прототипі (D329).
    */
   controlsId?: string;
+  /**
+   * Пошук окремим рядком до 1536 px: праворуч багато полів (журнал, D344), і в один рядок з
+   * пошуком вони не вміщаються без обрізаних підписів.
+   */
+  isSearchOwnRow?: boolean;
 }
 
 /**
- * Панель над списком (D323): пошук, дні й «Фільтри» одним рядком на комп'ютері, як у прототипі.
- * На телефоні й планшеті одне під одним, пошук першим.
+ * Панель над списком (D323, D344), як `.tools` у прототипі: від планшета пошук, дні чи списки,
+ * «Фільтри» й перемикач вигляду одним рядком (переноситься, якщо не вміщається). На телефоні пошук
+ * зі значком фільтрів усередині, під ним решта на всю ширину.
  */
-export default function ListToolbar({ search, children, controlsId }: ListToolbarProps) {
+export default function ListToolbar({
+  search,
+  filters,
+  children,
+  controlsId,
+  isSearchOwnRow = false,
+}: ListToolbarProps) {
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-      <div className="min-w-0 lg:flex-1">{search}</div>
-      {children || controlsId ? (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-2.5">
-          {children}
-          {controlsId ? (
-            <div id={controlsId} className="hidden items-center empty:hidden lg:flex" />
-          ) : null}
-        </div>
+    <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-2.5">
+      <div
+        className={cn(
+          "relative min-w-0 md:flex-1 md:basis-44",
+          isSearchOwnRow && "md:max-2xl:basis-full",
+        )}
+      >
+        {filters ? <SearchWithInset>{search}</SearchWithInset> : search}
+        {filters ? (
+          <div className="absolute top-1/2 right-1 flex -translate-y-1/2 md:hidden">
+            <FiltersAsIcon>{filters}</FiltersAsIcon>
+          </div>
+        ) : null}
+      </div>
+      {children}
+      {filters ? <div className="flex max-md:hidden">{filters}</div> : null}
+      {controlsId ? (
+        <div id={controlsId} className="hidden items-center empty:hidden md:flex" />
       ) : null}
     </div>
   );

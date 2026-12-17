@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { cn } from "@/utils/cn";
 import IconButton from "../buttons/IconButton";
 import { getFieldClassName } from "../customizedInput/fieldStyles";
 import CloseIcon from "../icons/CloseIcon";
 import LoaderIcon from "../icons/LoaderIcon";
 import SearchIcon from "../icons/SearchIcon";
+import { SearchInsetContext } from "./toolbarContext";
 import { useUrlParam } from "./useUrlParam";
 
 /** Пауза після останньої літери, перед тим як шукати (D47). */
@@ -30,6 +32,8 @@ interface SearchFieldProps {
  */
 export default function SearchField({ label, placeholder, paramName = "q" }: SearchFieldProps) {
   const id = useId();
+  // Значок фільтрів усередині поля на телефоні (D344): місце під ним, «очистити» лівіше.
+  const hasInset = useContext(SearchInsetContext);
   const { urlValue, isPending, push } = useUrlParam(paramName);
   const [draft, setDraft] = useState<string | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
@@ -75,15 +79,20 @@ export default function SearchField({ label, placeholder, paramName = "q" }: Sea
           }
         }}
         className={getFieldClassName({
-          className:
+          className: cn(
             "pr-12 pl-11.5 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none",
+            hasInset && "max-md:pr-21",
+          ),
         })}
       />
       {isPending || isWaiting ? (
         <span
           role="status"
           aria-live="polite"
-          className="absolute top-1/2 right-3.5 -translate-y-1/2 text-blue"
+          className={cn(
+            "absolute top-1/2 right-3.5 -translate-y-1/2 text-blue",
+            hasInset && "max-md:right-12.5",
+          )}
         >
           <LoaderIcon className="size-5" />
           <span className="sr-only">Шукаємо</span>
@@ -96,7 +105,10 @@ export default function SearchField({ label, placeholder, paramName = "q" }: Sea
             search("");
           }}
           size="sm"
-          className="absolute top-1/2 right-1 -translate-y-1/2 text-grey-text hover:text-navy"
+          className={cn(
+            "absolute top-1/2 right-1 -translate-y-1/2 text-grey-text hover:text-navy",
+            hasInset && "max-md:right-10",
+          )}
         >
           <CloseIcon className="size-5" />
         </IconButton>

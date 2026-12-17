@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/utils/cn";
 import {
   fieldLabelClassName,
@@ -15,6 +15,11 @@ import Popup from "../popup/Popup";
 export interface SelectOption {
   value: string;
   label: string;
+  /**
+   * Назва групи: перед першим пунктом нової групи в списку стоїть сірий підзаголовок (D344), як
+   * `<optgroup>`. Пункти однієї групи мають іти поспіль.
+   */
+  group?: string;
 }
 
 interface CustomizedSelectProps {
@@ -188,19 +193,29 @@ export default function CustomizedSelect({
           onKeyDown={onListKeyDown}
           className="flex flex-col gap-1"
         >
-          {options.map((option) => {
+          {options.map((option, index) => {
             const isSelected = option.value === current;
+            const startsGroup = option.group && option.group !== options[index - 1]?.group;
             return (
-              <NavAction
-                key={option.value}
-                role="option"
-                aria-selected={isSelected}
-                isActive={isSelected}
-                isChecked={isSelected}
-                onClick={() => choose(option.value)}
-              >
-                {option.label}
-              </NavAction>
+              <Fragment key={option.value}>
+                {startsGroup ? (
+                  <p
+                    role="presentation"
+                    className="px-3.5 pt-2 pb-0.5 text-small font-semibold text-grey-muted"
+                  >
+                    {option.group}
+                  </p>
+                ) : null}
+                <NavAction
+                  role="option"
+                  aria-selected={isSelected}
+                  isActive={isSelected}
+                  isChecked={isSelected}
+                  onClick={() => choose(option.value)}
+                >
+                  {option.label}
+                </NavAction>
+              </Fragment>
             );
           })}
         </div>
