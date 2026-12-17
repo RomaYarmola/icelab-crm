@@ -14,7 +14,7 @@ export default function ShipmentPreview({ formAction }: ShipmentPreviewProps) {
     remove: formAction,
     refresh: formAction,
   };
-  const base = { canWrite: true, canSeeMoney: true };
+  const base = { payer: "Recipient" as const, canWrite: true, canSeeMoney: true };
   return (
     <div className="flex max-w-xl flex-col gap-10">
       <OrderShipment

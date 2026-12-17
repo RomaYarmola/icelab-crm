@@ -28,6 +28,7 @@ const ORDER_BASE_FIELDS = [
   "markupPercentApplied",
   "deliveryMethod",
   "npDeliveryKind",
+  "npPayer",
   "addressId",
   "deliveryText",
   "scheduleId",

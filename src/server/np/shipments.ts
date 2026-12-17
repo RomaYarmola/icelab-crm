@@ -76,6 +76,8 @@ export type ShipmentCard = {
     /** Вага визначена за об'ємом (D158). */
     byVolume: boolean;
   };
+  /** Хто платить за доставку з замовлення (D356): типовий вибір у блоці накладної. */
+  payer: NpPayerValue;
   canWrite: boolean;
   canSeeMoney: boolean;
 };
@@ -237,6 +239,7 @@ export async function getShipmentCard(
       emptyBoxesKg: params.emptyBoxesKg,
       byVolume: params.byVolume,
     },
+    payer: ctx.order.npPayer,
     canWrite: true,
     canSeeMoney,
   };
@@ -408,7 +411,8 @@ async function ensureRecipientAddress(
 
 const inputSchema = z.object({
   orderId: uuid,
-  payer: z.enum(PAYERS, { error: "Оберіть платника." }).default("Recipient"),
+  /** Без платника береться з замовлення (D356): «Хто платить за доставку» у формі замовлення. */
+  payer: z.enum(PAYERS, { error: "Оберіть платника." }).optional(),
 });
 
 export type ShipmentInput = z.input<typeof inputSchema>;
@@ -452,7 +456,7 @@ export async function previewShipmentPrice(
   const ctx = await loadContext(db, data.orderId);
   assertCanWrite(actor, ctx.order.locationId);
   requirePermission(actor, "order_money", "read");
-  const { common } = prepare(ctx, data.payer);
+  const { common } = prepare(ctx, data.payer ?? ctx.order.npPayer);
   const result = await callNp<{ Cost?: number | string }>(
     db,
     {
@@ -501,12 +505,12 @@ export async function createShipment(
   if (ctx.shipment?.npRef && ctx.shipment.ttnNumber) {
     return { id: ctx.shipment.id, ttnNumber: ctx.shipment.ttnNumber, duplicate: true };
   }
-  const { params, common, address } = prepare(ctx, data.payer);
+  const { params, common, address } = prepare(ctx, data.payer ?? ctx.order.npPayer);
 
   const base = {
     orderId: ctx.order.id,
     locationId: ctx.order.locationId,
-    payer: data.payer,
+    payer: data.payer ?? ctx.order.npPayer,
     recipientCityRef: address.npCityRef,
     recipientWarehouseRef: address.npWarehouseRef,
     weightKg: params.weightKg.toFixed(3),

@@ -19,6 +19,7 @@ import {
   boxOwnership,
   deliveryMethod,
   npDeliveryKind,
+  npPayer,
   orderStatus,
   paymentKind,
 } from "@/db/schema/enums";
@@ -194,6 +195,8 @@ const optionalFields = z
       .enum(npDeliveryKind.enumValues, "Оберіть вид відправки Новою Поштою.")
       .nullable()
       .optional(),
+    /** Хто платить Новій Пошті за доставку (D356); для інших способів завжди одержувач. */
+    npPayer: z.enum(npPayer.enumValues, "Оберіть, хто платить за доставку.").optional(),
     addressId: optionalUuid,
     deliveryText: textField(500, "Текст доставки надто довгий."),
     timeWindow: textField(50, "Вікно часу надто довге."),
@@ -253,6 +256,7 @@ const CORE_KEYS = [
   "deliveryPrice",
   "rentPrice",
   "npDeliveryKind",
+  "npPayer",
   "addressId",
   "deliveryText",
   "timeWindow",
@@ -699,6 +703,7 @@ export async function createOrder(
         deliveryMethod: method,
         npDeliveryKind:
           method === "np" ? (npFacts?.kind ?? data.npDeliveryKind ?? "warehouse") : null,
+        npPayer: method === "np" ? (data.npPayer ?? "Recipient") : "Recipient",
         addressId: data.addressId ?? null,
         deliveryText: data.deliveryText ?? null,
         timeWindow: data.timeWindow ?? null,
@@ -915,6 +920,11 @@ export async function updateOrder(
   {
     const method = changed.deliveryMethod ?? order.deliveryMethod;
     if (method !== "np" && order.npDeliveryKind !== null) set.npDeliveryKind = null;
+    // Платник доставки лише для Нової Пошти (D356): з іншим способом повертаємо типового.
+    if (method !== "np") {
+      if (order.npPayer !== "Recipient") set.npPayer = "Recipient";
+      else delete set.npPayer;
+    }
     if (method === "np" || method === "our_delivery") {
       const addressId = "addressId" in changed ? changed.addressId : order.addressId;
       const facts = await npFactsOfAddress(db, addressId);

@@ -21,12 +21,12 @@ export type ShipmentStepResult =
 /**
  * Створює ТТН для одного замовлення (D124): екран «ТТН на день» викликає це по черзі, не більше двох
  * замовлень одночасно, тож один запит завжди короткий. Помилка одного замовлення (текст Нової
- * Пошти) повертається як результат і не зупиняє решту. Платник одержувач, як і в ТЗ за замовчуванням.
+ * Пошти) повертається як результат і не зупиняє решту. Платник береться з замовлення (D356).
  */
 export async function createShipmentStepAction(orderId: string): Promise<ShipmentStepResult> {
   const actor = await requireUser();
   try {
-    const result = await createShipment(getDb(), actor, { orderId, payer: "Recipient" });
+    const result = await createShipment(getDb(), actor, { orderId });
     revalidatePath(`/orders/${orderId}`);
     return {
       ok: true,

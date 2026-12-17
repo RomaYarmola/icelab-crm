@@ -15,6 +15,7 @@ import type { ClientAddressOption, ClientOwnBoxOption, OrderPricing } from "@/se
 import type { EditPolicy } from "@/server/order-rules";
 import type { EditProduceContext } from "@/server/orders";
 import { INLINE_HINTS } from "@/constants/hints";
+import { NP_PAYER_LABELS } from "@/constants/np";
 import { ORDER_STATUS_LABELS } from "@/constants/orders";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import { formatMoney, formatNumber, formatPricePerKg } from "@/utils/formatNumber";
@@ -105,6 +106,12 @@ const priceSourceLabel = (source: OrderPricing["source"]) =>
  * клієнта, а «Схожі замовлення» попереджає про дубль (збереження не блокується). У зміні поля,
  * закриті правилами D58, вимкнені, а там, де потрібна причина (у виробництві), є поле причини.
  */
+/** Хто платить Новій Пошті (D356): одержувач першим, бо так зазвичай. */
+const NP_PAYER_OPTIONS = [
+  { value: "Recipient", label: NP_PAYER_LABELS.Recipient },
+  { value: "Sender", label: NP_PAYER_LABELS.Sender },
+];
+
 export default function OrderForm({
   mode,
   orderId,
@@ -809,6 +816,16 @@ export default function OrderForm({
           )
         ) : null}
         {clearsAddress ? <input type="hidden" name="addressId" value="" /> : null}
+        {isNp ? (
+          <CustomizedSelect
+            name="npPayer"
+            label="Хто платить за доставку"
+            options={NP_PAYER_OPTIONS}
+            value={values.npPayer}
+            onChange={(event) => set("npPayer", event.target.value)}
+            hint="Зазвичай одержувач. З цим платником створюється ТТН, і на «ТТН на день» теж."
+          />
+        ) : null}
         {isNp && !addressId && needsNpAddress ? (
           <Checkbox
             name="npAddressPending"

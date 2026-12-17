@@ -11,6 +11,8 @@ import FormMessage from "../shared/form/FormMessage";
 
 interface ShipmentCreateFormProps {
   orderId: string;
+  /** Платник з замовлення (D356); тут його можна змінити лише для цієї накладної. */
+  defaultPayer: string;
   createAction: FormAction;
   /** «Порахувати вартість»: лише ролям, що бачать гроші замовлення. */
   priceAction: FormAction | null;
@@ -21,16 +23,17 @@ interface ShipmentCreateFormProps {
 const PAYER_OPTIONS = Object.entries(NP_PAYER_LABELS).map(([value, label]) => ({ value, label }));
 
 /**
- * Створення ТТН: платник (одержувач типово), «Порахувати вартість» до створення (ТЗ 8.4) і
+ * Створення ТТН: платник (типово з замовлення, D356), «Порахувати вартість» до створення (ТЗ 8.4) і
  * «Створити ТТН». Дві окремі форми з одним вибраним платником.
  */
 export default function ShipmentCreateForm({
   orderId,
+  defaultPayer,
   createAction,
   priceAction,
   submitLabel,
 }: ShipmentCreateFormProps) {
-  const [payer, setPayer] = useState("Recipient");
+  const [payer, setPayer] = useState(defaultPayer);
   const [created, createFormAction, isCreating] = useActionState(createAction, INITIAL_FORM_STATE);
   const [priced, priceFormAction, isPricing] = useActionState(
     priceAction ?? createAction,
