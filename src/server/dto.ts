@@ -146,6 +146,7 @@ const CLIENT_PRICE_KEYS = normalize([
   "priceHistory",
   "currentPrices",
   "boxRentPrice",
+  "noBoxDeposit",
 ]);
 /** Прайс (ціни за замовчуванням): потрібне право читати `default_prices`. */
 const DEFAULT_PRICE_KEYS = normalize(["defaultPrices", "priceList"]);

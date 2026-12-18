@@ -45,6 +45,7 @@ interface ClientCardContentProps {
   defaultPrices: DefaultPriceHistoryItem[] | null;
   /** Прайс оренди боксів на сьогодні (вид бокса → ціна), D363; `null` без права на прайс. */
   rentListPrices?: Record<string, string> | null;
+  depositListPrices?: Record<string, string> | null;
   /** Міста, для яких задають індивідуальну ціну клієнта (D308). */
   priceLocations: { id: string; name: string }[];
   /** Дані вкладки «Бокси»; `null`, якщо роль боргів не бачить (виробництво). */
@@ -78,6 +79,7 @@ export default function ClientCardContent({
   permissions,
   defaultPrices,
   rentListPrices = null,
+  depositListPrices = null,
   priceLocations,
   canSeeHistory,
   history,
@@ -263,6 +265,8 @@ export default function ClientCardContent({
           action={actions.changePrice}
           boxRentPrice={client.boxRentPrice ?? null}
           rentListPrices={rentListPrices}
+          noBoxDeposit={client.noBoxDeposit ?? false}
+          depositListPrices={depositListPrices}
           rentBoxTypes={options.boxTypes.filter(
             (type) => !type.isClientOwned && type.kind !== "dewar",
           )}

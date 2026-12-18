@@ -36,6 +36,10 @@ interface PricesTabProps {
   boxRentPrice?: string | null;
   /** Прайс оренди на сьогодні: вид бокса → ціна; `null`, якщо роль прайсу не бачить. */
   rentListPrices?: Record<string, string> | null;
+  /** Застави з клієнта не беремо (D365). */
+  noBoxDeposit?: boolean;
+  /** Прайс застави на сьогодні: вид бокса → сума; `null`, якщо роль прайсу не бачить. */
+  depositListPrices?: Record<string, string> | null;
   /** Наші бокси, які можна дати в оренду. */
   rentBoxTypes?: { id: string; name: string }[];
   rentAction?: FormAction;
@@ -64,12 +68,17 @@ export default function PricesTab({
   action,
   boxRentPrice = null,
   rentListPrices = null,
+  noBoxDeposit = false,
+  depositListPrices = null,
   rentBoxTypes = [],
   rentAction,
 }: PricesTabProps) {
   const listedRent = rentBoxTypes
     .filter((type) => rentListPrices?.[type.id])
     .map((type) => `${type.name}: ${formatMoney(Number(rentListPrices![type.id]))}`);
+  const listedDeposit = rentBoxTypes
+    .filter((type) => depositListPrices?.[type.id])
+    .map((type) => `${type.name}: ${formatMoney(Number(depositListPrices![type.id]))}`);
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="current-prices" className="flex flex-col gap-3">
@@ -160,13 +169,21 @@ export default function PricesTab({
           {listedRent.length > 0 ? (
             <Text variant="muted">У прайсі: {listedRent.join(", ")}</Text>
           ) : null}
+          <Text variant="muted">
+            {noBoxDeposit
+              ? "Застави не беремо: домовленість із клієнтом."
+              : listedDeposit.length > 0
+                ? `Застава за бокс за прайсом: ${listedDeposit.join(", ")}.`
+                : "Застава за бокс за прайсом застави."}
+          </Text>
         </Card>
         {canEdit && rentAction ? (
-          <Disclosure key={boxRentPrice ?? ""} summary="Змінити ціну оренди">
+          <Disclosure key={`${boxRentPrice ?? ""}|${noBoxDeposit}`} summary="Змінити умови оренди">
             <ClientRentPriceForm
               action={rentAction}
               clientId={clientId}
               current={boxRentPrice === null ? "" : String(Number(boxRentPrice))}
+              noDeposit={noBoxDeposit}
             />
           </Disclosure>
         ) : null}

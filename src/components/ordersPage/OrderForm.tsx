@@ -14,6 +14,7 @@ import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
 import type {
   ClientAddressOption,
   ClientContactOption,
+  ClientRentOption,
   ClientOwnBoxOption,
   OrderPricing,
 } from "@/server/order-form";
@@ -348,7 +349,7 @@ export default function OrderForm({
   const initialRentKey = JSON.stringify(rentLinesOf(defaults.boxLines));
   const [clientRentResult, setClientRentResult] = useState<{
     key: string;
-    data: string | null;
+    data: ClientRentOption | null;
   } | null>(null);
   const needsClientRent = canSeeMoney && clientId !== "" && rentedBoxes.length > 0;
   useEffect(() => {
@@ -362,7 +363,8 @@ export default function OrderForm({
     };
   }, [needsClientRent, clientId, actions]);
   const clientRentLoaded = clientRentResult?.key === clientId;
-  const clientRentPrice = clientRentLoaded ? clientRentResult.data : null;
+  const clientRentPrice = clientRentLoaded ? (clientRentResult.data?.rentPrice ?? null) : null;
+  const clientNoDeposit = clientRentLoaded && clientRentResult.data?.noDeposit === true;
   const rentUnitOf = (boxTypeId: string): number | null => {
     const price = clientRentPrice ?? options.boxRentPrices?.[boxTypeId];
     return price ? parseDecimal(price) : null;
@@ -386,9 +388,35 @@ export default function OrderForm({
     : !rentChanged && !isCreate
       ? defaults.rentPrice
       : computedRent;
+  // Застава (D365) за тими самими орендованими боксами: прайс застави, клієнт «Без застави» — нуль.
+  const depositUnitOf = (boxTypeId: string): number | null => {
+    if (clientNoDeposit) return 0;
+    const price = options.boxDepositPrices?.[boxTypeId];
+    return price ? parseDecimal(price) : null;
+  };
+  const missingDeposit = rentedBoxes.filter((line) => depositUnitOf(line.boxTypeId) === null);
+  const computedDeposit =
+    rentedBoxes.length > 0 && clientRentLoaded
+      ? String(
+          parseDecimal(
+            sumAmounts(
+              rentedBoxes.map((line) => lineAmount(line.count, depositUnitOf(line.boxTypeId) ?? 0)),
+            ),
+          ),
+        )
+      : "";
+  const [depositTouched, setDepositTouched] = useState(false);
+  const depositShown = depositTouched
+    ? values.depositPrice
+    : !rentChanged && !isCreate
+      ? defaults.depositPrice
+      : computedDeposit;
   const sendsRentBoxes =
     canSeeMoney &&
-    (isCreate ? rentedBoxes.length > 0 : rentChanged || (rentTouched && rentedBoxes.length > 0));
+    (isCreate
+      ? rentedBoxes.length > 0
+      : rentChanged || ((rentTouched || depositTouched) && rentedBoxes.length > 0));
+  const showsDeposit = canSeeMoney && (rentedBoxes.length > 0 || defaults.depositPrice !== "");
   const showsRent = canSeeMoney && (rentedBoxes.length > 0 || defaults.rentPrice !== "");
   const rentLabelOf = (boxTypeId: string): string | null => {
     const unit = rentUnitOf(boxTypeId);
@@ -631,6 +659,7 @@ export default function OrderForm({
   const chargesDelivery = canChargeDelivery(values.deliveryMethod);
   const deliveryPrice = parseDecimal(values.deliveryPrice);
   const rentPrice = parseDecimal(rentShown);
+  const depositPrice = parseDecimal(depositShown);
   const extraIceTotals = values.extraIce.map((line) => {
     const qty = parseDecimal(line.kgSold);
     const unit = parseDecimal(line.price.trim() || autoIcePrice(line.iceTypeId));
@@ -643,6 +672,7 @@ export default function OrderForm({
     ...productTotals,
     chargesDelivery && deliveryPrice > 0 ? lineAmount(1, deliveryPrice) : "0.00",
     rentPrice > 0 ? lineAmount(1, rentPrice) : "0.00",
+    depositPrice > 0 ? lineAmount(1, depositPrice) : "0.00",
   ]);
 
   const coreLocked = policy.core === "none";
@@ -1051,6 +1081,29 @@ export default function OrderForm({
               rentedBoxes.length > 0 && missingRent.length > 0 && !rentTouched
                 ? "Для частини боксів ціни оренди немає: впишіть суму за всі орендовані бокси."
                 : "За всі орендовані бокси, входить у суму замовлення. Рахується за ціною клієнта чи прайсом, можна виправити."
+            }
+          />
+        ) : null}
+        {showsDeposit ? (
+          <CustomizedInput
+            // Як і оренду, надсилаємо лише коли заставу чи орендовані бокси міняли.
+            name={depositTouched || sendsRentBoxes ? "depositPrice" : ""}
+            label="Застава за бокси"
+            unit="₴"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={clientNoDeposit ? "0" : undefined}
+            value={depositShown}
+            onChange={(event) => {
+              setDepositTouched(true);
+              set("depositPrice", event.target.value);
+            }}
+            hint={
+              clientNoDeposit && !depositTouched
+                ? "Клієнт без застави (домовленість у картці клієнта). Можна вписати суму, якщо цього разу її беруть."
+                : rentedBoxes.length > 0 && missingDeposit.length > 0 && !depositTouched
+                  ? "Для частини боксів застави в прайсі немає, за них її не рахуємо. Можна вписати суму за всі бокси."
+                  : "Входить у суму замовлення й борг, але не у виручку. Повертають, коли клієнт віддасть бокси. 0 — без застави."
             }
           />
         ) : null}

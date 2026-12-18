@@ -15,6 +15,7 @@ import { ValidationError } from "./errors";
 import { type AppUser, locationScope, requirePermission } from "./guards";
 import { monthBounds, SUMMARY_STATUSES } from "./month-summary";
 import { seesOwnClientsOnly } from "./permissions";
+import { orderRevenue } from "./deposit-revenue";
 
 /**
  * Панель аналітики (B14, ТЗ 6.11, D204, D205): кг і гривні по місяцях, по клієнтах із динамікою до
@@ -144,7 +145,7 @@ export async function getAnalytics(
       id: orders.id,
       orderDate: orders.orderDate,
       kg: orders.kgSold,
-      total: orders.total,
+      total: orderRevenue,
       clientId: clients.id,
       clientName: clients.name,
       clientCode: clients.code,

@@ -55,7 +55,7 @@ export default function BoxesPageContent({
   return (
     <div className="flex flex-col gap-4">
       <Fab href="/scan" label="Сканер" icon={<ScanIcon />} />
-      <BoxesTabs active="registry" showRegistry />
+      <BoxesTabs active="registry" showRegistry showDeposits />
       <ScreenHint placement="header" hint={SCREEN_HINTS.boxStatuses} />
       {canExport ? (
         <ExportButton placement="header" list="boxes" hint={INLINE_HINTS.exportBoxes} />

@@ -36,6 +36,7 @@ interface PricesPageContentProps {
   boxAction: FormAction;
   /** Оренда бокса за одну відправку: ціни за видом бокса з історією (D363). Дія та сама. */
   boxRentPrices?: BoxPriceHistoryItem[];
+  boxDepositPrices?: BoxPriceHistoryItem[];
   /** Довідник товарів і ціни товарів без типів (рідкий азот та інші, D174, D176). */
   products: ProductView[];
   productPrices: Record<string, ProductPriceHistoryItem[]>;
@@ -60,6 +61,7 @@ export default function PricesPageContent({
   boxPrices,
   boxAction,
   boxRentPrices,
+  boxDepositPrices,
   products,
   productPrices,
   productAction,
@@ -138,6 +140,16 @@ export default function PricesPageContent({
           productCode="box_rent"
           boxTypes={boxTypes}
           prices={boxRentPrices}
+          today={today}
+          canEdit={canEdit}
+          action={boxAction}
+        />
+      ) : null}
+      {boxDepositPrices ? (
+        <BoxPricesSection
+          productCode="box_deposit"
+          boxTypes={boxTypes}
+          prices={boxDepositPrices}
           today={today}
           canEdit={canEdit}
           action={boxAction}

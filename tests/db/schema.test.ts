@@ -43,6 +43,7 @@ const EXPECTED_TABLE_NAMES = [
   "np_sync_state",
   "np_warehouses",
   "order_boxes",
+  "order_deposit_outcomes",
   "order_items",
   "order_price_changes",
   "order_schedules",

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { boxTypes, clients, locations, orderItems, orders, profiles } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { monthRange } from "./analytics";
@@ -6,6 +6,7 @@ import { kopecksToUah, toKopecks } from "./cash-rules";
 import { type AppUser, locationScope, requirePermission } from "./guards";
 import { monthBounds, SUMMARY_STATUSES } from "./month-summary";
 import { seesOwnClientsOnly } from "./permissions";
+import { orderRevenue, revenueItemKind } from "./deposit-revenue";
 
 /**
  * Панелі «Продажі боксів» і «Доставки» (B14, вимога Романа 11.11.2026, Г3, D211). Ті самі правила, що
@@ -81,7 +82,7 @@ async function loadOrders(db: AnyPgDatabase, actor: AppUser, query: Query) {
     .select({
       id: orders.id,
       orderDate: orders.orderDate,
-      total: orders.total,
+      total: orderRevenue,
       deliveryMethod: orders.deliveryMethod,
       locationId: locations.id,
       locationName: locations.name,
@@ -115,7 +116,7 @@ async function loadItems(
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
     .leftJoin(boxTypes, eq(boxTypes.id, orderItems.boxTypeId))
-    .where(and(where, eq(orderItems.kind, kind)));
+    .where(and(where, sql`${revenueItemKind} = ${kind}`));
 }
 
 function addBox(

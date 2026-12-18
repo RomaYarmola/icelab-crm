@@ -219,6 +219,8 @@ export async function getOrderFormPrices(
   boxPrices: Record<string, string>;
   /** Прайс оренди боксів на сьогодні: вид бокса → ціна за відправку (D363). */
   boxRentPrices: Record<string, string>;
+  /** Прайс застави на сьогодні: вид бокса → застава за бокс (D365). */
+  boxDepositPrices: Record<string, string>;
   products: OrderProductOption[];
 }> {
   requirePermission(actor, "orders", "write", { anyLocation: true });
@@ -227,15 +229,20 @@ export async function getOrderFormPrices(
     return {
       boxPrices: {},
       boxRentPrices: {},
+      boxDepositPrices: {},
       products: products.map((product) => ({ ...product, price: null })),
     };
   }
-  const [boxPrices, boxRentPrices] = await Promise.all([
+  const [boxPrices, boxRentPrices, boxDepositPrices] = await Promise.all([
     currentBoxPrices(db),
     currentBoxPrices(db, todayIso(), "box_rent"),
+    currentBoxPrices(db, todayIso(), "box_deposit"),
   ]);
-  return { boxPrices, boxRentPrices, products };
+  return { boxPrices, boxRentPrices, boxDepositPrices, products };
 }
+
+/** Умови оренди клієнта для форми: своя ціна оренди (`null` — прайс) і чи без застави (D363, D365). */
+export type ClientRentOption = { rentPrice: string | null; noDeposit: boolean };
 
 /**
  * Своя ціна оренди бокса клієнта (D363) для підказки суми оренди у формі; `null` — за прайсом.
@@ -245,15 +252,15 @@ export async function getClientRentPriceOption(
   db: AnyPgDatabase,
   actor: AppUser,
   clientId: string,
-): Promise<string | null> {
+): Promise<ClientRentOption | null> {
   requireOrderEditor(actor);
   requirePermission(actor, "default_prices", "read");
   const id = parseInput(uuid, clientId);
   const [row] = await db
-    .select({ price: clients.boxRentPrice })
+    .select({ rentPrice: clients.boxRentPrice, noDeposit: clients.noBoxDeposit })
     .from(clients)
     .where(eq(clients.id, id));
-  return row?.price ?? null;
+  return row ?? null;
 }
 
 /**

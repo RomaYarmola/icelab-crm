@@ -376,6 +376,20 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       changed_at: hidden("Коли змінено"),
     },
   },
+  order_deposit_outcomes: {
+    label: "Застава замовлення",
+    section: "orders",
+    noun: "позначку застави",
+    fields: {
+      id: hidden("Ідентифікатор"),
+      order_id: ref("Замовлення", "order"),
+      outcome: choice("Застава", { returned: "Повернено клієнту", kept: "Бокс не повернули" }),
+      settled_on: date("Дата"),
+      note: text("Примітка"),
+      created_by: hidden("Автор"),
+      ...SYSTEM_FIELDS,
+    },
+  },
   cash_entries: {
     label: "Запис готівки",
     section: "cash",
@@ -415,6 +429,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       default_box_type_id: ref("Тара за замовчуванням", "boxType"),
       markup_percent_override: { label: "Окрема надбавка", kind: "percent" },
       box_rent_price: money("Своя ціна оренди бокса"),
+      no_box_deposit: bool("Без застави за бокс"),
       notes: text("Примітки"),
       inactive_days_threshold: number("Поріг «давно не замовляв», днів"),
       is_one_time: bool("Разовий клієнт"),

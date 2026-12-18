@@ -27,6 +27,7 @@ import {
 import {
   type ClientAddressOption,
   type ClientContactOption,
+  type ClientRentOption,
   type ClientOwnBoxOption,
   getClientContactOption,
   getClientRentPriceOption,
@@ -45,6 +46,7 @@ import {
   type CreateOrderInput,
   deleteDraftOrder,
   listOrders,
+  setDepositOutcome,
   setOrderPaymentKind,
   type OrderListPage,
   type UpdateOrderInput,
@@ -201,6 +203,7 @@ function readCreateFields(formData: FormData): CreateOrderInput {
     boxes: readBoxes(formData),
     rentBoxes: readRentBoxes(formData),
     rentPrice: optional(formData, "rentPrice"),
+    depositPrice: optional(formData, "depositPrice"),
     boxSales: readBoxSales(formData),
     products: readProducts(formData),
     extraIce: readExtraIce(formData),
@@ -224,6 +227,7 @@ function readUpdateFields(formData: FormData): UpdateOrderInput {
     "addressId",
     "deliveryPrice",
     "rentPrice",
+    "depositPrice",
     "deliveryText",
     "timeWindow",
     "recipientName",
@@ -403,6 +407,35 @@ export async function setPaymentKindAction(
       refresh(id);
     },
     { success: "Спосіб оплати збережено.", values: echo(formData, ["paymentKind"]) },
+  );
+}
+
+/** Позначка застави замовлення (D365): повернено, бокс не повернули чи скасувати. */
+export async function setDepositOutcomeAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  const outcome = readText(formData, "outcome");
+  return runFormAction(
+    async () => {
+      const id = readId(formData);
+      await setDepositOutcome(getDb(), actor, {
+        orderId: id,
+        outcome: outcome || null,
+        note: readText(formData, "note"),
+      });
+      refresh(id);
+    },
+    {
+      success:
+        outcome === "returned"
+          ? "Позначено: заставу повернено."
+          : outcome === "kept"
+            ? "Позначено: бокс не повернули."
+            : "Позначку застави скасовано.",
+      values: echo(formData, ["note"]),
+    },
   );
 }
 
@@ -604,7 +637,7 @@ export async function clientContactAction(clientId: string): Promise<ClientConta
 }
 
 /** Своя ціна оренди бокса клієнта для підказки у формі (D363). Помилка дає `null`. */
-export async function clientRentPriceAction(clientId: string): Promise<string | null> {
+export async function clientRentPriceAction(clientId: string): Promise<ClientRentOption | null> {
   const actor = await requireUser();
   try {
     return await getClientRentPriceOption(

@@ -147,6 +147,8 @@ export type ClientCardView = Pick<
     prices?: ClientPriceHistoryItem[];
     /** Своя ціна оренди бокса (D363), `null` — за прайсом. Є лише разом із цінами клієнта. */
     boxRentPrice?: string | null;
+    /** Застави за орендований бокс не беремо (D365). Є лише разом із цінами клієнта. */
+    noBoxDeposit?: boolean;
   };
 
 export function toClientCardView(
@@ -188,6 +190,7 @@ export function toClientCardView(
   if (prices && can(role, "client_prices", "read")) {
     view.prices = prices;
     view.boxRentPrice = client.boxRentPrice;
+    view.noBoxDeposit = client.noBoxDeposit;
   }
   return view;
 }

@@ -14,6 +14,7 @@ import {
   iceTypes,
   locations,
   orderItems,
+  orderDepositOutcomes,
   orderPriceChanges,
   orders,
   orderSources,
@@ -122,13 +123,17 @@ const inTable = (table: string, ids: string[]): SQL | undefined =>
 /** Умова на `audit_log`: усе, що стосується замовлення (позиції, зміни ціни, готівка) чи клієнта. */
 async function entityCondition(db: AnyPgDatabase, entity: Entity): Promise<SQL | undefined> {
   if (entity.kind === "order") {
-    const [items, changes, cash] = await Promise.all([
+    const [items, changes, cash, deposits] = await Promise.all([
       db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, entity.id)),
       db
         .select({ id: orderPriceChanges.id })
         .from(orderPriceChanges)
         .where(eq(orderPriceChanges.orderId, entity.id)),
       db.select({ id: cashEntries.id }).from(cashEntries).where(eq(cashEntries.orderId, entity.id)),
+      db
+        .select({ id: orderDepositOutcomes.id })
+        .from(orderDepositOutcomes)
+        .where(eq(orderDepositOutcomes.orderId, entity.id)),
     ]);
     const itemIds = await relatedIds(
       db,
@@ -147,6 +152,10 @@ async function entityCondition(db: AnyPgDatabase, entity: Entity): Promise<SQL |
       inTable(
         "cash_entries",
         cash.map((row) => row.id),
+      ),
+      inTable(
+        "order_deposit_outcomes",
+        deposits.map((row) => row.id),
       ),
     );
   }
@@ -294,6 +303,12 @@ async function loadSubjects(db: AnyPgDatabase, rows: AuditRow[]): Promise<Map<st
         .from(orderPriceChanges)
         .where(inArray(orderPriceChanges.id, valid(ids("order_price_changes"))))
     : [];
+  const depositRows = valid(ids("order_deposit_outcomes")).length
+    ? await db
+        .select({ id: orderDepositOutcomes.id, orderId: orderDepositOutcomes.orderId })
+        .from(orderDepositOutcomes)
+        .where(inArray(orderDepositOutcomes.id, valid(ids("order_deposit_outcomes"))))
+    : [];
   const cashRows = valid(ids("cash_entries")).length
     ? await db
         .select()
@@ -323,6 +338,7 @@ async function loadSubjects(db: AnyPgDatabase, rows: AuditRow[]): Promise<Map<st
   const items = byId(itemRows);
   const changes = byId(changeRows);
   const cash = byId(cashRows);
+  const deposits = byId(depositRows);
   const contacts = byId(contactRows);
   const addresses = byId(addressRows);
   const prices = byId(priceRows);
@@ -337,6 +353,8 @@ async function loadSubjects(db: AnyPgDatabase, rows: AuditRow[]): Promise<Map<st
         return items.get(row.rowId)?.orderId ?? valueOf(diff, "order_id");
       case "order_price_changes":
         return changes.get(row.rowId)?.orderId ?? valueOf(diff, "order_id");
+      case "order_deposit_outcomes":
+        return deposits.get(row.rowId)?.orderId ?? valueOf(diff, "order_id");
       case "cash_entries":
         return cash.get(row.rowId)?.orderId ?? valueOf(diff, "order_id");
       default:
@@ -456,6 +474,7 @@ async function loadSubjects(db: AnyPgDatabase, rows: AuditRow[]): Promise<Map<st
         break;
       }
       case "order_price_changes":
+      case "order_deposit_outcomes":
         subjects.set(row.id, orderTitle(orderOf(row)));
         break;
       case "cash_entries": {

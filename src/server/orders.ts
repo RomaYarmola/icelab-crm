@@ -14,6 +14,7 @@ import {
   orderSources,
   orderStatusHistory,
   profiles,
+  orderDepositOutcomes,
 } from "@/db/schema";
 import {
   boxOwnership,
@@ -27,11 +28,23 @@ import type { AnyPgDatabase } from "@/db/types";
 import type { OrderStatus } from "@/constants/constants";
 import { canChargeDelivery } from "@/constants/orders";
 import { iceNames } from "@/utils/iceLines";
-import { isIsoDate } from "@/utils/isoDate";
-import { computeKgToProduce, parseDecimal, produceInputsChanged } from "@/utils/orderMath";
+import { isIsoDate, todayIso } from "@/utils/isoDate";
+import {
+  computeKgToProduce,
+  parseDecimal,
+  produceInputsChanged,
+  sumAmounts,
+} from "@/utils/orderMath";
 import { normalizePhone } from "@/utils/phone";
 import { clientSearchCondition } from "./clients";
 import { parseInput, ValidationError } from "./errors";
+import {
+  DEPOSIT_PRODUCT_CODE,
+  parseDepositPrice,
+  planBoxDeposit,
+  replaceBoxDeposit,
+  saveBoxDepositTotal,
+} from "./order-box-deposit";
 import { parseRentPrice, planBoxRent, replaceBoxRent, saveBoxRent } from "./order-box-rent";
 import {
   assertIceLines,
@@ -143,6 +156,8 @@ const boxLineSchema = z.object({
     .max(10_000, "Забагато боксів: перевірте число."),
 });
 
+const depositOutcomeSchema = z.enum(["returned", "kept"], "Невідома позначка застави.");
+
 const rentBoxSchema = z.object({
   boxTypeId: uuid,
   count: z
@@ -202,6 +217,11 @@ const optionalFields = z
     rentBoxes: z.array(rentBoxSchema).max(20, "Забагато рядків оренди.").optional(),
     /** Сума оренди боксів, грн, якщо її виправили (D268, D363): порожньо чи нуль — без виправлення. */
     rentPrice: z.union([z.string(), z.number()]).nullable().optional(),
+    /**
+     * Сума застави за орендовані бокси, грн, якщо її виправили (D365): порожньо — за прайсом застави,
+     * нуль — без застави.
+     */
+    depositPrice: z.union([z.string(), z.number()]).nullable().optional(),
     /** Платна доставка, грн (D235): порожньо чи нуль означає, що її немає. */
     deliveryPrice: z.union([z.string(), z.number()]).nullable().optional(),
     npDeliveryKind: z
@@ -267,6 +287,7 @@ const CORE_KEYS = [
   "deliveryPrice",
   "rentPrice",
   "rentBoxes",
+  "depositPrice",
   "npDeliveryKind",
   "npPayer",
   "addressId",
@@ -580,6 +601,8 @@ export async function createOrder(
     now?: Date;
     /** Ціни оренди за бокс із заявки сайту: коли ні клієнт, ні прайс ціни не мають (D363). */
     rentFallback?: Record<string, number>;
+    /** Застава за бокс із заявки сайту: коли в прайсі CRM застави немає (D365). */
+    depositFallback?: Record<string, number>;
   } = {},
 ): Promise<CreatedOrder> {
   requirePermission(actor, "orders", "write", { anyLocation: true });
@@ -636,6 +659,13 @@ export async function createOrder(
     boxes: data.rentBoxes ?? [],
     total: parseRentPrice(data.rentPrice),
     fallback: options.rentFallback,
+  });
+  const depositItems = await planBoxDeposit(db, {
+    clientId: data.clientId,
+    date: data.orderDate,
+    boxes: data.rentBoxes ?? [],
+    total: parseDepositPrice(data.depositPrice),
+    fallback: options.depositFallback,
   });
   assertDeliveryAllowed(productLines, method);
   const deliveryPrice = parseDeliveryPrice(data.deliveryPrice);
@@ -750,6 +780,7 @@ export async function createOrder(
     if (productLines.length > 0) await saveProductLines(tx, order!.id, productLines);
     if (deliveryPrice !== null) await saveDeliveryItem(tx, order!.id, deliveryPrice);
     if (rentItems.length > 0) await replaceBoxRent(tx, order!.id, rentItems);
+    if (depositItems.length > 0) await replaceBoxDeposit(tx, order!.id, depositItems);
     for (const item of data.items ?? []) {
       await tx.insert(orderItems).values({
         orderId: order!.id,
@@ -938,6 +969,7 @@ export async function updateOrder(
   delete (set as Record<string, unknown>).deliveryPrice;
   delete (set as Record<string, unknown>).rentPrice;
   delete (set as Record<string, unknown>).rentBoxes;
+  delete (set as Record<string, unknown>).depositPrice;
   delete (set as Record<string, unknown>).extraIce;
   delete (set as Record<string, unknown>).produceByType;
 
@@ -1052,6 +1084,19 @@ export async function updateOrder(
           date: changed.orderDate ?? order.orderDate,
           boxes: changed.rentBoxes ?? [],
           total: rentPrice ?? null,
+        })
+      : undefined;
+  // Застава (D365) іде за орендованими боксами: рядки оренди з форми перераховують і її, а сама
+  // сума лише виправляє записану.
+  const depositPrice =
+    "depositPrice" in changed ? parseDepositPrice(changed.depositPrice) : undefined;
+  const depositItems =
+    "rentBoxes" in changed
+      ? await planBoxDeposit(db, {
+          clientId,
+          date: changed.orderDate ?? order.orderDate,
+          boxes: changed.rentBoxes ?? [],
+          total: depositPrice ?? null,
         })
       : undefined;
 
@@ -1214,6 +1259,8 @@ export async function updateOrder(
       if (deliveryPrice !== undefined) await saveDeliveryItem(tx, order.id, deliveryPrice);
       if (rentItems !== undefined) await replaceBoxRent(tx, order.id, rentItems);
       else if (rentPrice !== undefined) await saveBoxRent(tx, order.id, rentPrice);
+      if (depositItems !== undefined) await replaceBoxDeposit(tx, order.id, depositItems);
+      else if (depositPrice !== undefined) await saveBoxDepositTotal(tx, order.id, depositPrice);
       await recordChangeNote(tx, {
         orderId: order.id,
         status: order.status,
@@ -1268,6 +1315,55 @@ export async function setOrderPaymentKind(
       throw new ValidationError("Спосіб оплати вже вказано: змініть його у формі замовлення.");
     }
     await tx.update(orders).set({ paymentKind: paymentKindValue }).where(eq(orders.id, order.id));
+  });
+}
+
+/**
+ * Позначка застави замовлення (D365): `returned` менеджер повернув заставу клієнту, `kept` бокс не
+ * повернули, тож застава лишається нам і йде у виручку як продаж бокса. `null` скасовує позначку
+ * (застава знову в нас). Власник і менеджер.
+ */
+export async function setDepositOutcome(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  input: {
+    orderId: string;
+    outcome: string | null;
+    settledOn?: string | null;
+    note?: string | null;
+  },
+): Promise<void> {
+  const order = await loadOrderRow(db, input.orderId);
+  requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
+  requireRole(actor, "owner", "manager");
+  const outcome = input.outcome === null ? null : parseInput(depositOutcomeSchema, input.outcome);
+  const settledOn = input.settledOn?.trim() || todayIso();
+  if (!isIsoDate(settledOn)) throw new ValidationError("Некоректна дата.");
+  const note = input.note?.trim() || null;
+  if (note && note.length > 500) throw new ValidationError("Примітка задовга: до 500 символів.");
+  await withActor(db, actor.id, async (tx) => {
+    await tx.select({ id: orders.id }).from(orders).where(eq(orders.id, order.id)).for("update");
+    const productId = await productIdByCode(tx, DEPOSIT_PRODUCT_CODE);
+    const [deposit] = await tx
+      .select({ id: orderItems.id })
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, order.id), eq(orderItems.productId, productId)))
+      .limit(1);
+    if (outcome === null) {
+      await tx.delete(orderDepositOutcomes).where(eq(orderDepositOutcomes.orderId, order.id));
+      return;
+    }
+    if (!deposit) throw new ValidationError("У цьому замовленні немає застави.");
+    if (order.status === "cancelled") {
+      throw new ValidationError("Замовлення скасовано: застави в ньому немає.");
+    }
+    await tx
+      .insert(orderDepositOutcomes)
+      .values({ orderId: order.id, outcome, settledOn, note })
+      .onConflictDoUpdate({
+        target: orderDepositOutcomes.orderId,
+        set: { outcome, settledOn, note },
+      });
   });
 }
 
@@ -1629,7 +1725,7 @@ export async function getOrder(
       null
     : null;
 
-  return toOrderCardView(
+  const view = toOrderCardView(
     row.order,
     {
       clientCode: row.clientCode,
@@ -1656,4 +1752,22 @@ export async function getOrder(
     actor.role,
     received?.get(id),
   );
+  // Застава за орендовані бокси (D365): сума й чим закінчилась, лише ролям, що бачать гроші.
+  if (sawMoney) {
+    const depositProductId = await productIdByCode(db, DEPOSIT_PRODUCT_CODE);
+    const depositRows = items.filter((item) => item.productId === depositProductId);
+    if (depositRows.length > 0) {
+      const [outcome] = await db
+        .select()
+        .from(orderDepositOutcomes)
+        .where(eq(orderDepositOutcomes.orderId, id));
+      view.deposit = {
+        amount: sumAmounts(depositRows.map((item) => item.amount)),
+        outcome: (outcome?.outcome as "returned" | "kept" | undefined) ?? null,
+        settledOn: outcome?.settledOn ?? null,
+        note: outcome?.note ?? null,
+      };
+    }
+  }
+  return view;
 }

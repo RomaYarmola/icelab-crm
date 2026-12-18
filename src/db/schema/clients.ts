@@ -62,6 +62,11 @@ export const clients = pgTable(
      * Порожньо: ціна з прайсу оренди за видом бокса.
      */
     boxRentPrice: money("box_rent_price"),
+    /**
+     * Із цього клієнта заставу за орендований бокс не беремо (D365): постійні клієнти з домовленістю.
+     * Інакше застава за прайсом застави за видом бокса.
+     */
+    noBoxDeposit: boolean("no_box_deposit").notNull().default(false),
     /** Клієнт-заглушка «Новий клієнт»: для нього формат коду не перевіряється. */
     isPlaceholder: boolean("is_placeholder").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

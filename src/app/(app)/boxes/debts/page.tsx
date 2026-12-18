@@ -17,6 +17,7 @@ export default async function BoxDebtsPage() {
   const [rows, legacy] = await Promise.all([listBoxDebts(db, user), listLegacyDebts(db, user)]);
   return (
     <BoxDebtsContent
+      showDeposits={can(user.role, "order_money", "read")}
       rows={rows}
       legacy={legacy}
       showRegistry={user.role === "owner" || user.role === "location_lead"}

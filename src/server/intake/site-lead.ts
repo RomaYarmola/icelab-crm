@@ -426,19 +426,22 @@ export async function receiveSiteLead(
               })),
             }
           : {}),
-        internalComment: siteMoneyNote(siteTotal, boxes.deposit),
+        // Сайт не взяв застави: і в CRM без неї (D365).
+        ...(boxes.rentItems.length > 0 && boxes.deposit === 0 ? { depositPrice: "0" } : {}),
+        internalComment: siteMoneyNote(siteTotal),
       },
       {
         rentFallback: Object.fromEntries(
           boxes.rentItems.map((item) => [item.boxTypeId, item.price]),
         ),
+        depositFallback: boxes.depositPerBox,
       },
     );
     const [saved] = await tx
       .select({ total: orders.total })
       .from(orders)
       .where(eq(orders.id, created.id));
-    const warning = siteTotalWarning(siteTotal, boxes.deposit, Number(saved!.total));
+    const warning = siteTotalWarning(siteTotal, Number(saved!.total));
     const unclear = [
       ...draft.unclear,
       ...(lead.quickOrder && lead.items?.length ? [QUICK_ORDER_NOTE] : []),

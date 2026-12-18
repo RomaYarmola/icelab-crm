@@ -164,7 +164,17 @@ export type OrderCardView = OrderView &
     priceChanges?: PriceChangeView[];
     /** Як у рядку списку (D295): лише для ролей з правом на суми. */
     moneyReceived?: MoneyReceived;
+    /** Застава за орендовані бокси (D365): лише ролям з правом на суми й лише коли вона є. */
+    deposit?: OrderDepositView;
   };
+
+/** Застава замовлення: сума, чим закінчилась (`null` — ще в нас), коли й примітка. */
+export type OrderDepositView = {
+  amount: string;
+  outcome: "returned" | "kept" | null;
+  settledOn: string | null;
+  note: string | null;
+};
 
 export function toOrderCardView(
   order: OrderRow,

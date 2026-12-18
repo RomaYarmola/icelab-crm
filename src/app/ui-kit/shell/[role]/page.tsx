@@ -57,6 +57,7 @@ import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
 import type {
   ClientAddressOption,
   ClientContactOption,
+  ClientRentOption,
   ClientOwnBoxOption,
   OrderPricing,
 } from "@/server/order-form";
@@ -232,9 +233,9 @@ async function previewContact(): Promise<ClientContactOption | null> {
   return { name: "Олена", phone: "+380671234567" };
 }
 
-async function previewRentPrice(): Promise<string | null> {
+async function previewRentPrice(): Promise<ClientRentOption | null> {
   "use server";
-  return null;
+  return { rentPrice: null, noDeposit: false };
 }
 
 async function previewAddresses(): Promise<ClientAddressOption[]> {

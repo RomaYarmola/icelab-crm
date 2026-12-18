@@ -351,6 +351,13 @@
       "when": 1797586862759,
       "tag": "0049_box_rent",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797592680279,
+      "tag": "0050_box_deposit",
+      "breakpoints": true
     }
   ]
 }

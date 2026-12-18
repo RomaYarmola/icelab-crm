@@ -106,12 +106,17 @@ describe("оренда боксів (D363)", () => {
     it("ставить менеджер, порожнє поле повертає прайс; бухгалтер не міняє", async () => {
       const client = await makeClient(t.db, { name: "Оренда по 100" });
       await setClientBoxRentPrice(t.db, t.users.manager, { clientId: client.id, price: "100" });
-      expect(await getClientRentPriceOption(t.db, t.users.manager, client.id)).toBe("100.00");
+      expect(await getClientRentPriceOption(t.db, t.users.manager, client.id)).toEqual({
+        rentPrice: "100.00",
+        noDeposit: false,
+      });
       await expect(
         setClientBoxRentPrice(t.db, t.users.accountant, { clientId: client.id, price: "90" }),
       ).rejects.toThrow(ForbiddenError);
       await setClientBoxRentPrice(t.db, t.users.manager, { clientId: client.id, price: " " });
-      expect(await getClientRentPriceOption(t.db, t.users.manager, client.id)).toBeNull();
+      expect(await getClientRentPriceOption(t.db, t.users.manager, client.id)).toMatchObject({
+        rentPrice: null,
+      });
       await expect(
         setClientBoxRentPrice(t.db, t.users.manager, { clientId: client.id, price: "-5" }),
       ).rejects.toThrow("Вкажіть ціну числом");
