@@ -7,7 +7,9 @@ import { reportError } from "@/server/error-log";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
 import { NpError } from "@/server/np/client";
+import { createScanSheets, type ScanSheetView } from "@/server/np/scan-sheets";
 import { createShipment } from "@/server/np/shipments";
+import { getLocationFilter } from "@/server/location-filter";
 import { readOptionalText, readText, runFormAction } from "@/server/form-state";
 import { updateOrder } from "@/server/orders";
 import { notifyOrderChange } from "@/server/production-signal";
@@ -45,6 +47,37 @@ export async function createShipmentStepAction(orderId: string): Promise<Shipmen
     }
     await reportError({ source: "form_action", error });
     return { ok: false, orderId, message: "Щось пішло не так. Спробуйте ще раз." };
+  }
+}
+
+/** Результат «Створити реєстр»: нові реєстри й те, що не ввійшло. */
+export type ScanSheetsActionResult =
+  { ok: true; created: ScanSheetView[]; errors: string[] } | { ok: false; message: string };
+
+/**
+ * «Створити реєстр» (D366): усі ТТН дня без реєстру, по реєстру на локацію; локація з вибору в
+ * шапці (старший локації лише своя). PDF екран завантажує окремо, за номером реєстру.
+ */
+export async function createScanSheetsAction(date: string): Promise<ScanSheetsActionResult> {
+  const actor = await requireUser();
+  try {
+    const location = await getLocationFilter();
+    const result = await createScanSheets(getDb(), actor, {
+      date,
+      locationId: location.selectedId ?? undefined,
+    });
+    revalidatePath("/shipments");
+    return { ok: true, ...result };
+  } catch (error) {
+    if (
+      error instanceof NpError ||
+      error instanceof ValidationError ||
+      error instanceof ForbiddenError
+    ) {
+      return { ok: false, message: error.message };
+    }
+    await reportError({ source: "form_action", error });
+    return { ok: false, message: "Щось пішло не так. Спробуйте ще раз." };
   }
 }
 

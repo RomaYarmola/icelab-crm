@@ -40,6 +40,7 @@ const EXPECTED_TABLE_NAMES = [
   "migration_rows",
   "migration_runs",
   "np_cities",
+  "np_scan_sheets",
   "np_sync_state",
   "np_warehouses",
   "order_boxes",

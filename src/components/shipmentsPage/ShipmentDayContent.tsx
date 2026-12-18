@@ -1,3 +1,4 @@
+import type { ScanSheetView } from "@/server/np/scan-sheets";
 import type { ShipmentDay } from "@/server/np/shipment-day";
 import { INLINE_HINTS, SCREEN_HINTS } from "@/constants/hints";
 import ExportButton from "../shared/export/ExportButton";
@@ -12,6 +13,8 @@ interface ShipmentDayContentProps {
   day: ShipmentDay;
   today: string;
   actions: ShipmentDayActions;
+  /** Реєстри відправлень дня (D366). */
+  scanSheets?: ScanSheetView[];
   /** Роль вивантажує в Excel (власник, менеджер). */
   canExport?: boolean;
 }
@@ -21,6 +24,7 @@ export default function ShipmentDayContent({
   day,
   today,
   actions,
+  scanSheets = [],
   canExport = false,
 }: ShipmentDayContentProps) {
   return (
@@ -37,7 +41,13 @@ export default function ShipmentDayContent({
           description="Тут з'являться підтверджені замовлення зі способом доставки «Нова Пошта»."
         />
       ) : (
-        <ShipmentDayList key={day.date} rows={day.rows} actions={actions} />
+        <ShipmentDayList
+          key={day.date}
+          rows={day.rows}
+          actions={actions}
+          date={day.date}
+          scanSheets={scanSheets}
+        />
       )}
     </div>
   );

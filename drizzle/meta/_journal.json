@@ -358,6 +358,13 @@
       "when": 1797592680279,
       "tag": "0050_box_deposit",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797595154301,
+      "tag": "0051_np_scan_sheets",
+      "breakpoints": true
     }
   ]
 }
