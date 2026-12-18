@@ -8,7 +8,12 @@ import { NOT_DRAFT_NOTE, otherOrdersOf } from "../intake/process";
 import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
 import { sendMessage } from "./client";
 import { canDeliverOrders } from "../permissions";
-import { driverByTelegram, handleDriverCallback, handleDriverMessage } from "./driver-flow";
+import {
+  driverByTelegram,
+  handleDriverCallback,
+  handleDriverMessage,
+  isDriverMessage,
+} from "./driver-flow";
 import {
   getTelegramSettings,
   isCaptureActive,
@@ -99,7 +104,7 @@ async function handlePrivate(
   const match = START.exec(text);
   if (from && !match && text !== "") {
     const driver = await driverByTelegram(db, from.id);
-    if (driver) {
+    if (driver && (await isDriverMessage(db, driver, from.id, text, deps.now))) {
       await handleDriverMessage(db, driver, from, chatId, text, deps);
       return { kind: "ignored", reason: "водій" };
     }
@@ -119,7 +124,7 @@ async function handlePrivate(
   if (!code && from) {
     // Прив'язаний водій: `/start` без коду показує його доставки (B12).
     const driver = await driverByTelegram(db, from.id);
-    if (driver) {
+    if (driver && driver.role !== "owner") {
       await handleDriverMessage(db, driver, from, chatId, text, deps);
       return { kind: "ignored", reason: "водій: /start" };
     }
