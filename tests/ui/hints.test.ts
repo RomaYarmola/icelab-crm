@@ -138,7 +138,7 @@ describe("які пункти бачить користувач", () => {
     expect(terms({ work: true })).toEqual(["Нове", "Розпочати", "Готово", "Оновлення і звук"]);
   });
 
-  it("старший локації й власник (D362) бачать усе", () => {
+  it("старший локації й власник (D363) бачать усе", () => {
     expect(terms({ work: true, edit: true, wall: true })).toHaveLength(production.items.length);
   });
 });

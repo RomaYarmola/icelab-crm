@@ -26,7 +26,9 @@ import {
 } from "@/server/order-duplicates";
 import {
   type ClientAddressOption,
+  type ClientContactOption,
   type ClientOwnBoxOption,
+  getClientContactOption,
   getOrderPricing,
   listClientAddressOptions,
   listClientOwnBoxOptions,
@@ -563,6 +565,23 @@ export async function clientAddressesAction(clientId: string): Promise<ClientAdd
       await reportError({ source: "form_action", error });
     }
     return [];
+  }
+}
+
+/** Основний контакт клієнта: отримувач разової адреси за замовчуванням. Помилка дає `null`. */
+export async function clientContactAction(clientId: string): Promise<ClientContactOption | null> {
+  const actor = await requireUser();
+  try {
+    return await getClientContactOption(
+      getDb(),
+      actor,
+      typeof clientId === "string" ? clientId : "",
+    );
+  } catch (error) {
+    if (!(error instanceof ValidationError || error instanceof ForbiddenError)) {
+      await reportError({ source: "form_action", error });
+    }
+    return null;
   }
 }
 

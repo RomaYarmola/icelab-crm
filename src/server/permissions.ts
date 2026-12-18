@@ -82,7 +82,7 @@ const MATRIX: Record<Resource, Partial<Record<UserRole, Access>>> = {
   order_money: { owner: R, manager: R, accountant: R },
   // D52: після підтвердження ціну замовлення змінює лише власник, з приміткою.
   order_price_override: { owner: W },
-  // D362: власник має на екрані виробництва всі права старшого локації, по всіх локаціях.
+  // D363: власник має на екрані виробництва всі права старшого локації, по всіх локаціях.
   production_screen: { owner: RW, manager: R, location_lead: RW_OWN, production: RW_OWN },
   order_ready_status: { owner: W, location_lead: W_OWN, production: W_OWN },
   order_cash: {

@@ -283,7 +283,7 @@ describe("екран виробництва: черга, «Нове», авто�
       expect((await row(foreign)).seenByProductionAt).toBeNull();
     });
 
-    it("власник знімає «Нове» у вибраній локації чи всіх (D362)", async () => {
+    it("власник знімає «Нове» у вибраній локації чи всіх (D363)", async () => {
       const date = freshDate();
       const here = await order("confirmed", { orderDate: date });
       const there = await order("confirmed", { orderDate: date, locationId: t.otherLocation });
@@ -438,7 +438,7 @@ describe("екран виробництва: черга, «Нове», авто�
     });
   });
 
-  it("власник керує виробництвом будь-якої локації кнопками екрана (D362)", async () => {
+  it("власник керує виробництвом будь-якої локації кнопками екрана (D363)", async () => {
     const owner = t.users.owner;
     for (const locationId of [t.location, t.otherLocation]) {
       const id = await order("confirmed", { orderDate: freshDate(), locationId });

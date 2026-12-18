@@ -103,7 +103,7 @@ describe("екран виробництва: жодних цін і сум", () 
     expect(page).toContain('requirePageUser("production")');
     expect(page).toMatch(/canUseWall = isLead \|\| isOwner/);
     expect(page).toMatch(/params\.wall && canUseWall/);
-    // Власник має права старшого (D362); менеджер лише читає; само при відкритті екрана день
+    // Власник має права старшого (D363); менеджер лише читає; само при відкритті екрана день
     // запускається й «Нове» знімається лише в цеху й старшого.
     expect(page).toMatch(/isCell = isLead \|\| user\.role === "production"/);
     expect(page).toMatch(/canWork = isCell \|\| isOwner/);

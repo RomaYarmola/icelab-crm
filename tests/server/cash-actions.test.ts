@@ -176,7 +176,7 @@ describe("серверні дії готівки і екрана виробни�
       expect((await row(id)).status).toBe("confirmed");
     });
 
-    it("власник (D362): день не запускає, «Нове ×» знімає лише з указаних замовлень", async () => {
+    it("власник (D363): день не запускає, «Нове ×» знімає лише з указаних замовлень", async () => {
       const today = todayIso();
       const { id } = await t.create({ orderDate: today });
       const { id: other } = await t.create({ orderDate: today });
@@ -267,7 +267,7 @@ describe("серверні дії готівки і екрана виробни�
   });
 
   describe("«Позначити всі побаченими»", () => {
-    it("знімає «Нове» з усього дня; менеджеру відмова, власнику можна (D362)", async () => {
+    it("знімає «Нове» з усього дня; менеджеру відмова, власнику можна (D363)", async () => {
       const { id } = await t.create({ orderDate: "2031-06-06" });
       await transitionOrder(t.db, t.users.owner, id, "confirmed");
       as("manager");
