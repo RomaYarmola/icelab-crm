@@ -17,8 +17,9 @@ import { parseProductionParams } from "@/utils/productionParams";
 export const metadata: Metadata = { title: "Виробництво" };
 
 /**
- * Екран виробництва. Бачать власник і менеджер (лише читання, локацію вибирають у шапці), старший
- * локації й виробництво (своя локація, кнопки). Режим «на стіні» лише для старшого локації: день у
+ * Екран виробництва. Менеджер лише читає (локацію вибирає в шапці); старший локації й виробництво
+ * працюють у своїй локації; власник керує виробництвом усіх локацій тими самими кнопками, що й
+ * старший (D361), але не запускає день і не знімає «Нове» за цех. Режим «на стіні» лише для старшого локації: день у
  * ньому завжди сьогоднішній. Доступ до розділу закриває `requirePageUser`, дані й права ще раз
  * перевіряє `listProductionQueue`.
  */
@@ -33,7 +34,9 @@ export default async function ProductionPage({
   const locationFilter = await getLocationFilter();
 
   const isLead = user.role === "location_lead";
-  const canWork = isLead || user.role === "production";
+  const isOwner = user.role === "owner";
+  const isCell = isLead || user.role === "production";
+  const canWork = isCell || isOwner;
   const wall = params.wall && isLead;
   const date = wall ? today : params.date;
 
@@ -53,7 +56,9 @@ export default async function ProductionPage({
       today={today}
       wall={wall}
       canWork={canWork}
-      canEdit={isLead}
+      canEdit={isLead || isOwner}
+      isCell={isCell}
+      canUseWall={isLead}
       locationLabel={user.locationName ?? locationFilter.label}
       realtime={getProductionRealtimeConfig(watched)}
       actions={{

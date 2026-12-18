@@ -16,10 +16,14 @@ interface ProductionPageContentProps {
   today: string;
   /** Режим «планшет на стіні»: крупно, лише перегляд, на весь екран (D66). */
   wall: boolean;
-  /** Цех і старший локації: кнопки «Розпочати» й «Готово». Власник і менеджер лише читають. */
+  /** Цех, старший локації й власник (D361): кнопки «Розпочати» й «Готово». Менеджер лише читає. */
   canWork: boolean;
-  /** Старший локації: змінити кг і коментар, повернути в роботу, увімкнути режим «на стіні». */
+  /** Старший локації й власник (D361): змінити кг і коментар, повернути в роботу. */
   canEdit: boolean;
+  /** Цех і старший локації: відкриття екрана запускає день (D72) і знімає «Нове» (D65). */
+  isCell: boolean;
+  /** Лише старший локації: режим «на стіні» і кнопка «Готівка» в рядку дій. */
+  canUseWall: boolean;
   /** Назва локації для підпису (у режимі «на стіні» шапки застосунку немає). */
   locationLabel: string;
   realtime: ProductionRealtimeConfig | null;
@@ -37,6 +41,8 @@ export default function ProductionPageContent({
   wall,
   canWork,
   canEdit,
+  isCell,
+  canUseWall,
   locationLabel,
   realtime,
   actions,
@@ -50,11 +56,12 @@ export default function ProductionPageContent({
       wall={wall}
       canWork={canWork}
       canEdit={canEdit}
+      isCell={isCell}
       showLocation={queue.locationId === null}
       realtime={realtime}
       actions={actions}
       toolbarExtra={
-        canEdit ? (
+        canUseWall ? (
           <>
             <WallModeButton />
             <ButtonLink href="/cash" variant="outline" size="sm">
@@ -88,13 +95,13 @@ export default function ProductionPageContent({
 
   return (
     <div className="flex flex-col gap-5">
-      {canEdit ? <WallModeRestore /> : null}
+      {canUseWall ? <WallModeRestore /> : null}
       <ProductionDayNav date={queue.date} today={today} />
       <ProductionSummary summary={queue.summary} />
       <ScreenHint
         placement="header"
         hint={SCREEN_HINTS.production}
-        access={{ work: canWork, edit: canEdit }}
+        access={{ work: canWork, edit: canEdit, wall: canUseWall }}
       />
       {board}
     </div>

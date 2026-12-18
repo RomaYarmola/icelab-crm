@@ -4,6 +4,7 @@ import { orderStatusHistory, orders } from "@/db/schema";
 import { findForbiddenFields } from "@/server/dto";
 import { ForbiddenError } from "@/server/guards";
 import { transitionOrder } from "@/server/order-status";
+import { updateOrder } from "@/server/orders";
 import { USER_ROLES } from "@/server/permissions";
 import {
   AUTO_START_NOTE,
@@ -417,6 +418,21 @@ describe("екран виробництва: черга, «Нове», авто�
         transitionOrder(t.db, t.users.location_lead, id, "confirmed", { note: "Спроба" }),
       ).rejects.toBeInstanceOf(ForbiddenError);
     });
+  });
+
+  it("власник керує виробництвом будь-якої локації кнопками екрана (D361)", async () => {
+    const owner = t.users.owner;
+    for (const locationId of [t.location, t.otherLocation]) {
+      const id = await order("confirmed", { orderDate: freshDate(), locationId });
+      await transitionOrder(t.db, owner, id, "in_production");
+      await updateOrder(t.db, owner, id, { kgToProduce: "35", comment: "Від власника" });
+      await transitionOrder(t.db, owner, id, "packed");
+      await transitionOrder(t.db, owner, id, "in_production", { note: "Помилково «Готово»" });
+      await transitionOrder(t.db, owner, id, "packed");
+      const saved = await row(id);
+      expect(saved).toMatchObject({ status: "packed", comment: "Від власника" });
+      expect(Number(saved.kgToProduce)).toBe(35);
+    }
   });
 
   it("усі шість ролей перевірено: матриця екрана виробництва", async () => {

@@ -102,8 +102,16 @@ describe("екран виробництва: жодних цін і сум", () 
     const page = read("src/app/(app)/production/page.tsx");
     expect(page).toContain('requirePageUser("production")');
     expect(page).toMatch(/params\.wall && isLead/);
-    // Власник і менеджер лише читають: кнопки змін і «Нове» знімають лише цех і старший локації.
-    expect(page).toMatch(/canWork = isLead \|\| user\.role === "production"/);
+    // Власник керує кнопками, як старший (D361); менеджер лише читає; «Нове» знімає й день
+    // запускає лише цех і старший локації; «на стіну» лише старший.
+    expect(page).toMatch(/isCell = isLead \|\| user\.role === "production"/);
+    expect(page).toMatch(/canWork = isCell \|\| isOwner/);
+    expect(page).toContain("canEdit={isLead || isOwner}");
+    expect(page).toContain("canUseWall={isLead}");
+    expect(page).not.toMatch(/manager/);
+    const board = read("src/components/productionPage/ProductionBoard.tsx");
+    expect(board).toContain("if (!isCell) return;");
+    expect(board).toContain("isCell && !wall && newCount > 0");
   });
 
   it("у режимі «на стіні» картка без кнопок змін", () => {
