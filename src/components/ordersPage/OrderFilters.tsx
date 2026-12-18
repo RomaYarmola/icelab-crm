@@ -1,8 +1,8 @@
 import {
   DELIVERY_METHOD_LABELS,
   SELECTABLE_DELIVERY_METHODS,
-  ORDER_STATUS_LABELS,
   ORDER_STATUS_ORDER,
+  STATUS_FILTER_LABELS,
 } from "@/constants/orders";
 import { ORDER_LIST_PARAMS } from "@/utils/orderListParams";
 import FiltersButton from "../shared/search/FiltersButton";
@@ -16,7 +16,7 @@ interface OrderFiltersProps {
 
 const STATUS_OPTIONS = ORDER_STATUS_ORDER.map((status) => ({
   value: status,
-  label: ORDER_STATUS_LABELS[status],
+  label: STATUS_FILTER_LABELS[status],
 }));
 
 // У фільтрі лише способи, які можна обрати в замовленні (Роман, 20.11.2026).

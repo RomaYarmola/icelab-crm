@@ -1,9 +1,10 @@
 import {
   BACK_BUTTON_LABEL,
   CANCEL_BUTTON_LABEL,
-  FORWARD_BUTTON_LABELS,
+  forwardButtonLabel,
   NOTE_LABELS,
 } from "@/constants/orders";
+import type { OrderDeliveryMethod } from "@/constants/constants";
 import type { TransitionOption } from "@/server/order-rules";
 import type { FormAction } from "../clientsPage/clientActions";
 import SectionTitle from "../shared/titles/SectionTitle";
@@ -12,6 +13,8 @@ import OrderTransitionForm from "./OrderTransitionForm";
 interface OrderTransitionsProps {
   orderId: string;
   options: TransitionOption[];
+  /** Спосіб доставки: «Позначити доставленим» чи «Позначити виданим» замість «відправленим» (D367). */
+  deliveryMethod?: OrderDeliveryMethod | null;
   action: FormAction;
 }
 
@@ -19,7 +22,12 @@ interface OrderTransitionsProps {
  * Кнопки переходів, доступні ролі (D51). Крок вперед темною кнопкою, крок назад і скасування
  * контурними; ті, що потребують причини, ховаються в розкривний блок із полем причини.
  */
-export default function OrderTransitions({ orderId, options, action }: OrderTransitionsProps) {
+export default function OrderTransitions({
+  orderId,
+  options,
+  deliveryMethod,
+  action,
+}: OrderTransitionsProps) {
   if (options.length === 0) return null;
 
   return (
@@ -41,7 +49,7 @@ export default function OrderTransitions({ orderId, options, action }: OrderTran
                 ? CANCEL_BUTTON_LABEL
                 : option.kind === "back"
                   ? BACK_BUTTON_LABEL
-                  : (FORWARD_BUTTON_LABELS[option.to] ?? "Далі")
+                  : (forwardButtonLabel(option.to, deliveryMethod) ?? "Далі")
             }
           />
         );

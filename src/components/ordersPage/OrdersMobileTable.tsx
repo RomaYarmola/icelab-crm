@@ -24,7 +24,11 @@ export default function OrdersMobileTable({ orders }: { orders: OrderListItem[] 
               <small className="ml-0.5 text-small font-semibold text-grey-muted">кг</small>
             </span>
             <span className="flex min-w-0 items-center gap-2">
-              <StatusChip status={order.status} className="shrink-0" />
+              <StatusChip
+                status={order.status}
+                deliveryMethod={order.deliveryMethod}
+                className="shrink-0"
+              />
               <small className="truncate text-small text-grey-muted">
                 {[order.clientCode, order.iceTypeName].filter(Boolean).join(" · ")}
               </small>

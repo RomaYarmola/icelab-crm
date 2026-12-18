@@ -3,7 +3,7 @@
 import { ReactNode, useState, useTransition } from "react";
 import type { LoadMoreOrdersResult, TransitionOrdersResult } from "@/app/(app)/orders/actions";
 import type { OrderStatus } from "@/constants/constants";
-import { BULK_DONE_LABELS, FORWARD_BUTTON_LABELS } from "@/constants/orders";
+import { bulkDoneLabel, bulkForwardLabel, FORWARD_BUTTON_LABELS } from "@/constants/orders";
 import type { OrderListItem } from "@/server/order-views";
 import type { OrderListFilters } from "@/utils/orderListParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
@@ -129,11 +129,11 @@ export default function OrdersList({
   // По кнопці на кожен крок, що є серед обраних: власник може одним рухом і підтвердити чернетки,
   // і передати у виробництво вже підтверджені.
   const actions = (Object.keys(FORWARD_BUTTON_LABELS) as OrderStatus[])
-    .map((to) => ({
-      to,
-      label: FORWARD_BUTTON_LABELS[to] ?? to,
-      count: chosen.filter((order) => targetOf(order) === to).length,
-    }))
+    .map((to) => {
+      const orders = chosen.filter((order) => targetOf(order) === to);
+      const methods = orders.map((order) => order.deliveryMethod);
+      return { to, label: bulkForwardLabel(to, methods) ?? to, count: orders.length };
+    })
     .filter((action) => action.count > 0);
 
   const hasBulkButton = canSelectOrders(items, bulk) || (Boolean(bulk) && selecting);
@@ -179,7 +179,11 @@ export default function OrdersList({
         const who = [`№ ${order?.number ?? "—"}`, order?.clientName].filter(Boolean).join(" ");
         return `${who}: ${item.message}`;
       });
-      const doneText = `${BULK_DONE_LABELS[to as OrderStatus] ?? "Змінено"}: ${result.done.length}`;
+      const doneMethods = result.done.flatMap((item) => {
+        const order = byId.get(item.id);
+        return order ? [order.deliveryMethod] : [];
+      });
+      const doneText = `${bulkDoneLabel(to as OrderStatus, doneMethods) ?? "Змінено"}: ${result.done.length}`;
       setNotice(
         <Notification
           variant={lines.length === 0 ? "success" : result.done.length === 0 ? "error" : "warning"}

@@ -1,8 +1,10 @@
-import { OrderStatus, ORDER_STATUS_LABELS } from "@/constants/constants";
+import { type OrderDeliveryMethod, OrderStatus, orderStatusLabel } from "@/constants/constants";
 import { cn } from "@/utils/cn";
 
 interface StatusChipProps {
   status: OrderStatus;
+  /** Спосіб доставки: для «Відправлено» дає «Доставлено» чи «Видано» (D367). */
+  deliveryMethod?: OrderDeliveryMethod | null;
   className?: string;
 }
 
@@ -19,7 +21,7 @@ const statusClasses: Record<OrderStatus, string> = {
 };
 
 /** Статус замовлення: «таблетка» з крапкою. Завжди підписаний словом, не лише кольором (вимога ТЗ). */
-export default function StatusChip({ status, className = "" }: StatusChipProps) {
+export default function StatusChip({ status, deliveryMethod, className = "" }: StatusChipProps) {
   return (
     <span
       className={cn(
@@ -28,7 +30,7 @@ export default function StatusChip({ status, className = "" }: StatusChipProps) 
         className,
       )}
     >
-      {ORDER_STATUS_LABELS[status]}
+      {orderStatusLabel(status, deliveryMethod)}
     </span>
   );
 }
