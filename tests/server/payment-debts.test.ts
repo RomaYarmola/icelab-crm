@@ -93,6 +93,14 @@ describe("борги, вибір замовлень, реквізити, поя�
       expect(debts[0]!.orders[0]).toMatchObject({ id, days: 1, remaining: "2250.00" });
     });
 
+    it("місто з шапки: лише борги його замовлень, без вибору всі", async () => {
+      await bankOrder();
+      const later = new Date(Date.now() + DAY);
+      expect(await listDebts(t.db, t.users.owner, later, t.location)).toHaveLength(1);
+      expect(await listDebts(t.db, t.users.owner, later, t.otherLocation)).toEqual([]);
+      expect(await listDebts(t.db, t.users.owner, later, null)).toHaveLength(1);
+    });
+
     it("не борг: оплачене, ще не відправлене; часткова оплата зменшує залишок", async () => {
       await bankOrder("confirmed");
       const partial = await bankOrder();

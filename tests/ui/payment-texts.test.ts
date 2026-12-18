@@ -1,11 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import OrderPaymentKindForm from "@/components/ordersPage/OrderPaymentKindForm";
 import DebtsTab, { DebtDetails } from "@/components/paymentsPage/DebtsTab";
 import { editPolicy } from "@/server/order-rules";
 import type { ClientDebt, DebtOrder } from "@/server/payment-views";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
+
+// Вкладка «Борги» читає пошук і фільтри з адреси: тут сторінка без них.
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/payments",
+  useRouter: () => ({ replace: () => {}, push: () => {} }),
+}));
 
 const debtOrder = (number: number, paymentKind: DebtOrder["paymentKind"]): DebtOrder => ({
   id: `order-${number}`,
