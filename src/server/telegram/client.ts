@@ -196,18 +196,25 @@ export const setWebhook = (
 const keyboard = (buttons: NonNullable<SendMessageParams["buttons"]>) => ({
   reply_markup: {
     inline_keyboard: buttons.map((row) =>
-      row.map((button) => ({ text: button.text, callback_data: button.callbackData })),
+      row.map((button) =>
+        "url" in button
+          ? { text: button.text, url: button.url }
+          : { text: button.text, callback_data: button.callbackData },
+      ),
     ),
   },
 });
+
+/** Кнопка під повідомленням: дія для бота або посилання. */
+export type TgButton = { text: string; callbackData: string } | { text: string; url: string };
 
 export type SendMessageParams = {
   chatId: number;
   text: string;
   /** Топік групи. */
   threadId?: number;
-  /** Кнопки під повідомленням: ряди `{ text, callback_data }`. */
-  buttons?: { text: string; callbackData: string }[][];
+  /** Кнопки під повідомленням: ряди дій (`callbackData`) чи посилань (`url`, відкриває сторінку). */
+  buttons?: TgButton[][];
 };
 
 /**
