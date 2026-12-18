@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ADDRESS_KIND_LABELS } from "@/constants/clients";
-import { clientAddresses, clientOwnBoxes, orders } from "@/db/schema";
+import { clientAddresses, clientContacts, clientOwnBoxes, clients, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate } from "@/utils/isoDate";
 import { type ClientListItem } from "./client-views";
@@ -77,6 +77,42 @@ export async function listClientOwnBoxOptions(
     .from(clientOwnBoxes)
     .where(eq(clientOwnBoxes.clientId, id))
     .orderBy(asc(clientOwnBoxes.name));
+}
+
+/** Основний контакт клієнта: отримувач разової адреси власної доставки за замовчуванням. */
+export type ClientContactOption = {
+  name: string | null;
+  phone: string | null;
+};
+
+/**
+ * Хто отримує замовлення з разовою адресою, коли отримувача не вказали: найчастіше сам клієнт.
+ * Беремо контакт з телефоном, серед них основний; ім'я без контакту з назви клієнта.
+ */
+export async function getClientContactOption(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  clientId: string,
+): Promise<ClientContactOption | null> {
+  requireOrderEditor(actor);
+  const id = parseInput(uuid, clientId);
+  const [client] = await db
+    .select({ name: clients.name })
+    .from(clients)
+    .where(eq(clients.id, id))
+    .limit(1);
+  if (!client) return null;
+  const [contact] = await db
+    .select({ name: clientContacts.name, phone: clientContacts.phone })
+    .from(clientContacts)
+    .where(eq(clientContacts.clientId, id))
+    .orderBy(
+      sql`${clientContacts.phone} is null`,
+      desc(clientContacts.isPrimary),
+      asc(clientContacts.createdAt),
+    )
+    .limit(1);
+  return { name: contact?.name || client.name, phone: contact?.phone ?? null };
 }
 
 export type ClientAddressOption = {

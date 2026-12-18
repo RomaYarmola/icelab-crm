@@ -11,13 +11,19 @@ import {
   SELECTABLE_PAYMENT_KINDS,
 } from "@/constants/orders";
 import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
-import type { ClientAddressOption, ClientOwnBoxOption, OrderPricing } from "@/server/order-form";
+import type {
+  ClientAddressOption,
+  ClientContactOption,
+  ClientOwnBoxOption,
+  OrderPricing,
+} from "@/server/order-form";
 import type { EditPolicy } from "@/server/order-rules";
 import type { EditProduceContext } from "@/server/orders";
 import { INLINE_HINTS } from "@/constants/hints";
 import { NP_PAYER_LABELS } from "@/constants/np";
 import { ORDER_STATUS_LABELS } from "@/constants/orders";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
+import { formatPhone } from "@/utils/phone";
 import { formatMoney, formatNumber, formatPricePerKg } from "@/utils/formatNumber";
 import { isIsoDate } from "@/utils/isoDate";
 import { computeLinesProduce, lineAmount, parseDecimal, sumAmounts } from "@/utils/orderMath";
@@ -268,6 +274,43 @@ export default function OrderForm({
   const needsNpAddress =
     isCreate || defaults.deliveryMethod !== "np" || addressId !== defaults.addressId;
   const needsNpPhone = needsNpAddress || defaults.recipientPhone !== "";
+
+  // Разова адреса власної доставки: отримувача вказують тут же. Найчастіше це сам клієнт, тож
+  // порожні поля показують його основний контакт; він і збережеться, якщо поля не чіпати.
+  const isOneOffAddress = isOwn && !addressId;
+  const [contactResult, setContactResult] = useState<{
+    key: string;
+    data: ClientContactOption | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!clientId || !isOneOffAddress) return;
+    let isCurrent = true;
+    actions.clientContact(clientId).then((data) => {
+      if (isCurrent) setContactResult({ key: clientId, data });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [clientId, isOneOffAddress, actions]);
+  // Правку отримувача пам'ятаємо для клієнта, якого правили: інший клієнт знову дає свій контакт.
+  const [recipientTouchedFor, setRecipientTouchedFor] = useState<string | null>(null);
+  const clientContact = contactResult?.key === clientId ? contactResult.data : null;
+  const recipientFromClient =
+    isOneOffAddress &&
+    recipientTouchedFor !== clientId &&
+    clientContact !== null &&
+    values.recipientName === "" &&
+    values.recipientPhone === "";
+  const recipientName = recipientFromClient ? (clientContact.name ?? "") : values.recipientName;
+  const recipientPhone =
+    recipientFromClient && clientContact.phone
+      ? formatPhone(clientContact.phone)
+      : values.recipientPhone;
+  const showsRecipient = !fromSaved || isOneOffAddress;
+  function setRecipient(field: "recipientName" | "recipientPhone", value: string) {
+    setRecipientTouchedFor(clientId);
+    setValues((current) => ({ ...current, recipientName, recipientPhone, [field]: value }));
+  }
 
   // Бокси клієнта: обираємо, коли тара клієнтська (D164).
   const [ownBoxesResult, setOwnBoxesResult] = useState<{
@@ -885,21 +928,26 @@ export default function OrderForm({
             onChange={(value) => set("timeWindow", value)}
           />
         ) : null}
-        {!fromSaved ? (
+        {showsRecipient ? (
           <CustomizedInput
             name="recipientName"
             label="Отримувач"
             autoComplete="off"
-            value={values.recipientName}
-            onChange={(event) => set("recipientName", event.target.value)}
+            value={recipientName}
+            onChange={(event) => setRecipient("recipientName", event.target.value)}
           />
         ) : null}
-        {!fromSaved ? (
+        {showsRecipient ? (
           <PhoneField
             name="recipientPhone"
             label="Телефон отримувача"
-            value={values.recipientPhone}
-            onChange={(event) => set("recipientPhone", event.target.value)}
+            value={recipientPhone}
+            onChange={(event) => setRecipient("recipientPhone", event.target.value)}
+            hint={
+              recipientFromClient
+                ? "Підставлено контакт клієнта. Якщо приймає інша людина, змініть ім'я й телефон."
+                : undefined
+            }
           />
         ) : null}
 
