@@ -114,7 +114,11 @@ export default function OrderCardContent({
           <SectionTitle id="order-title" className="min-w-0 break-words">
             Замовлення № {order.number ?? "—"}
           </SectionTitle>
-          <StatusChip status={order.status} className="shrink-0" />
+          <StatusChip
+            status={order.status}
+            deliveryMethod={order.deliveryMethod}
+            className="shrink-0"
+          />
         </div>
         <Text variant="muted">
           <MainLink href={`/clients/${order.clientId}`}>
@@ -128,7 +132,12 @@ export default function OrderCardContent({
         ) : null}
       </section>
 
-      <OrderTransitions orderId={order.id} options={transitions} action={actions.transition} />
+      <OrderTransitions
+        orderId={order.id}
+        options={transitions}
+        deliveryMethod={order.deliveryMethod}
+        action={actions.transition}
+      />
       {cashHref ? (
         <ButtonLink href={cashHref} variant="outline" fullWidth>
           Готівка
@@ -181,7 +190,7 @@ export default function OrderCardContent({
         <OrderPaymentKindForm orderId={order.id} action={actions.setPaymentKind} />
       ) : null}
 
-      <OrderHistory history={order.history} />
+      <OrderHistory history={order.history} deliveryMethod={order.deliveryMethod} />
       {changeHistory ? (
         <EntityHistory
           page={changeHistory}

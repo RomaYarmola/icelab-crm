@@ -77,7 +77,7 @@ export default function OrderListRow({
         {meta.length > 0 ? ` · ${meta.join(" · ")}` : ""}
       </Text>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-grey-border pt-3">
-        <StatusChip status={order.status} />
+        <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />
         {order.moneyReceived && order.total !== undefined ? (
           <MoneyReceivedNote received={order.moneyReceived} total={order.total} />
         ) : null}

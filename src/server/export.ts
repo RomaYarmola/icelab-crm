@@ -48,11 +48,12 @@ import {
 } from "@/db/schema";
 import { NP_PAYER_LABELS, SHIPMENT_STATUS_LABELS } from "@/constants/np";
 import { ADDRESS_KIND_LABELS, LEGAL_TYPE_LABELS } from "@/constants/clients";
-import { ORDER_STATUS_LABELS, type OrderStatus } from "@/constants/constants";
+import { ORDER_STATUS_LABELS, orderStatusLabel, type OrderStatus } from "@/constants/constants";
 import {
   BOX_OWNERSHIP_LABELS,
   DELIVERY_METHOD_LABELS,
   PAYMENT_KIND_LABELS,
+  STATUS_FILTER_LABELS,
 } from "@/constants/orders";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatIsoDate, todayIso } from "@/utils/isoDate";
@@ -224,7 +225,7 @@ async function describeOrderFilters(
   if (query.dateFrom) params["Дата виконання від"] = formatIsoDate(query.dateFrom);
   if (query.dateTo) params["Дата виконання до"] = formatIsoDate(query.dateTo);
   if (query.statuses?.length) {
-    params["Статус"] = query.statuses.map((s) => ORDER_STATUS_LABELS[s] ?? s).join(", ");
+    params["Статус"] = query.statuses.map((s) => STATUS_FILTER_LABELS[s] ?? s).join(", ");
   }
   if (query.managerId) params["Менеджер"] = await nameOf(db, profiles, query.managerId, "fullName");
   if (query.deliveryMethod) {
@@ -315,7 +316,7 @@ export async function exportOrders(
     text("Код клієнта", (r) => r.clientCode),
     text("Клієнт", (r) => r.clientName),
     text("Локація", (r) => r.locationName),
-    text("Статус", (r) => label(ORDER_STATUS_LABELS, r.status)),
+    text("Статус", (r) => orderStatusLabel(r.status, r.deliveryMethod)),
     // Кілька видів льоду (D269): кожен із кілограмами.
     text("Лід", (r) => extras.get(r.id)?.ice || r.iceTypeName),
     num("Кг на продаж", (r) => r.kgSold),
@@ -874,7 +875,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
       c.day("Дата виконання", (r) => r.orderDate),
       c.text("Клієнт", (r) => name("client", r.clientId)),
       c.text("Локація", (r) => name("location", r.locationId)),
-      c.text("Статус", (r) => label(ORDER_STATUS_LABELS, r.status)),
+      c.text("Статус", (r) => orderStatusLabel(r.status, r.deliveryMethod)),
       c.text("Джерело", (r) => name("source", r.sourceId)),
       c.text("Лід", (r) => severalIce.get(r.id) ?? name("iceType", r.iceTypeId)),
       c.num("Кг на продаж", (r) => r.kgSold),

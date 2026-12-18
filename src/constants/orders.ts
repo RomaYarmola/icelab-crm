@@ -1,4 +1,4 @@
-import { ORDER_STATUS_LABELS, type OrderStatus } from "./constants";
+import { ORDER_STATUS_LABELS, type OrderDeliveryMethod, type OrderStatus } from "./constants";
 
 /** Підписи значень замовлень (екрани «Замовлення»). Значення беремо з переліків у схемі бази. */
 
@@ -105,6 +105,67 @@ export const BULK_DONE_LABELS: Partial<Record<OrderStatus, string>> = {
   in_production: "Передано у виробництво",
   packed: "Позначено запакованими",
   shipped: "Позначено відправленими",
+};
+
+/**
+ * Кнопки й підсумки кроку «Відправлено» для власної доставки й самовивозу (D367): одна кнопка
+ * «Позначити доставленим» чи «Позначити виданим», групою «…доставленими» чи «…виданими».
+ */
+const SHIPPED_WORDING: Partial<
+  Record<OrderDeliveryMethod, { button: string; bulkButton: string; bulkDone: string }>
+> = {
+  our_delivery: {
+    button: "Позначити доставленим",
+    bulkButton: "Позначити доставленими",
+    bulkDone: "Позначено доставленими",
+  },
+  pickup: {
+    button: "Позначити виданим",
+    bulkButton: "Позначити виданими",
+    bulkDone: "Позначено виданими",
+  },
+};
+
+/** Напис на кнопці кроку вперед з урахуванням способу доставки (D367). */
+export function forwardButtonLabel(
+  to: OrderStatus,
+  method?: OrderDeliveryMethod | null,
+): string | undefined {
+  if (to === "shipped" && method && SHIPPED_WORDING[method]) return SHIPPED_WORDING[method].button;
+  return FORWARD_BUTTON_LABELS[to];
+}
+
+/** Один спосіб доставки на всі обрані замовлення, або `null`, коли вони різні. */
+function sameMethod(methods: readonly OrderDeliveryMethod[]): OrderDeliveryMethod | null {
+  const [first] = methods;
+  return first && methods.every((method) => method === first) ? first : null;
+}
+
+/** Напис групової кнопки (D299, D367): «Позначити доставленими», коли всі обрані з власною доставкою. */
+export function bulkForwardLabel(
+  to: OrderStatus,
+  methods: readonly OrderDeliveryMethod[],
+): string | undefined {
+  const method = to === "shipped" ? sameMethod(methods) : null;
+  return (method && SHIPPED_WORDING[method]?.bulkButton) || FORWARD_BUTTON_LABELS[to];
+}
+
+/** Підсумок групової зміни (D299, D367): «Позначено доставленими: 3». */
+export function bulkDoneLabel(
+  to: OrderStatus,
+  methods: readonly OrderDeliveryMethod[],
+): string | undefined {
+  const method = to === "shipped" ? sameMethod(methods) : null;
+  return (method && SHIPPED_WORDING[method]?.bulkDone) || BULK_DONE_LABELS[to];
+}
+
+/**
+ * Підписи у фільтрі статусу (D367): «Відправлено» в базі один статус для всіх способів доставки,
+ * тож у фільтрі він названий усіма трьома словами.
+ */
+export const STATUS_FILTER_LABELS: Record<OrderStatus, string> = {
+  ...ORDER_STATUS_LABELS,
+  shipped: "Відправлено, доставлено, видано",
 };
 
 export const BACK_BUTTON_LABEL = "Повернути на крок назад";

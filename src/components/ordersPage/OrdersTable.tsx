@@ -126,7 +126,7 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
       header: "Статус",
       // Найдовша мітка («У виробництві», «Відправлено») не обрізається.
       widthClassName: "w-48",
-      cell: (order) => <StatusChip status={order.status} />,
+      cell: (order) => <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />,
     },
     ...(showMoney
       ? [
