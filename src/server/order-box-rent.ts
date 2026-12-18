@@ -1,13 +1,15 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { orderItems } from "@/db/schema";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { boxTypes, clients, orderItems } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { parseDecimal } from "@/utils/orderMath";
 import { ValidationError } from "./errors";
+import { resolveBoxPrice } from "./product-prices";
 
 /**
- * Оренда боксів у замовленні (D268): позиції «Інше» з типом тари й без товару, їх створює заявка з
- * сайту. У формі зміни це одна сума «Оренда бокса»: її можна виправити чи прибрати. Додати оренду
- * там, де її не було, форма не дає.
+ * Оренда боксів у замовленні: позиції «Інше» з типом тари й без товару (D268), по одній на вид бокса
+ * (кількість × ціна оренди за відправку). Їх створює форма замовлення, коли наш бокс у тарі
+ * позначено «в оренду», і заявка з сайту (D363). Ціна: своя ціна оренди клієнта, інакше прайс оренди
+ * за видом бокса на дату замовлення. Загальну суму можна виправити: тоді це один рядок на всю суму.
  */
 
 const MAX_RENT = 1_000_000;
@@ -67,4 +69,123 @@ export async function saveBoxRent(
     price,
     boxTypeId: first.boxTypeId,
   });
+}
+
+/** Скільки боксів якого виду дано в оренду в замовленні. */
+export type RentBoxLine = { boxTypeId: string; count: number };
+
+/** Позиція оренди, готова до запису. */
+export type RentItem = { title: string; qty: number; price: string; boxTypeId: string };
+
+/**
+ * Позиції оренди для замовлення. `total`: сума, яку вписали вручну (`null` — порахувати). Якщо вона
+ * збігається з порахованою, лишаються рядки за видами, інакше один рядок на всю суму. `fallback`:
+ * ціни за бокс на випадок, коли ні клієнт, ні прайс ціни не мають (ціни із сайту).
+ */
+export async function planBoxRent(
+  db: AnyPgDatabase,
+  input: {
+    clientId: string;
+    date: string;
+    boxes: RentBoxLine[];
+    total?: string | null;
+    fallback?: Record<string, number>;
+  },
+): Promise<RentItem[]> {
+  const counts = new Map<string, number>();
+  for (const line of input.boxes) {
+    counts.set(line.boxTypeId, (counts.get(line.boxTypeId) ?? 0) + line.count);
+  }
+  if (counts.size === 0) return [];
+  const types = await db
+    .select({
+      id: boxTypes.id,
+      name: boxTypes.name,
+      isClientOwned: boxTypes.isClientOwned,
+      kind: boxTypes.kind,
+    })
+    .from(boxTypes)
+    .where(inArray(boxTypes.id, [...counts.keys()]));
+  const [client] = await db
+    .select({ price: clients.boxRentPrice })
+    .from(clients)
+    .where(eq(clients.id, input.clientId));
+  const lines: (RentItem & { known: boolean })[] = [];
+  for (const [boxTypeId, qty] of counts) {
+    const type = types.find((candidate) => candidate.id === boxTypeId);
+    if (!type) throw new ValidationError("Тип тари для оренди не знайдено.");
+    if (type.isClientOwned || type.kind !== "ice") {
+      throw new ValidationError(`«${type.name}» не наш бокс для льоду: в оренду його не дати.`);
+    }
+    const fallback = input.fallback?.[boxTypeId];
+    const price =
+      client?.price ??
+      (await resolveBoxPrice(db, boxTypeId, input.date, "box_rent")) ??
+      (fallback && fallback > 0 ? fallback.toFixed(2) : null);
+    lines.push({
+      title: `${TITLE} ${type.name}`,
+      qty,
+      price: price ?? "0.00",
+      boxTypeId,
+      known: price !== null,
+    });
+  }
+  const sum = lines.reduce((total, line) => total + line.qty * Number(line.price), 0);
+  const total = input.total ?? null;
+  if (total !== null && Math.abs(sum - Number(total)) >= 0.005) {
+    return [{ title: TITLE, qty: 1, price: total, boxTypeId: lines[0]!.boxTypeId }];
+  }
+  const missing = lines.filter((line) => !line.known);
+  if (missing.length > 0) {
+    const names = missing.map((line) => `«${line.title.slice(TITLE.length + 1)}»`).join(", ");
+    throw new ValidationError(
+      `Немає ціни оренди для ${names}: внесіть її на «Прайсі» або вкажіть суму оренди.`,
+    );
+  }
+  return lines.map(({ title, qty, price, boxTypeId }) => ({ title, qty, price, boxTypeId }));
+}
+
+/**
+ * Записує позиції оренди замість наявних (у межах транзакції збереження). Ті самі позиції нічого не
+ * переписують, тож журнал змін не засмічується.
+ */
+export async function replaceBoxRent(
+  tx: AnyPgDatabase,
+  orderId: string,
+  items: RentItem[],
+): Promise<void> {
+  const where = and(
+    eq(orderItems.orderId, orderId),
+    eq(orderItems.kind, "other"),
+    isNull(orderItems.productId),
+    isNotNull(orderItems.boxTypeId),
+  );
+  const current = await tx
+    .select({
+      title: orderItems.title,
+      qty: orderItems.qty,
+      price: orderItems.price,
+      boxTypeId: orderItems.boxTypeId,
+    })
+    .from(orderItems)
+    .where(where);
+  const key = (row: { title: string; qty: number; price: string; boxTypeId: string | null }) =>
+    `${row.boxTypeId}|${row.title}|${row.qty}|${Number(row.price).toFixed(2)}`;
+  const before = current.map((row) => key({ ...row, qty: parseDecimal(row.qty) })).sort();
+  const after = items.map(key).sort();
+  if (before.length === after.length && before.every((value, index) => value === after[index])) {
+    return;
+  }
+  await tx.delete(orderItems).where(where);
+  for (const item of items) {
+    await tx.insert(orderItems).values({
+      orderId,
+      kind: "other",
+      title: item.title,
+      qty: String(item.qty),
+      unit: "шт",
+      price: item.price,
+      boxTypeId: item.boxTypeId,
+    });
+  }
 }

@@ -148,6 +148,30 @@ export async function changeClientPrice(
   );
 }
 
+/**
+ * Своя ціна оренди бокса клієнта за одну відправку (D363), для будь-якого виду бокса. Порожньо
+ * (`null` чи порожній рядок): ціна з прайсу оренди. Права ті самі, що на ціни льоду клієнта.
+ */
+export async function setClientBoxRentPrice(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  input: { clientId: string; price: string | number | null },
+): Promise<{ boxRentPrice: string | null }> {
+  requirePermission(actor, "client_prices", "write");
+  const clientId = parseInput(uuid, input.clientId);
+  const blank = input.price === null || String(input.price).trim() === "";
+  const price = blank ? null : parsePricePerKg(input.price as string | number);
+  await assertClientEditable(db, clientId);
+  const [row] = await withActor(db, actor.id, (tx) =>
+    tx
+      .update(clients)
+      .set({ boxRentPrice: price })
+      .where(eq(clients.id, clientId))
+      .returning({ boxRentPrice: clients.boxRentPrice }),
+  );
+  return { boxRentPrice: row?.boxRentPrice ?? null };
+}
+
 export type ClientPricesByLocationInput = {
   clientId: string;
   /** Порожній тип льоду означає «для будь-якого типу». */

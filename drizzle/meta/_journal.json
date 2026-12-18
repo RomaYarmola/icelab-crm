@@ -344,6 +344,13 @@
       "when": 1797510102984,
       "tag": "0048_order_np_payer",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797586862759,
+      "tag": "0049_box_rent",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,8 @@ export interface BoxLineDraft {
   boxTypeId: string;
   clientOwnBoxId: string;
   count: string;
+  /** Наш бокс іде в оренду за одну відправку (D363): до суми додається оренда. */
+  rented?: boolean;
   /** Кількість із заявки, де вид бокса не названо: показуємо її, щоб збереження не стерло. */
   untyped?: true;
 }
@@ -104,6 +106,8 @@ export interface OrderFormOptions {
   }[];
   /** Чинні ціни прайсу боксів: тип → ціна за штуку (D175). */
   boxPrices?: Record<string, string>;
+  /** Прайс оренди боксів (D363): вид бокса → ціна за відправку. */
+  boxRentPrices?: Record<string, string>;
   /** Товари без типів для вибору в замовленні (рідкий азот та майбутні). */
   products?: OrderProductOption[];
 }
@@ -113,6 +117,8 @@ export interface OrderFormActions {
   submit: FormAction;
   searchClients: (query: string) => Promise<ClientListItem[]>;
   clientAddresses: (clientId: string) => Promise<ClientAddressOption[]>;
+  /** Своя ціна оренди бокса клієнта (D363); `null` — за прайсом. */
+  clientRentPrice: (clientId: string) => Promise<string | null>;
   /** Бокси клієнта для вибору, коли тара клієнтська (D164). */
   clientOwnBoxes: (clientId: string) => Promise<ClientOwnBoxOption[]>;
   pricing: (input: {

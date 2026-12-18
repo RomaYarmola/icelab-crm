@@ -414,6 +414,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       source_id: ref("Джерело", "source"),
       default_box_type_id: ref("Тара за замовчуванням", "boxType"),
       markup_percent_override: { label: "Окрема надбавка", kind: "percent" },
+      box_rent_price: money("Своя ціна оренди бокса"),
       notes: text("Примітки"),
       inactive_days_threshold: number("Поріг «давно не замовляв», днів"),
       is_one_time: bool("Разовий клієнт"),

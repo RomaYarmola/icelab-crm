@@ -410,12 +410,30 @@ export async function receiveSiteLead(
       dictionaries,
       sourceCode: "site",
     });
-    const created = await createOrder(txDb, author, {
-      ...draft.input,
-      ...(boxes.tare.length > 0 ? { boxes: boxes.tare } : {}),
-      ...(boxes.rentItems.length > 0 ? { items: boxes.rentItems } : {}),
-      internalComment: siteMoneyNote(siteTotal, boxes.deposit),
-    });
+    // Оренду рахує CRM, як і лід (D268, D363): ціна оренди клієнта чи прайс оренди; ціна із сайту
+    // лише тоді, коли в CRM ціни немає.
+    const created = await createOrder(
+      txDb,
+      author,
+      {
+        ...draft.input,
+        ...(boxes.tare.length > 0 ? { boxes: boxes.tare } : {}),
+        ...(boxes.rentItems.length > 0
+          ? {
+              rentBoxes: boxes.rentItems.map((item) => ({
+                boxTypeId: item.boxTypeId,
+                count: item.qty,
+              })),
+            }
+          : {}),
+        internalComment: siteMoneyNote(siteTotal, boxes.deposit),
+      },
+      {
+        rentFallback: Object.fromEntries(
+          boxes.rentItems.map((item) => [item.boxTypeId, item.price]),
+        ),
+      },
+    );
     const [saved] = await tx
       .select({ total: orders.total })
       .from(orders)

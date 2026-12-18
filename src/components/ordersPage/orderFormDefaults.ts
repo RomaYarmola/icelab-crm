@@ -67,6 +67,11 @@ export function buildEditDefaults(
   const kg = (value: string) => String(parseDecimal(value));
   // Перший вид льоду живе в полях замовлення, решта окремими рядками (D269).
   const [mainIce, ...moreIce] = order.iceLines;
+  const rentedTypes = new Set(
+    order.items.flatMap((item) =>
+      item.kind === "other" && item.boxTypeId && !item.productId ? [item.boxTypeId] : [],
+    ),
+  );
   return {
     locationId: order.locationId,
     orderDate: order.orderDate,
@@ -130,6 +135,8 @@ export function buildEditDefaults(
             boxTypeId: line.boxTypeId ?? "",
             clientOwnBoxId: line.clientOwnBoxId ?? "",
             count: String(line.count),
+            // Позиція оренди з цим видом бокса означає, що наш бокс у тарі в оренді (D363).
+            rented: !line.isClient && line.boxTypeId !== null && rentedTypes.has(line.boxTypeId),
           })),
     boxOwnership: order.boxOwnership,
     // «Не вказано» у формі не вибирають (D258): поле порожнє, доки спосіб не оберуть.

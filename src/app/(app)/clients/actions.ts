@@ -56,7 +56,7 @@ import {
   UNEXPECTED_ERROR_MESSAGE,
 } from "@/server/form-state";
 import { ForbiddenError } from "@/server/guards";
-import { changeClientPricesByLocation } from "@/server/prices";
+import { changeClientPricesByLocation, setClientBoxRentPrice } from "@/server/prices";
 import type { FormState } from "@/utils/formState";
 
 /**
@@ -563,6 +563,25 @@ export async function changeClientPriceAction(
       refresh();
     },
     { success: "Нову ціну збережено.", values },
+  );
+}
+
+/** Своя ціна оренди бокса клієнта (D363): порожнє поле повертає прайс. Права перевіряє сервер. */
+export async function changeClientRentPriceAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  const values = echo(formData, ["boxRentPrice"]);
+  return runFormAction(
+    async () => {
+      await setClientBoxRentPrice(getDb(), actor, {
+        clientId: readId(formData, "clientId"),
+        price: readText(formData, "boxRentPrice"),
+      });
+      refresh();
+    },
+    { success: "Ціну оренди збережено.", values },
   );
 }
 

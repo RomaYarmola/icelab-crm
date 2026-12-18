@@ -24,10 +24,11 @@ export default async function PricesPage() {
   const user = await requireUser();
   const db = getDb();
   const today = todayIso();
-  const [prices, options, boxPrices, productList, sold] = await Promise.all([
+  const [prices, options, boxPrices, boxRentPrices, productList, sold] = await Promise.all([
     listDefaultPrices(db, user),
     getClientFormOptions(db, user),
     listBoxPrices(db, user),
+    listBoxPrices(db, user, "box_rent"),
     listProducts(db, user),
     // Головна темна картка: вид льоду, якого продали найбільше за 30 днів (D344).
     can(user.role, "orders", "read")
@@ -53,6 +54,7 @@ export default async function PricesPage() {
       boxTypes={options.boxTypes.filter((type) => !type.isClientOwned && type.kind !== "dewar")}
       boxPrices={boxPrices}
       boxAction={changeBoxPriceAction}
+      boxRentPrices={boxRentPrices}
       products={productList}
       productPrices={productPrices}
       productAction={changeProductPriceAction}

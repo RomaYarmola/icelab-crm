@@ -38,13 +38,17 @@ export async function changeDefaultPriceAction(
   );
 }
 
-/** Зміна ціни боксів на продаж «від дати» (D175): лише власник, права перевіряє `changeBoxPrice`. */
+/**
+ * Зміна ціни боксів «від дати»: на продаж (D175) чи оренди (D363). Лише власник, права й вид ціни
+ * перевіряє `changeBoxPrice`.
+ */
 export async function changeBoxPriceAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const actor = await requireUser();
   const values = {
+    productCode: (readText(formData, "productCode") || "box") as "box" | "box_rent",
     boxTypeId: readText(formData, "boxTypeId"),
     pricePerUnit: readText(formData, "pricePerUnit"),
     validFrom: readText(formData, "validFrom"),

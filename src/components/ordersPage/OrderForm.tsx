@@ -112,6 +112,17 @@ const NP_PAYER_OPTIONS = [
   { value: "Sender", label: NP_PAYER_LABELS.Sender },
 ];
 
+/** Наші бокси «в оренду» з рядків тари: вид і кількість, по рядку на вид (D363). */
+function rentLinesOf(lines: OrderFormValues["boxLines"]): { boxTypeId: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const line of lines) {
+    const count = parseInt(line.count, 10);
+    if (line.owner !== "ours" || !line.rented || !line.boxTypeId || !(count > 0)) continue;
+    counts.set(line.boxTypeId, (counts.get(line.boxTypeId) ?? 0) + count);
+  }
+  return [...counts].map(([boxTypeId, count]) => ({ boxTypeId, count }));
+}
+
 export default function OrderForm({
   mode,
   orderId,
@@ -286,6 +297,63 @@ export default function OrderForm({
   }, [clientId, actions]);
   const ownBoxesLoaded = ownBoxesResult?.key === clientId;
   const ownBoxes = ownBoxesLoaded ? ownBoxesResult.data : [];
+
+  // Оренда боксів (D363): наші бокси з позначкою «в оренду». Сума за ціною клієнта, інакше за
+  // прайсом оренди; її можна виправити. Сервер рахує те саме за датою замовлення.
+  const rentedBoxes = rentLinesOf(values.boxLines);
+  const rentKey = JSON.stringify(rentedBoxes);
+  const initialRentKey = JSON.stringify(rentLinesOf(defaults.boxLines));
+  const [clientRentResult, setClientRentResult] = useState<{
+    key: string;
+    data: string | null;
+  } | null>(null);
+  const needsClientRent = canSeeMoney && clientId !== "" && rentedBoxes.length > 0;
+  useEffect(() => {
+    if (!needsClientRent) return;
+    let isCurrent = true;
+    actions.clientRentPrice(clientId).then((data) => {
+      if (isCurrent) setClientRentResult({ key: clientId, data });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [needsClientRent, clientId, actions]);
+  const clientRentLoaded = clientRentResult?.key === clientId;
+  const clientRentPrice = clientRentLoaded ? clientRentResult.data : null;
+  const rentUnitOf = (boxTypeId: string): number | null => {
+    const price = clientRentPrice ?? options.boxRentPrices?.[boxTypeId];
+    return price ? parseDecimal(price) : null;
+  };
+  const missingRent = rentedBoxes.filter((line) => rentUnitOf(line.boxTypeId) === null);
+  const computedRent =
+    rentedBoxes.length > 0 && missingRent.length === 0 && clientRentLoaded
+      ? String(
+          parseDecimal(
+            sumAmounts(
+              rentedBoxes.map((line) => lineAmount(line.count, rentUnitOf(line.boxTypeId)!)),
+            ),
+          ),
+        )
+      : "";
+  const [rentTouched, setRentTouched] = useState(false);
+  const rentChanged = rentKey !== initialRentKey;
+  // Не правили ні суми, ні орендованих боксів: показуємо записану суму й нічого не надсилаємо.
+  const rentShown = rentTouched
+    ? values.rentPrice
+    : !rentChanged && !isCreate
+      ? defaults.rentPrice
+      : computedRent;
+  const sendsRentBoxes =
+    canSeeMoney &&
+    (isCreate ? rentedBoxes.length > 0 : rentChanged || (rentTouched && rentedBoxes.length > 0));
+  const showsRent = canSeeMoney && (rentedBoxes.length > 0 || defaults.rentPrice !== "");
+  const rentLabelOf = (boxTypeId: string): string | null => {
+    const unit = rentUnitOf(boxTypeId);
+    if (!clientRentLoaded && clientId) return null;
+    return unit === null
+      ? "Ціни оренди для цього бокса немає: впишіть суму оренди нижче."
+      : `Оренда ${formatMoney(unit)} за відправку${clientRentPrice ? " (ціна клієнта)" : ""}, потім бокс повертають.`;
+  };
 
   // Ціни за прайсом для інших видів льоду (D269): для підказки в полі й для суми.
   const extraTypeIds = values.extraIce.map((line) => line.iceTypeId).filter(Boolean);
@@ -519,7 +587,7 @@ export default function OrderForm({
   }
   const chargesDelivery = canChargeDelivery(values.deliveryMethod);
   const deliveryPrice = parseDecimal(values.deliveryPrice);
-  const rentPrice = parseDecimal(values.rentPrice);
+  const rentPrice = parseDecimal(rentShown);
   const extraIceTotals = values.extraIce.map((line) => {
     const qty = parseDecimal(line.kgSold);
     const unit = parseDecimal(line.price.trim() || autoIcePrice(line.iceTypeId));
@@ -911,17 +979,31 @@ export default function OrderForm({
           ownBoxes={ownBoxes}
           ownBoxesLoaded={ownBoxesLoaded}
           clientId={clientId}
+          canRent={canSeeMoney}
+          rentableTypeIds={options.boxTypes
+            .filter((type) => !type.isClientOwned && type.kind !== "dewar")
+            .map((type) => type.id)}
+          rentPriceLabel={rentLabelOf}
         />
-        {canSeeMoney && defaults.rentPrice !== "" ? (
+        {sendsRentBoxes ? <input type="hidden" name="rentBoxesJson" value={rentKey} /> : null}
+        {showsRent ? (
           <CustomizedInput
-            name="rentPrice"
+            // Поле надсилаємо, лише коли оренду міняли: інакше сервер її не чіпає.
+            name={rentTouched || sendsRentBoxes ? "rentPrice" : ""}
             label="Оренда бокса"
             unit="₴"
             inputMode="decimal"
             autoComplete="off"
-            value={values.rentPrice}
-            onChange={(event) => set("rentPrice", event.target.value)}
-            hint="За всі орендовані бокси, входить у суму замовлення. Порожнє поле прибирає оренду."
+            value={rentShown}
+            onChange={(event) => {
+              setRentTouched(true);
+              set("rentPrice", event.target.value);
+            }}
+            hint={
+              rentedBoxes.length > 0 && missingRent.length > 0 && !rentTouched
+                ? "Для частини боксів ціни оренди немає: впишіть суму за всі орендовані бокси."
+                : "За всі орендовані бокси, входить у суму замовлення. Рахується за ціною клієнта чи прайсом, можна виправити."
+            }
           />
         ) : null}
         <SectionTitle>Інші товари</SectionTitle>

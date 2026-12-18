@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import {
   clientAddressesAction,
+  clientRentPriceAction,
   clientOwnBoxesAction,
   findDuplicateOrdersAction,
   orderPricingAction,
@@ -108,6 +109,7 @@ export default async function EditOrderPage({
         submit: updateOrderAction,
         searchClients: searchClientsForOrderAction,
         clientAddresses: clientAddressesAction,
+        clientRentPrice: clientRentPriceAction,
         clientOwnBoxes: clientOwnBoxesAction,
         pricing: orderPricingAction,
         findDuplicates: findDuplicateOrdersAction,

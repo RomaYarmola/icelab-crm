@@ -222,6 +222,11 @@ async function previewOwnBoxes(): Promise<ClientOwnBoxOption[]> {
   return [{ id: "ob1", name: "Сірий великий", capacityKg: "20.000", kind: "ice" }];
 }
 
+async function previewRentPrice(): Promise<string | null> {
+  "use server";
+  return null;
+}
+
 async function previewAddresses(): Promise<ClientAddressOption[]> {
   "use server";
   return [
@@ -482,6 +487,7 @@ export default async function ShellPreviewPage({
           formActions={{
             searchClients: previewSearchClients,
             clientAddresses: previewAddresses,
+            clientRentPrice: previewRentPrice,
             clientOwnBoxes: previewOwnBoxes,
             pricing: previewPricing,
             findDuplicates: previewDuplicates,
