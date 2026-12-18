@@ -57,6 +57,11 @@ export const clients = pgTable(
      * клієнтів, як і раніше, лише цілими (D53).
      */
     fractionalKg: boolean("fractional_kg").notNull().default(false),
+    /**
+     * Своя ціна оренди нашого бокса за одну відправку, ₴/шт (D363): для будь-якого виду бокса.
+     * Порожньо: ціна з прайсу оренди за видом бокса.
+     */
+    boxRentPrice: money("box_rent_price"),
     /** Клієнт-заглушка «Новий клієнт»: для нього формат коду не перевіряється. */
     isPlaceholder: boolean("is_placeholder").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -102,6 +107,7 @@ export const clients = pgTable(
       "clients_markup_range",
       sql`${t.markupPercentOverride} is null or (${t.markupPercentOverride} >= 0 and ${t.markupPercentOverride} <= 100)`,
     ),
+    check("clients_box_rent_price_ok", sql`${t.boxRentPrice} is null or ${t.boxRentPrice} >= 0`),
     check(
       "clients_inactive_days_positive",
       sql`${t.inactiveDaysThreshold} is null or ${t.inactiveDaysThreshold} > 0`,

@@ -21,6 +21,8 @@ export interface ClientCardActions {
   updateOwnBox: FormAction;
   deleteOwnBox: FormAction;
   changePrice: FormAction;
+  /** Своя ціна оренди бокса (D363). */
+  changeRentPrice: FormAction;
   /** Підбір адреси в довідниках Нової Пошти (B10); немає там, де підбір не потрібен. */
   np?: NpPickerActions;
 }

@@ -145,6 +145,8 @@ export type ClientCardView = Pick<
     addresses: AddressView[];
     /** Є лише у ролей з правом на ціни клієнта. */
     prices?: ClientPriceHistoryItem[];
+    /** Своя ціна оренди бокса (D363), `null` — за прайсом. Є лише разом із цінами клієнта. */
+    boxRentPrice?: string | null;
   };
 
 export function toClientCardView(
@@ -183,6 +185,9 @@ export function toClientCardView(
     addresses: addresses.map(toAddressView),
   };
   // Подвійний захист: ціни додаємо лише коли роль має право, навіть якщо їх передали.
-  if (prices && can(role, "client_prices", "read")) view.prices = prices;
+  if (prices && can(role, "client_prices", "read")) {
+    view.prices = prices;
+    view.boxRentPrice = client.boxRentPrice;
+  }
   return view;
 }

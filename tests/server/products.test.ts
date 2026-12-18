@@ -15,11 +15,12 @@ describe("довідник товарів (D174)", () => {
     await t.ctx.client.close();
   });
 
-  it("початкові товари: лід, бокси, рідкий азот з обмеженням доставки", async () => {
+  it("початкові товари: лід, бокси, оренда бокса, рідкий азот з обмеженням доставки", async () => {
     const list = await listProducts(t.db, owner());
     expect(list.map((p) => [p.code, p.kind, p.unit])).toEqual([
       ["ice", "ice", "кг"],
       ["box", "box", "шт"],
+      ["box_rent", "box", "шт"],
       ["nitrogen", "other", "кг"],
     ]);
     expect(list.find((p) => p.code === "nitrogen")).toMatchObject({

@@ -22,11 +22,17 @@ export async function productIdByCode(db: AnyPgDatabase, code: string): Promise<
   return row.id;
 }
 
+/**
+ * Товари з цінами за видом бокса: продаж боксів (D175) і оренда бокса за одну відправку (D363).
+ */
+export type BoxPriceProduct = "box" | "box_rent";
+
 /** Ціна боксів, що діє на дату: `null`, якщо ціни ще немає. Без перевірки прав (для серверного коду). */
 export async function resolveBoxPrice(
   db: AnyPgDatabase,
   boxTypeId: string,
   date: string = todayIso(),
+  productCode: BoxPriceProduct = "box",
 ): Promise<string | null> {
   const [row] = await db
     .select({ price: productPrices.pricePerUnit })
@@ -34,7 +40,7 @@ export async function resolveBoxPrice(
     .innerJoin(products, eq(products.id, productPrices.productId))
     .where(
       and(
-        eq(products.code, "box"),
+        eq(products.code, productCode),
         eq(productPrices.boxTypeId, boxTypeId),
         sql`${productPrices.validFrom} <= ${date} and (${productPrices.validTo} is null or ${productPrices.validTo} >= ${date})`,
       ),
@@ -48,6 +54,7 @@ export async function resolveBoxPrice(
 export async function currentBoxPrices(
   db: AnyPgDatabase,
   date: string = todayIso(),
+  productCode: BoxPriceProduct = "box",
 ): Promise<Record<string, string>> {
   const rows = await db
     .select({ boxTypeId: productPrices.boxTypeId, price: productPrices.pricePerUnit })
@@ -55,7 +62,7 @@ export async function currentBoxPrices(
     .innerJoin(products, eq(products.id, productPrices.productId))
     .where(
       and(
-        eq(products.code, "box"),
+        eq(products.code, productCode),
         sql`${productPrices.boxTypeId} is not null`,
         sql`${productPrices.validFrom} <= ${date} and (${productPrices.validTo} is null or ${productPrices.validTo} >= ${date})`,
       ),
@@ -67,6 +74,8 @@ export async function currentBoxPrices(
 }
 
 export type BoxPriceChangeInput = {
+  /** Продаж боксів (за замовчуванням) чи оренда бокса. */
+  productCode?: BoxPriceProduct;
   boxTypeId: string;
   pricePerUnit: string | number;
   /** Дата YYYY-MM-DD, з якої діє ціна (можна майбутню). */
@@ -119,7 +128,7 @@ async function writePrice(
   });
 }
 
-/** Ціна бокса «нова ціна від дати». Лише власник (як прайс). */
+/** Ціна бокса (продаж чи оренда) «нова ціна від дати». Лише власник (як прайс). */
 export async function changeBoxPrice(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -134,9 +143,14 @@ export async function changeBoxPrice(
     .from(boxTypes)
     .where(eq(boxTypes.id, boxTypeId));
   if (!type) throw new ValidationError("Тип бокса не знайдено.");
-  if (type.isClientOwned) throw new ValidationError("Бокси клієнтів ми не продаємо.");
-  if (type.kind === "dewar") throw new ValidationError("Сосуди Дюара ми не продаємо.");
-  const productId = await productIdByCode(db, "box");
+  const productCode = input.productCode ?? "box";
+  if (productCode !== "box" && productCode !== "box_rent") {
+    throw new ValidationError("Невідомий вид ціни бокса.");
+  }
+  const verb = productCode === "box" ? "не продаємо" : "в оренду не даємо";
+  if (type.isClientOwned) throw new ValidationError(`Бокси клієнтів ми ${verb}.`);
+  if (type.kind === "dewar") throw new ValidationError(`Сосуди Дюара ми ${verb}.`);
+  const productId = await productIdByCode(db, productCode);
   return writePrice(db, actor.id, { productId, boxTypeId, price, validFrom });
 }
 
@@ -171,7 +185,7 @@ export async function changeProductPrice(
   requirePermission(actor, "default_prices", "write");
   const price = parsePricePerKg(input.pricePerUnit);
   const validFrom = parsePriceDate(input.validFrom);
-  if (input.productCode === "ice" || input.productCode === "box") {
+  if (["ice", "box", "box_rent"].includes(input.productCode)) {
     throw new ValidationError("Ціни льоду й боксів міняють у своїх блоках прайсу.");
   }
   const productId = await productIdByCode(db, input.productCode);
@@ -214,10 +228,11 @@ export type BoxPriceHistoryItem = {
   validTo: string | null;
 };
 
-/** Уся історія цін боксів для екрана «Прайс». */
+/** Уся історія цін боксів (продажу чи оренди) для екрана «Прайс». */
 export async function listBoxPrices(
   db: AnyPgDatabase,
   actor: AppUser,
+  productCode: BoxPriceProduct = "box",
 ): Promise<BoxPriceHistoryItem[]> {
   requirePermission(actor, "default_prices", "read");
   const rows = await db
@@ -232,7 +247,7 @@ export async function listBoxPrices(
     .from(productPrices)
     .innerJoin(products, eq(products.id, productPrices.productId))
     .innerJoin(boxTypes, eq(boxTypes.id, productPrices.boxTypeId))
-    .where(eq(products.code, "box"))
+    .where(eq(products.code, productCode))
     .orderBy(asc(boxTypes.sort), desc(productPrices.validFrom));
   return rows.map((row) => ({ ...row, boxTypeId: row.boxTypeId! }));
 }

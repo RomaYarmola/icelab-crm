@@ -29,6 +29,7 @@ import {
   type ClientContactOption,
   type ClientOwnBoxOption,
   getClientContactOption,
+  getClientRentPriceOption,
   getOrderPricing,
   listClientAddressOptions,
   listClientOwnBoxOptions,
@@ -122,6 +123,20 @@ function readBoxes(formData: FormData): CreateOrderInput["boxes"] {
   return parsed as CreateOrderInput["boxes"];
 }
 
+/** Наші бокси в оренду (D363): приховане поле `rentBoxesJson` (вид, кількість). Перевіряє схема. */
+function readRentBoxes(formData: FormData): CreateOrderInput["rentBoxes"] {
+  const raw = readOptionalText(formData, "rentBoxesJson");
+  if (raw === null) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new ValidationError("Не вдалося прочитати оренду боксів.");
+  }
+  if (!Array.isArray(parsed)) throw new ValidationError("Не вдалося прочитати оренду боксів.");
+  return parsed as CreateOrderInput["rentBoxes"];
+}
+
 /** Бокси на продаж: приховане поле `boxSalesJson` (вид, кількість, ціна). Значення перевіряє схема. */
 function readBoxSales(formData: FormData): CreateOrderInput["boxSales"] {
   const raw = readOptionalText(formData, "boxSalesJson");
@@ -184,6 +199,8 @@ function readCreateFields(formData: FormData): CreateOrderInput {
     recipientName: optional(formData, "recipientName"),
     recipientPhone: optional(formData, "recipientPhone"),
     boxes: readBoxes(formData),
+    rentBoxes: readRentBoxes(formData),
+    rentPrice: optional(formData, "rentPrice"),
     boxSales: readBoxSales(formData),
     products: readProducts(formData),
     extraIce: readExtraIce(formData),
@@ -231,6 +248,7 @@ function readUpdateFields(formData: FormData): UpdateOrderInput {
     if (formData.has(name) && value !== undefined) patch[name] = value;
   }
   if (formData.has("boxesJson")) patch.boxes = readBoxes(formData);
+  if (formData.has("rentBoxesJson")) patch.rentBoxes = readRentBoxes(formData);
   // Бокси з заявки без виду рядками не передати: без цього збереження форми обнулило б кількість.
   const untypedBoxes = Number(readOptionalText(formData, "untypedBoxCount"));
   if (Array.isArray(patch.boxes) && patch.boxes.length === 0 && untypedBoxes > 0) {
@@ -573,6 +591,23 @@ export async function clientContactAction(clientId: string): Promise<ClientConta
   const actor = await requireUser();
   try {
     return await getClientContactOption(
+      getDb(),
+      actor,
+      typeof clientId === "string" ? clientId : "",
+    );
+  } catch (error) {
+    if (!(error instanceof ValidationError || error instanceof ForbiddenError)) {
+      await reportError({ source: "form_action", error });
+    }
+    return null;
+  }
+}
+
+/** Своя ціна оренди бокса клієнта для підказки у формі (D363). Помилка дає `null`. */
+export async function clientRentPriceAction(clientId: string): Promise<string | null> {
+  const actor = await requireUser();
+  try {
+    return await getClientRentPriceOption(
       getDb(),
       actor,
       typeof clientId === "string" ? clientId : "",

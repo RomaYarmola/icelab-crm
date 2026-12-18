@@ -1,6 +1,6 @@
 import type { ClientPriceHistoryItem, DefaultPriceHistoryItem } from "@/server/prices";
 import { formatIsoDate } from "@/utils/isoDate";
-import { formatPricePerKg } from "@/utils/formatNumber";
+import { formatMoney, formatPricePerKg } from "@/utils/formatNumber";
 import {
   ANY_ICE_TYPE_LABEL,
   effectivePriceFor,
@@ -15,6 +15,7 @@ import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import SubTitle from "../shared/titles/SubTitle";
 import ClientPriceForm from "./ClientPriceForm";
+import ClientRentPriceForm from "./ClientRentPriceForm";
 import type { FormAction } from "./clientActions";
 
 interface PricesTabProps {
@@ -31,6 +32,13 @@ interface PricesTabProps {
   /** Роль може міняти ціни клієнта (власник, менеджер), а клієнта не видалено. */
   canEdit: boolean;
   action: FormAction;
+  /** Своя ціна оренди бокса (D363), `null` — за прайсом. */
+  boxRentPrice?: string | null;
+  /** Прайс оренди на сьогодні: вид бокса → ціна; `null`, якщо роль прайсу не бачить. */
+  rentListPrices?: Record<string, string> | null;
+  /** Наші бокси, які можна дати в оренду. */
+  rentBoxTypes?: { id: string; name: string }[];
+  rentAction?: FormAction;
 }
 
 const SOURCE_LABELS: Record<PriceSource, string> = {
@@ -54,7 +62,14 @@ export default function PricesTab({
   today,
   canEdit,
   action,
+  boxRentPrice = null,
+  rentListPrices = null,
+  rentBoxTypes = [],
+  rentAction,
 }: PricesTabProps) {
+  const listedRent = rentBoxTypes
+    .filter((type) => rentListPrices?.[type.id])
+    .map((type) => `${type.name}: ${formatMoney(Number(rentListPrices![type.id]))}`);
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="current-prices" className="flex flex-col gap-3">
@@ -130,6 +145,32 @@ export default function PricesTab({
       ) : (
         <Notification variant="info">Ціни клієнта змінює менеджер або власник.</Notification>
       )}
+
+      <section aria-labelledby="rent-price" className="flex flex-col gap-3">
+        <SectionTitle id="rent-price">Оренда бокса</SectionTitle>
+        <Card className="flex flex-col gap-1">
+          <Text variant="lead" className="font-bold">
+            {boxRentPrice !== null ? `${formatMoney(Number(boxRentPrice))} за бокс` : "За прайсом"}
+          </Text>
+          <Text variant="muted">
+            {boxRentPrice !== null
+              ? "Своя ціна клієнта за одну відправку, для будь-якого бокса."
+              : "Своєї ціни оренди немає: діє прайс оренди за видом бокса."}
+          </Text>
+          {listedRent.length > 0 ? (
+            <Text variant="muted">У прайсі: {listedRent.join(", ")}</Text>
+          ) : null}
+        </Card>
+        {canEdit && rentAction ? (
+          <Disclosure key={boxRentPrice ?? ""} summary="Змінити ціну оренди">
+            <ClientRentPriceForm
+              action={rentAction}
+              clientId={clientId}
+              current={boxRentPrice === null ? "" : String(Number(boxRentPrice))}
+            />
+          </Disclosure>
+        ) : null}
+      </section>
 
       <Disclosure variant="plain" summary="Історія цін клієнта">
         <PriceHistory groups={groupClientPrices(prices)} today={today} />

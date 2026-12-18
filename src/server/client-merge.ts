@@ -162,6 +162,7 @@ const FILL_FIELDS = [
   "sourceId",
   "defaultBoxTypeId",
   "markupPercentOverride",
+  "boxRentPrice",
   "inactiveDaysThreshold",
 ] as const satisfies readonly (keyof LoadedClient)[];
 

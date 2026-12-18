@@ -32,7 +32,7 @@ import { computeKgToProduce, parseDecimal, produceInputsChanged } from "@/utils/
 import { normalizePhone } from "@/utils/phone";
 import { clientSearchCondition } from "./clients";
 import { parseInput, ValidationError } from "./errors";
-import { parseRentPrice, saveBoxRent } from "./order-box-rent";
+import { parseRentPrice, planBoxRent, replaceBoxRent, saveBoxRent } from "./order-box-rent";
 import {
   assertIceLines,
   iceItemTitle,
@@ -143,6 +143,15 @@ const boxLineSchema = z.object({
     .max(10_000, "Забагато боксів: перевірте число."),
 });
 
+const rentBoxSchema = z.object({
+  boxTypeId: uuid,
+  count: z
+    .number("Кількість боксів в оренду має бути числом.")
+    .int("Кількість боксів в оренду має бути цілою.")
+    .min(1, "Кількість боксів в оренду від 1.")
+    .max(10_000, "Забагато боксів в оренду: перевірте число."),
+});
+
 const boxSaleSchema = z.object({
   boxTypeId: uuid,
   qty: z
@@ -189,6 +198,10 @@ const optionalFields = z
     boxSales: z.array(boxSaleSchema).max(10, "Забагато видів боксів на продаж.").optional(),
     /** Тара рядками (D164, 20.11.2026); без неї діють поля `boxTypeId`, `boxCount`, `clientOwnBoxId`. */
     boxes: z.array(boxLineSchema).max(20, "Забагато рядків тари.").optional(),
+    /** Наші бокси в оренду (D363): вид і кількість. Оренду рахує сервер за ціною клієнта чи прайсом. */
+    rentBoxes: z.array(rentBoxSchema).max(20, "Забагато рядків оренди.").optional(),
+    /** Сума оренди боксів, грн, якщо її виправили (D268, D363): порожньо чи нуль — без виправлення. */
+    rentPrice: z.union([z.string(), z.number()]).nullable().optional(),
     /** Платна доставка, грн (D235): порожньо чи нуль означає, що її немає. */
     deliveryPrice: z.union([z.string(), z.number()]).nullable().optional(),
     npDeliveryKind: z
@@ -231,8 +244,6 @@ const updateOrderSchema = optionalFields.extend({
   locationId: uuid.optional(),
   orderDate: dateField.optional(),
   price: priceField,
-  /** Сума оренди боксів із заявки сайту, грн (D268): порожньо чи нуль прибирає її. */
-  rentPrice: z.union([z.string(), z.number()]).nullable().optional(),
   /** «Виготовити» по видах льоду з екрана цеху (D269): права ті самі, що на `kgToProduce`. */
   produceByType: z
     .array(z.object({ iceTypeId: uuid, kgToProduce: kgField }))
@@ -255,6 +266,7 @@ const CORE_KEYS = [
   "deliveryMethod",
   "deliveryPrice",
   "rentPrice",
+  "rentBoxes",
   "npDeliveryKind",
   "npPayer",
   "addressId",
@@ -562,7 +574,13 @@ export async function createOrder(
    * Пошта). Чернетки з бота й сайту створюються без них. `npAddressPending`: позначка «адреса
    * потребує уточнення» (не зберігається: Нова Пошта без адреси й так не дає створити ТТН).
    */
-  options: { manual?: boolean; npAddressPending?: boolean; now?: Date } = {},
+  options: {
+    manual?: boolean;
+    npAddressPending?: boolean;
+    now?: Date;
+    /** Ціни оренди за бокс із заявки сайту: коли ні клієнт, ні прайс ціни не мають (D363). */
+    rentFallback?: Record<string, number>;
+  } = {},
 ): Promise<CreatedOrder> {
   requirePermission(actor, "orders", "write", { anyLocation: true });
   requireRole(actor, "owner", "manager");
@@ -612,6 +630,13 @@ export async function createOrder(
   ).kgSold;
   const method = data.deliveryMethod ?? "other";
   const productLines = await prepareProductLines(db, data.products ?? [], data.orderDate);
+  const rentItems = await planBoxRent(db, {
+    clientId: data.clientId,
+    date: data.orderDate,
+    boxes: data.rentBoxes ?? [],
+    total: parseRentPrice(data.rentPrice),
+    fallback: options.rentFallback,
+  });
   assertDeliveryAllowed(productLines, method);
   const deliveryPrice = parseDeliveryPrice(data.deliveryPrice);
   assertDeliveryPriceAllowed(deliveryPrice, method);
@@ -724,6 +749,7 @@ export async function createOrder(
     await saveBoxSaleItems(tx, order!.id, boxSales);
     if (productLines.length > 0) await saveProductLines(tx, order!.id, productLines);
     if (deliveryPrice !== null) await saveDeliveryItem(tx, order!.id, deliveryPrice);
+    if (rentItems.length > 0) await replaceBoxRent(tx, order!.id, rentItems);
     for (const item of data.items ?? []) {
       await tx.insert(orderItems).values({
         orderId: order!.id,
@@ -911,6 +937,7 @@ export async function updateOrder(
   delete (set as Record<string, unknown>).products;
   delete (set as Record<string, unknown>).deliveryPrice;
   delete (set as Record<string, unknown>).rentPrice;
+  delete (set as Record<string, unknown>).rentBoxes;
   delete (set as Record<string, unknown>).extraIce;
   delete (set as Record<string, unknown>).produceByType;
 
@@ -1015,8 +1042,18 @@ export async function updateOrder(
     deliveryPrice = null;
   }
 
-  // Оренда боксів із заявки сайту (D268): `undefined` означає, що форма її не надсилала.
+  // Оренда боксів (D268, D363): `undefined` означає, що форма її не надсилала. Рядки оренди з
+  // форми перераховують її за ціною клієнта чи прайсом; сама сума лише виправляє записану.
   const rentPrice = "rentPrice" in changed ? parseRentPrice(changed.rentPrice) : undefined;
+  const rentItems =
+    "rentBoxes" in changed
+      ? await planBoxRent(db, {
+          clientId,
+          date: changed.orderDate ?? order.orderDate,
+          boxes: changed.rentBoxes ?? [],
+          total: rentPrice ?? null,
+        })
+      : undefined;
 
   // Ціна: вручну або за прайсом, доки замовлення чернетка (D52).
   let priceManual = order.priceManual;
@@ -1175,7 +1212,8 @@ export async function updateOrder(
       if (boxSalesPrepared) await saveBoxSaleItems(tx, order.id, boxSalesPrepared);
       if (productsPrepared !== undefined) await saveProductLines(tx, order.id, productsPrepared);
       if (deliveryPrice !== undefined) await saveDeliveryItem(tx, order.id, deliveryPrice);
-      if (rentPrice !== undefined) await saveBoxRent(tx, order.id, rentPrice);
+      if (rentItems !== undefined) await replaceBoxRent(tx, order.id, rentItems);
+      else if (rentPrice !== undefined) await saveBoxRent(tx, order.id, rentPrice);
       await recordChangeNote(tx, {
         orderId: order.id,
         status: order.status,

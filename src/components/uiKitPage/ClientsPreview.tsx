@@ -515,6 +515,7 @@ export default function ClientsPreview({
         updateOwnBox: noop,
         deleteOwnBox: noop,
         changePrice: noop,
+        changeRentPrice: noop,
         np: npPicker,
       }}
     />

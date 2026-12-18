@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import type { BoxPriceHistoryItem } from "@/server/product-prices";
+import type { BoxPriceHistoryItem, BoxPriceProduct } from "@/server/product-prices";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import { formatMoney, formatPrice } from "@/utils/formatNumber";
 import { formatIsoDate } from "@/utils/isoDate";
@@ -18,7 +18,9 @@ import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 
 interface BoxPricesSectionProps {
-  /** Типи боксів, які продаємо (без боксів клієнтів). */
+  /** Продаж боксів (D175) чи оренда бокса за одну відправку (D363). */
+  productCode?: BoxPriceProduct;
+  /** Типи боксів, які продаємо чи даємо в оренду (без боксів клієнтів). */
   boxTypes: { id: string; name: string }[];
   prices: BoxPriceHistoryItem[];
   today: string;
@@ -32,12 +34,32 @@ const asPrice = (row: BoxPriceHistoryItem) => ({
   validTo: row.validTo,
 });
 
+const TEXTS: Record<
+  BoxPriceProduct,
+  { id: string; title: string; list: string; placeholder: string }
+> = {
+  box: {
+    id: "box-prices",
+    title: "Бокси на продаж, ₴ за штуку",
+    list: "Ціни на бокси",
+    placeholder: "500",
+  },
+  box_rent: {
+    id: "box-rent-prices",
+    title: "Оренда бокса, ₴ за відправку",
+    list: "Ціни оренди боксів",
+    placeholder: "200",
+  },
+};
+
 function BoxPriceForm({
   action,
+  productCode,
   boxTypeId,
   today,
 }: {
   action: FormAction;
+  productCode: BoxPriceProduct;
   boxTypeId: string;
   today: string;
 }) {
@@ -45,13 +67,14 @@ function BoxPriceForm({
   const values = { pricePerUnit: "", validFrom: today, ...state.values };
   return (
     <Form action={formAction}>
+      <input type="hidden" name="productCode" value={productCode} />
       <input type="hidden" name="boxTypeId" value={boxTypeId} />
       <CustomizedInput
         name="pricePerUnit"
         label="Ціна, ₴/шт"
         inputMode="decimal"
         autoComplete="off"
-        placeholder="500"
+        placeholder={TEXTS[productCode].placeholder}
         defaultValue={values.pricePerUnit}
         required
       />
@@ -71,8 +94,12 @@ function BoxPriceForm({
   );
 }
 
-/** Ціни на бокси, які продаємо окремо (D174, D175): чинна ціна, майбутня, історія й нова ціна від дати. */
+/**
+ * Ціни на бокси за видом: продаж окремо (D174, D175) чи оренда за одну відправку (D363). Чинна ціна,
+ * майбутня, історія й нова ціна від дати.
+ */
 export default function BoxPricesSection({
+  productCode = "box",
   boxTypes,
   prices,
   today,
@@ -80,9 +107,9 @@ export default function BoxPricesSection({
   action,
 }: BoxPricesSectionProps) {
   return (
-    <section aria-labelledby="box-prices" className="flex flex-col gap-4">
-      <SectionTitle id="box-prices">Бокси на продаж, ₴ за штуку</SectionTitle>
-      <ul aria-label="Ціни на бокси" className={priceTileGridClassName}>
+    <section aria-labelledby={TEXTS[productCode].id} className="flex flex-col gap-4">
+      <SectionTitle id={TEXTS[productCode].id}>{TEXTS[productCode].title}</SectionTitle>
+      <ul aria-label={TEXTS[productCode].list} className={priceTileGridClassName}>
         {boxTypes.map((type) => {
           const own = prices.filter((price) => price.boxTypeId === type.id);
           const current = own.find((price) => isActiveOn(asPrice(price), today));
@@ -114,7 +141,12 @@ export default function BoxPricesSection({
                     title={`Нова ціна: ${type.name}`}
                     className="min-w-0 flex-1 basis-44"
                   >
-                    <BoxPriceForm action={action} boxTypeId={type.id} today={today} />
+                    <BoxPriceForm
+                      action={action}
+                      productCode={productCode}
+                      boxTypeId={type.id}
+                      today={today}
+                    />
                   </ModalButton>
                 ) : null}
                 <ModalButton

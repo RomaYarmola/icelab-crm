@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ClientOwnBoxOption } from "@/server/order-form";
 import MainButton from "../shared/buttons/MainButton";
+import Checkbox from "../shared/customizedInput/Checkbox";
 import Stepper from "../shared/customizedInput/Stepper";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
 import Text from "../shared/texts/Text";
@@ -19,6 +20,12 @@ interface OrderBoxesFieldProps {
   ownBoxesLoaded: boolean;
   clientId: string;
   disabled?: boolean;
+  /** Можна позначати наші бокси «в оренду» (D363): лише тим, хто бачить суми. */
+  canRent?: boolean;
+  /** Види боксів, які даємо в оренду: наші для льоду (без сосудів Дюара). */
+  rentableTypeIds?: string[];
+  /** Ціна оренди за бокс для підпису позначки (вид бокса → текст), якщо вона відома. */
+  rentPriceLabel?: (boxTypeId: string) => string | null;
 }
 
 const variantOf = (line: BoxLineDraft) =>
@@ -42,6 +49,9 @@ export default function OrderBoxesField({
   ownBoxesLoaded,
   clientId,
   disabled,
+  canRent = false,
+  rentableTypeIds = [],
+  rentPriceLabel,
 }: OrderBoxesFieldProps) {
   const update = (key: number, patch: Partial<BoxLineDraft>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -87,11 +97,12 @@ export default function OrderBoxesField({
               value={line.owner}
               disabled={disabled}
               onChange={(event) =>
-                // Інший власник: вид бокса інший, тож вибір скидаємо.
+                // Інший власник: вид бокса інший, тож вибір скидаємо. Бокс клієнта не в оренді.
                 update(line.key, {
                   owner: event.target.value === "client" ? "client" : "ours",
                   boxTypeId: "",
                   clientOwnBoxId: "",
+                  rented: false,
                 })
               }
             />
@@ -123,9 +134,12 @@ export default function OrderBoxesField({
                 disabled={disabled}
                 onChange={(event) => {
                   const value = event.target.value;
+                  const boxTypeId = value.startsWith("t:") ? value.slice(2) : "";
                   update(line.key, {
-                    boxTypeId: value.startsWith("t:") ? value.slice(2) : "",
+                    boxTypeId,
                     clientOwnBoxId: value.startsWith("o:") ? value.slice(2) : "",
+                    // Сосуд Дюара в оренду не даємо: позначку з іншого виду прибираємо.
+                    rented: line.rented === true && rentableTypeIds.includes(boxTypeId),
                   });
                 }}
               />
@@ -141,6 +155,19 @@ export default function OrderBoxesField({
               disabled={disabled}
               onChange={(event) => update(line.key, { count: event.target.value })}
             />
+            {canRent && !isClient && rentableTypeIds.includes(line.boxTypeId) ? (
+              <Checkbox
+                name=""
+                label="В оренду"
+                checked={line.rented === true}
+                disabled={disabled}
+                onChange={(event) => update(line.key, { rented: event.target.checked })}
+                hint={
+                  rentPriceLabel?.(line.boxTypeId) ??
+                  "Оплата за одну відправку в нашому боксі, потім бокс повертають."
+                }
+              />
+            ) : null}
             {!disabled ? (
               <MainButton
                 variant="outline"

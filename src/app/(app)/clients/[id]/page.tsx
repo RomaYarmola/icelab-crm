@@ -6,6 +6,7 @@ import {
   addContactAction,
   assignRegionAction,
   changeClientPriceAction,
+  changeClientRentPriceAction,
   deleteAddressAction,
   addOwnBoxAction,
   updateOwnBoxAction,
@@ -43,6 +44,7 @@ import { planFromLastWeek } from "@/server/order-schedules";
 import { can } from "@/server/permissions";
 import { listActiveLocations } from "@/server/locations";
 import { listDefaultPrices } from "@/server/prices";
+import { currentBoxPrices } from "@/server/product-prices";
 import { todayIso } from "@/utils/isoDate";
 
 export const metadata: Metadata = { title: "Клієнт" };
@@ -76,10 +78,12 @@ export default async function ClientPage({
   ]);
 
   // Прайс для порівняння потрібен лише тим, хто бачить ціни (вони ж мають право на прайс).
-  const defaultPrices =
-    client.prices !== undefined && can(user.role, "default_prices", "read")
-      ? await listDefaultPrices(db, user)
-      : null;
+  const canSeePriceList = client.prices !== undefined && can(user.role, "default_prices", "read");
+  const defaultPrices = canSeePriceList ? await listDefaultPrices(db, user) : null;
+  // Прайс оренди боксів (D363): для порівняння зі своєю ціною оренди клієнта.
+  const rentListPrices = canSeePriceList
+    ? await currentBoxPrices(db, todayIso(), "box_rent")
+    : null;
 
   // Історія змін (ТЗ §11): лише ролям, що бачать ціни клієнта, і лише коли відкрито її вкладку.
   const canSeeHistory = can(user.role, "client_prices", "read");
@@ -114,6 +118,7 @@ export default async function ClientPage({
       tab={isTab(query.tab) ? query.tab : "main"}
       options={options}
       defaultPrices={defaultPrices}
+      rentListPrices={rentListPrices}
       priceLocations={priceLocations}
       canSeeHistory={canSeeHistory}
       history={history}
@@ -144,6 +149,7 @@ export default async function ClientPage({
         updateOwnBox: updateOwnBoxAction,
         deleteOwnBox: deleteOwnBoxAction,
         changePrice: changeClientPriceAction,
+        changeRentPrice: changeClientRentPriceAction,
         np: {
           searchCities: searchNpCitiesAction,
           searchWarehouses: searchNpWarehousesAction,

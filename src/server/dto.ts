@@ -140,7 +140,13 @@ const MONEY_KEYS = normalize([
   "moneyReceived",
 ]);
 /** Ціни клієнтів і історія цін: потрібне право читати `client_prices`. */
-const CLIENT_PRICE_KEYS = normalize(["prices", "clientPrices", "priceHistory", "currentPrices"]);
+const CLIENT_PRICE_KEYS = normalize([
+  "prices",
+  "clientPrices",
+  "priceHistory",
+  "currentPrices",
+  "boxRentPrice",
+]);
 /** Прайс (ціни за замовчуванням): потрібне право читати `default_prices`. */
 const DEFAULT_PRICE_KEYS = normalize(["defaultPrices", "priceList"]);
 /** Готівка: потрібне право на готівку по замовленню. */

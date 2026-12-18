@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ADDRESS_KIND_LABELS } from "@/constants/clients";
 import { clientAddresses, clientContacts, clientOwnBoxes, clients, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
-import { isIsoDate } from "@/utils/isoDate";
+import { isIsoDate, todayIso } from "@/utils/isoDate";
 import { type ClientListItem } from "./client-views";
 import { listClients } from "./clients";
 import { parseInput, ValidationError } from "./errors";
@@ -215,13 +215,45 @@ export async function getOrderPricing(
 export async function getOrderFormPrices(
   db: AnyPgDatabase,
   actor: AppUser,
-): Promise<{ boxPrices: Record<string, string>; products: OrderProductOption[] }> {
+): Promise<{
+  boxPrices: Record<string, string>;
+  /** Прайс оренди боксів на сьогодні: вид бокса → ціна за відправку (D363). */
+  boxRentPrices: Record<string, string>;
+  products: OrderProductOption[];
+}> {
   requirePermission(actor, "orders", "write", { anyLocation: true });
   const products = await listOrderProducts(db);
   if (!can(actor.role, "default_prices", "read")) {
-    return { boxPrices: {}, products: products.map((product) => ({ ...product, price: null })) };
+    return {
+      boxPrices: {},
+      boxRentPrices: {},
+      products: products.map((product) => ({ ...product, price: null })),
+    };
   }
-  return { boxPrices: await currentBoxPrices(db), products };
+  const [boxPrices, boxRentPrices] = await Promise.all([
+    currentBoxPrices(db),
+    currentBoxPrices(db, todayIso(), "box_rent"),
+  ]);
+  return { boxPrices, boxRentPrices, products };
+}
+
+/**
+ * Своя ціна оренди бокса клієнта (D363) для підказки суми оренди у формі; `null` — за прайсом.
+ * Лише ролям із правом на прайс, як і решта цін форми.
+ */
+export async function getClientRentPriceOption(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  clientId: string,
+): Promise<string | null> {
+  requireOrderEditor(actor);
+  requirePermission(actor, "default_prices", "read");
+  const id = parseInput(uuid, clientId);
+  const [row] = await db
+    .select({ price: clients.boxRentPrice })
+    .from(clients)
+    .where(eq(clients.id, id));
+  return row?.price ?? null;
 }
 
 /**

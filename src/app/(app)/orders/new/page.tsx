@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   clientAddressesAction,
   clientContactAction,
+  clientRentPriceAction,
   clientOwnBoxesAction,
   createOrderAction,
   findDuplicateOrdersAction,
@@ -97,6 +98,7 @@ export default async function NewOrderPage({
         searchClients: searchClientsForOrderAction,
         clientAddresses: clientAddressesAction,
         clientContact: clientContactAction,
+        clientRentPrice: clientRentPriceAction,
         clientOwnBoxes: clientOwnBoxesAction,
         pricing: orderPricingAction,
         findDuplicates: findDuplicateOrdersAction,

@@ -232,6 +232,11 @@ async function previewContact(): Promise<ClientContactOption | null> {
   return { name: "Олена", phone: "+380671234567" };
 }
 
+async function previewRentPrice(): Promise<string | null> {
+  "use server";
+  return null;
+}
+
 async function previewAddresses(): Promise<ClientAddressOption[]> {
   "use server";
   return [
@@ -493,6 +498,7 @@ export default async function ShellPreviewPage({
             searchClients: previewSearchClients,
             clientAddresses: previewAddresses,
             clientContact: previewContact,
+            clientRentPrice: previewRentPrice,
             clientOwnBoxes: previewOwnBoxes,
             pricing: previewPricing,
             findDuplicates: previewDuplicates,
