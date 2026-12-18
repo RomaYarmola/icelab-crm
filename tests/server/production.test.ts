@@ -283,10 +283,28 @@ describe("екран виробництва: черга, «Нове», авто�
       expect((await row(foreign)).seenByProductionAt).toBeNull();
     });
 
-    it("власник, менеджер, бухгалтер і водій «Нове» не знімають", async () => {
+    it("власник знімає «Нове» у вибраній локації чи всіх (D362)", async () => {
+      const date = freshDate();
+      const here = await order("confirmed", { orderDate: date });
+      const there = await order("confirmed", { orderDate: date, locationId: t.otherLocation });
+      await markOrdersSeen(t.db, t.users.owner, { date, locationId: t.otherLocation });
+      expect((await row(here)).seenByProductionAt).toBeNull();
+      expect((await row(there)).seenByProductionAt).not.toBeNull();
+      await markOrdersSeen(t.db, t.users.owner, { date });
+      expect((await row(here)).seenByProductionAt).not.toBeNull();
+    });
+
+    it("власник відкриттям екрана день не запускає: у нього немає своєї локації", async () => {
+      const today = freshDate();
+      const id = await order("confirmed", { orderDate: today });
+      expect(await autoStartProduction(t.db, t.users.owner, today)).toEqual({ started: 0 });
+      expect((await row(id)).status).toBe("confirmed");
+    });
+
+    it("менеджер, бухгалтер і водій «Нове» не знімають", async () => {
       const date = freshDate();
       const id = await order("confirmed", { orderDate: date });
-      for (const role of ["owner", "manager", "accountant", "driver"] as const) {
+      for (const role of ["manager", "accountant", "driver"] as const) {
         await expect(markOrdersSeen(t.db, t.users[role], { date }), role).rejects.toBeInstanceOf(
           ForbiddenError,
         );
@@ -344,10 +362,10 @@ describe("екран виробництва: черга, «Нове», авто�
       expect(a.started + b.started).toBe(2);
     });
 
-    it("власник, менеджер, бухгалтер і водій екран не запускають", async () => {
+    it("менеджер, бухгалтер і водій екран не запускають", async () => {
       const today = freshDate();
       const id = await order("confirmed", { orderDate: today });
-      for (const role of ["owner", "manager", "accountant", "driver"] as const) {
+      for (const role of ["manager", "accountant", "driver"] as const) {
         await expect(autoStartProduction(t.db, t.users[role], today), role).rejects.toBeInstanceOf(
           ForbiddenError,
         );
@@ -420,7 +438,7 @@ describe("екран виробництва: черга, «Нове», авто�
     });
   });
 
-  it("власник керує виробництвом будь-якої локації кнопками екрана (D361)", async () => {
+  it("власник керує виробництвом будь-якої локації кнопками екрана (D362)", async () => {
     const owner = t.users.owner;
     for (const locationId of [t.location, t.otherLocation]) {
       const id = await order("confirmed", { orderDate: freshDate(), locationId });

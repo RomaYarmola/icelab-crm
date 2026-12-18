@@ -18,8 +18,8 @@ export const metadata: Metadata = { title: "Виробництво" };
 
 /**
  * Екран виробництва. Менеджер лише читає (локацію вибирає в шапці); старший локації й виробництво
- * працюють у своїй локації; власник керує виробництвом усіх локацій тими самими кнопками, що й
- * старший (D361), але не запускає день і не знімає «Нове» за цех. Режим «на стіні» лише для старшого локації: день у
+ * працюють у своїй локації; власник має всі права старшого по всіх локаціях (D362), лише
+ * відкриття екрана в нього не запускає день і не знімає «Нове» само. Режим «на стіні» лише для старшого локації: день у
  * ньому завжди сьогоднішній. Доступ до розділу закриває `requirePageUser`, дані й права ще раз
  * перевіряє `listProductionQueue`.
  */
@@ -37,7 +37,8 @@ export default async function ProductionPage({
   const isOwner = user.role === "owner";
   const isCell = isLead || user.role === "production";
   const canWork = isCell || isOwner;
-  const wall = params.wall && isLead;
+  const canUseWall = isLead || isOwner;
+  const wall = params.wall && canUseWall;
   const date = wall ? today : params.date;
 
   const queue = await listProductionQueue(getDb(), user, {
@@ -58,7 +59,7 @@ export default async function ProductionPage({
       canWork={canWork}
       canEdit={isLead || isOwner}
       isCell={isCell}
-      canUseWall={isLead}
+      canUseWall={canUseWall}
       locationLabel={user.locationName ?? locationFilter.label}
       realtime={getProductionRealtimeConfig(watched)}
       actions={{

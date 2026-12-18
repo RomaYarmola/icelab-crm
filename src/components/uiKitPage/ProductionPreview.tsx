@@ -133,11 +133,11 @@ export default function ProductionPreview({ role, screen, actions }: ProductionP
     <ProductionPageContent
       queue={queueFor(screen)}
       today={TODAY}
-      wall={screen === "production-wall" && isLead}
+      wall={screen === "production-wall" && (isLead || isOwner)}
       canWork={isCell || isOwner}
       canEdit={isLead || isOwner}
       isCell={isCell}
-      canUseWall={isLead}
+      canUseWall={isLead || isOwner}
       locationLabel="Київ"
       realtime={null}
       actions={actions}

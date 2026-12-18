@@ -138,14 +138,7 @@ describe("які пункти бачить користувач", () => {
     expect(terms({ work: true })).toEqual(["Нове", "Розпочати", "Готово", "Оновлення і звук"]);
   });
 
-  it("власник керує, як старший локації, але без режиму «на стіну» (D361)", () => {
-    const owner = terms({ work: true, edit: true });
-    expect(owner).toContain("Змінити кг чи коментар");
-    expect(owner).toContain("Повернути в роботу");
-    expect(owner).not.toContain("На стіну");
-  });
-
-  it("старший локації бачить усе", () => {
+  it("старший локації й власник (D362) бачать усе", () => {
     expect(terms({ work: true, edit: true, wall: true })).toHaveLength(production.items.length);
   });
 });

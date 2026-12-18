@@ -82,9 +82,8 @@ const MATRIX: Record<Resource, Partial<Record<UserRole, Access>>> = {
   order_money: { owner: R, manager: R, accountant: R },
   // D52: після підтвердження ціну замовлення змінює лише власник, з приміткою.
   order_price_override: { owner: W },
-  // Запис тут це дії самого цеху: автозапуск дня (D72) і зняття «Нове» (D65). Власник керує
-  // виробництвом кнопками статусів і правок (D361), їх перевіряють правила замовлень.
-  production_screen: { owner: R, manager: R, location_lead: RW_OWN, production: RW_OWN },
+  // D362: власник має на екрані виробництва всі права старшого локації, по всіх локаціях.
+  production_screen: { owner: RW, manager: R, location_lead: RW_OWN, production: RW_OWN },
   order_ready_status: { owner: W, location_lead: W_OWN, production: W_OWN },
   order_cash: {
     owner: RW,

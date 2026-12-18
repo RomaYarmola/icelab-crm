@@ -18,6 +18,8 @@ import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 vi.mock("@/server/auth", () => ({ requireUser: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// «Усі локації» в шапці: cookie вибору немає.
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -159,11 +161,11 @@ describe("серверні дії готівки і екрана виробни�
       expect((await row(late.id)).seenByProductionAt).toBeNull();
     });
 
-    it("власник, менеджер і бухгалтер екран «не відкривають»: нічого не змінюється", async () => {
+    it("менеджер і бухгалтер екран «не відкривають»: нічого не змінюється", async () => {
       const today = todayIso();
       const { id } = await t.create({ orderDate: today });
       await transitionOrder(t.db, t.users.owner, id, "confirmed");
-      for (const role of ["owner", "manager", "accountant"] as const) {
+      for (const role of ["manager", "accountant"] as const) {
         as(role);
         expect(await openProductionScreenAction({ date: today, seenOrderIds: [id] })).toEqual({
           status: "ok",
@@ -172,6 +174,28 @@ describe("серверні дії готівки і екрана виробни�
         });
       }
       expect((await row(id)).status).toBe("confirmed");
+    });
+
+    it("власник (D362): день не запускає, «Нове ×» знімає лише з указаних замовлень", async () => {
+      const today = todayIso();
+      const { id } = await t.create({ orderDate: today });
+      const { id: other } = await t.create({ orderDate: today });
+      await transitionOrder(t.db, t.users.owner, id, "confirmed");
+      await transitionOrder(t.db, t.users.owner, other, "confirmed");
+      as("owner");
+      expect(await openProductionScreenAction({ date: today, seenOrderIds: [] })).toEqual({
+        status: "ok",
+        started: 0,
+        marked: 0,
+      });
+      expect(await openProductionScreenAction({ date: today, seenOrderIds: [id] })).toEqual({
+        status: "ok",
+        started: 0,
+        marked: 1,
+      });
+      expect(await row(id)).toMatchObject({ status: "confirmed" });
+      expect((await row(id)).seenByProductionAt).toBeInstanceOf(Date);
+      expect((await row(other)).seenByProductionAt).toBeNull();
     });
 
     it("не сьогоднішній день нічого не запускає, але «нове» знімає", async () => {
@@ -243,14 +267,21 @@ describe("серверні дії готівки і екрана виробни�
   });
 
   describe("«Позначити всі побаченими»", () => {
-    it("знімає «Нове» з усього дня; власнику відмова", async () => {
+    it("знімає «Нове» з усього дня; менеджеру відмова, власнику можна (D362)", async () => {
       const { id } = await t.create({ orderDate: "2031-06-06" });
       await transitionOrder(t.db, t.users.owner, id, "confirmed");
-      as("owner");
+      as("manager");
       expect(await run(markAllSeenAction, { date: "2031-06-06" })).toMatchObject({
         status: "error",
         message: "Недостатньо прав для цієї дії.",
       });
+      const { id: byOwner } = await t.create({ orderDate: "2031-06-07" });
+      await transitionOrder(t.db, t.users.owner, byOwner, "confirmed");
+      as("owner");
+      expect(await run(markAllSeenAction, { date: "2031-06-07" })).toMatchObject({
+        status: "success",
+      });
+      expect((await row(byOwner)).seenByProductionAt).toBeInstanceOf(Date);
       as("production");
       expect(await run(markAllSeenAction, { date: "2031-06-06" })).toMatchObject({
         status: "success",

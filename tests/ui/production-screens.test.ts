@@ -101,17 +101,18 @@ describe("екран виробництва: жодних цін і сум", () 
   it("розділ закрито за правами, а режим «на стіні» лише для старшого локації", () => {
     const page = read("src/app/(app)/production/page.tsx");
     expect(page).toContain('requirePageUser("production")');
-    expect(page).toMatch(/params\.wall && isLead/);
-    // Власник керує кнопками, як старший (D361); менеджер лише читає; «Нове» знімає й день
-    // запускає лише цех і старший локації; «на стіну» лише старший.
+    expect(page).toMatch(/canUseWall = isLead \|\| isOwner/);
+    expect(page).toMatch(/params\.wall && canUseWall/);
+    // Власник має права старшого (D362); менеджер лише читає; само при відкритті екрана день
+    // запускається й «Нове» знімається лише в цеху й старшого.
     expect(page).toMatch(/isCell = isLead \|\| user\.role === "production"/);
     expect(page).toMatch(/canWork = isCell \|\| isOwner/);
     expect(page).toContain("canEdit={isLead || isOwner}");
-    expect(page).toContain("canUseWall={isLead}");
+    expect(page).toContain("canUseWall={canUseWall}");
     expect(page).not.toMatch(/manager/);
     const board = read("src/components/productionPage/ProductionBoard.tsx");
     expect(board).toContain("if (!isCell) return;");
-    expect(board).toContain("isCell && !wall && newCount > 0");
+    expect(board).toContain("canWork && !wall && newCount > 0");
   });
 
   it("у режимі «на стіні» картка без кнопок змін", () => {

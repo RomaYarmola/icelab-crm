@@ -35,7 +35,7 @@ const TZ_MATRIX: Record<Resource, readonly [string, string, string, string, stri
   // Не з ТЗ: зміна ціни підтвердженого замовлення, рішення D52 (лише власник, з приміткою)
   order_price_override: ["W", "-", "-", "-", "-", "-"],
   // Екран виробництва
-  production_screen: ["R", "R", "RW*", "RW*", "-", "-"],
+  production_screen: ["RW", "R", "RW*", "RW*", "-", "-"],
   // Статус «готово/запаковано»
   order_ready_status: ["W", "-", "W*", "W*", "-", "-"],
   // Готівка по замовленню (водій записує через бота)

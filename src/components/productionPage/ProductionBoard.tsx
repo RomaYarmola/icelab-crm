@@ -37,7 +37,7 @@ interface ProductionBoardProps {
   wall: boolean;
   canWork: boolean;
   canEdit: boolean;
-  /** Цех і старший локації: показ екрана запускає день і знімає «Нове» (власник цього не робить, D361). */
+  /** Цех і старший локації: показ екрана сам запускає день і знімає «Нове» (у власника ні, D362). */
   isCell: boolean;
   /** Показувати локацію на картках: коли черга охоплює кілька локацій. */
   showLocation: boolean;
@@ -136,7 +136,7 @@ export default function ProductionBoard({
     (card.isNew || highlighted.has(card.id)) && !dismissed.has(card.id);
   function dismissNew(card: ProductionCardData) {
     setDismissed((current) => new Set(current).add(card.id));
-    if (isCell && card.isNew) {
+    if (canWork && card.isNew) {
       reported.current.add(card.id);
       void actions.openScreen({ date, seenOrderIds: [card.id] });
     }
@@ -176,7 +176,7 @@ export default function ProductionBoard({
           >
             <span className="max-md:hidden">Оновити</span>
           </MainButton>
-          {isCell && !wall && newCount > 0 ? (
+          {canWork && !wall && newCount > 0 ? (
             <MarkAllSeenForm date={date} action={actions.markAllSeen} />
           ) : null}
           <ProductionSignalButton sortMode={sortMode} onSortChange={setSortMode} />
