@@ -4,6 +4,7 @@ import { clientAddresses, clientOwnBoxes, orderItems } from "@/db/schema";
 import { findForbiddenFields } from "@/server/dto";
 import { ForbiddenError } from "@/server/guards";
 import {
+  getClientContactOption,
   getOrderPricing,
   listClientAddressOptions,
   listClientOwnBoxOptions,
@@ -106,6 +107,35 @@ describe("підказки для форми замовлення", () => {
         } else {
           await expect(addresses, role).rejects.toThrow(ForbiddenError);
           await expect(ownBoxes, role).rejects.toThrow(ForbiddenError);
+        }
+      }
+    });
+  });
+
+  describe("отримувач разової адреси за замовчуванням", () => {
+    it("контакт клієнта з телефоном; без контактів назва клієнта без телефону", async () => {
+      const client = await makeClient(t.db, { name: "Кав'ярня Ранок" });
+      expect(await getClientContactOption(t.db, t.users.manager, client.id)).toEqual({
+        name: "Кав'ярня Ранок",
+        phone: null,
+      });
+      const { addContact } = await import("@/server/client-details");
+      await addContact(t.db, t.users.manager, client.id, { name: "Бухгалтер" });
+      await addContact(t.db, t.users.manager, client.id, {
+        name: "Ірина",
+        phone: "067 111 22 33",
+      });
+      // Основний контакт без телефону водієві не допоможе: беремо контакт з телефоном.
+      expect(await getClientContactOption(t.db, t.users.manager, client.id)).toEqual({
+        name: "Ірина",
+        phone: "+380671112233",
+      });
+      for (const role of USER_ROLES) {
+        const result = getClientContactOption(t.db, t.users[role], client.id);
+        if (role === "owner" || role === "manager" || role === "location_lead") {
+          await expect(result, role).resolves.not.toBeNull();
+        } else {
+          await expect(result, role).rejects.toThrow(ForbiddenError);
         }
       }
     });

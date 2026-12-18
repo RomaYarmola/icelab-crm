@@ -1,6 +1,11 @@
 import type { ClientListItem } from "@/server/client-views";
 import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
-import type { ClientAddressOption, ClientOwnBoxOption, OrderPricing } from "@/server/order-form";
+import type {
+  ClientAddressOption,
+  ClientContactOption,
+  ClientOwnBoxOption,
+  OrderPricing,
+} from "@/server/order-form";
 import type { OrderProductOption } from "@/server/order-products";
 import type { FormAction } from "../clientsPage/clientActions";
 
@@ -113,6 +118,8 @@ export interface OrderFormActions {
   submit: FormAction;
   searchClients: (query: string) => Promise<ClientListItem[]>;
   clientAddresses: (clientId: string) => Promise<ClientAddressOption[]>;
+  /** Основний контакт клієнта: отримувач разової адреси власної доставки за замовчуванням. */
+  clientContact: (clientId: string) => Promise<ClientContactOption | null>;
   /** Бокси клієнта для вибору, коли тара клієнтська (D164). */
   clientOwnBoxes: (clientId: string) => Promise<ClientOwnBoxOption[]>;
   pricing: (input: {
