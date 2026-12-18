@@ -84,6 +84,10 @@ export default async function ClientPage({
   const rentListPrices = canSeePriceList
     ? await currentBoxPrices(db, todayIso(), "box_rent")
     : null;
+  // Прайс застави (D365): показати поруч із позначкою «Без застави».
+  const depositListPrices = canSeePriceList
+    ? await currentBoxPrices(db, todayIso(), "box_deposit")
+    : null;
 
   // Історія змін (ТЗ §11): лише ролям, що бачать ціни клієнта, і лише коли відкрито її вкладку.
   const canSeeHistory = can(user.role, "client_prices", "read");
@@ -119,6 +123,7 @@ export default async function ClientPage({
       options={options}
       defaultPrices={defaultPrices}
       rentListPrices={rentListPrices}
+      depositListPrices={depositListPrices}
       priceLocations={priceLocations}
       canSeeHistory={canSeeHistory}
       history={history}

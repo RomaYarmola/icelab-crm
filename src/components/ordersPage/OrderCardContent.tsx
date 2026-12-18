@@ -21,6 +21,7 @@ import type { OrderCardActions } from "./orderActions";
 import OrderHistory from "./OrderHistory";
 import OrderPayments, { type OrderPaymentView } from "./OrderPayments";
 import OrderShipment, { type ShipmentActions } from "./OrderShipment";
+import OrderDeposit from "./OrderDeposit";
 import OrderItemsList from "./OrderItemsList";
 import OrderPaymentKindForm from "./OrderPaymentKindForm";
 import OrderPriceForm from "./OrderPriceForm";
@@ -41,6 +42,8 @@ interface OrderCardContentProps {
     canEdit: boolean;
     /** Власник дозаповнює спосіб оплати замовлення з «Не вказано» (D258). */
     canSetPaymentKind?: boolean;
+    /** Власник і менеджер позначають, чим закінчилась застава (D365). */
+    canSettleDeposit?: boolean;
   };
   actions: OrderCardActions;
   /** Посилання «Готівка» на екран готівки (ролі, що читають готівку, по готівкових замовленнях). */
@@ -153,6 +156,13 @@ export default function OrderCardContent({
         lockedPrice={order.pricePerKgSnapshot}
         priceChanges={order.priceChanges}
       />
+      {order.deposit ? (
+        <OrderDeposit
+          orderId={order.id}
+          deposit={order.deposit}
+          action={permissions.canSettleDeposit ? (actions.setDepositOutcome ?? null) : null}
+        />
+      ) : null}
       {boxes ? <OrderBoxes boxes={boxes} /> : null}
       {shipment ? (
         <OrderShipment orderId={order.id} card={shipment.card} actions={shipment.actions} />

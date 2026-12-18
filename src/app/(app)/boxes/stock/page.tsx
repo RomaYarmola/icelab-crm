@@ -17,6 +17,7 @@ export default async function BoxStockPage() {
   const rows = await listBoxStock(getDb(), user, { locationId: location.selectedId ?? undefined });
   return (
     <BoxStockContent
+      showDeposits={can(user.role, "order_money", "read")}
       rows={rows}
       showRegistry={user.role === "owner" || user.role === "location_lead"}
       canExport={can(user.role, "excel_export", "write")}

@@ -22,6 +22,7 @@ import { shiftMonth } from "@/utils/month";
 import { parseDecimal } from "@/utils/orderMath";
 import { loadCo2Ledger } from "./co2";
 import { buildReport, type ColumnInput, type MonthReport } from "./month-rules";
+import { revenueItemKind } from "../deposit-revenue";
 
 /**
  * Місяць фінрезультату (B15, фаза Б3): статті витрат і доходів, комісійні менеджерів, курс долара,
@@ -101,13 +102,13 @@ async function computeReport(
     db
       .select({
         locationId: orders.locationId,
-        kind: orderItems.kind,
+        kind: revenueItemKind,
         amount: sql<string>`sum(${orderItems.amount})`,
       })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .where(where)
-      .groupBy(orders.locationId, orderItems.kind),
+      .groupBy(orders.locationId, revenueItemKind),
     db
       .select({
         locationId: orders.locationId,

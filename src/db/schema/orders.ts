@@ -316,3 +316,29 @@ export const orderPriceChanges = pgTable(
     check("order_price_changes_note_ok", sql`length(btrim(${t.note})) > 0`),
   ],
 ).enableRLS();
+
+/**
+ * Чим закінчилась застава за орендовані бокси замовлення (D365): `returned` менеджер повернув її
+ * клієнту (зазвичай переказом на картку), `kept` бокс не повернули, тож застава лишається нам і
+ * рахується у виручку як продаж бокса. Немає запису: застава ще в нас і бокси в клієнта. Одна позначка
+ * на все замовлення, бо позиції застави переписуються при кожному збереженні.
+ */
+export const orderDepositOutcomes = pgTable(
+  "order_deposit_outcomes",
+  {
+    id: pk(),
+    orderId: uuid("order_id")
+      .notNull()
+      .unique()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    outcome: text("outcome").notNull(),
+    settledOn: date("settled_on").notNull(),
+    note: text("note"),
+    createdBy: createdBy(),
+    ...timestamps,
+  },
+  (t) => [
+    index("order_deposit_outcomes_created_by_idx").on(t.createdBy),
+    check("order_deposit_outcomes_outcome_ok", sql`${t.outcome} in ('returned', 'kept')`),
+  ],
+).enableRLS();

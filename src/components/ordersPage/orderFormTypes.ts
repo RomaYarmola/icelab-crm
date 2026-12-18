@@ -3,6 +3,7 @@ import type { DuplicateOrder, OrderTemplate } from "@/server/order-duplicates";
 import type {
   ClientAddressOption,
   ClientContactOption,
+  ClientRentOption,
   ClientOwnBoxOption,
   OrderPricing,
 } from "@/server/order-form";
@@ -78,6 +79,8 @@ export interface OrderFormValues {
   deliveryPrice: string;
   /** Оренда боксів, грн (D268): є лише там, де її принесла заявка з сайту. */
   rentPrice: string;
+  /** Застава за орендовані бокси, грн (D365): порожньо — за прайсом, 0 — без застави. */
+  depositPrice: string;
   addressId: string;
   deliveryText: string;
   timeWindow: string;
@@ -113,6 +116,8 @@ export interface OrderFormOptions {
   boxPrices?: Record<string, string>;
   /** Прайс оренди боксів (D363): вид бокса → ціна за відправку. */
   boxRentPrices?: Record<string, string>;
+  /** Прайс застави: вид бокса → застава за бокс (D365). */
+  boxDepositPrices?: Record<string, string>;
   /** Товари без типів для вибору в замовленні (рідкий азот та майбутні). */
   products?: OrderProductOption[];
 }
@@ -125,7 +130,7 @@ export interface OrderFormActions {
   /** Основний контакт клієнта: отримувач разової адреси власної доставки за замовчуванням. */
   clientContact: (clientId: string) => Promise<ClientContactOption | null>;
   /** Своя ціна оренди бокса клієнта (D363); `null` — за прайсом. */
-  clientRentPrice: (clientId: string) => Promise<string | null>;
+  clientRentPrice: (clientId: string) => Promise<ClientRentOption | null>;
   /** Бокси клієнта для вибору, коли тара клієнтська (D164). */
   clientOwnBoxes: (clientId: string) => Promise<ClientOwnBoxOption[]>;
   pricing: (input: {

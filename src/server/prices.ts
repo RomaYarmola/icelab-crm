@@ -155,8 +155,8 @@ export async function changeClientPrice(
 export async function setClientBoxRentPrice(
   db: AnyPgDatabase,
   actor: AppUser,
-  input: { clientId: string; price: string | number | null },
-): Promise<{ boxRentPrice: string | null }> {
+  input: { clientId: string; price: string | number | null; noDeposit?: boolean },
+): Promise<{ boxRentPrice: string | null; noBoxDeposit: boolean }> {
   requirePermission(actor, "client_prices", "write");
   const clientId = parseInput(uuid, input.clientId);
   const blank = input.price === null || String(input.price).trim() === "";
@@ -165,11 +165,14 @@ export async function setClientBoxRentPrice(
   const [row] = await withActor(db, actor.id, (tx) =>
     tx
       .update(clients)
-      .set({ boxRentPrice: price })
+      .set({
+        boxRentPrice: price,
+        ...(input.noDeposit !== undefined ? { noBoxDeposit: input.noDeposit } : {}),
+      })
       .where(eq(clients.id, clientId))
-      .returning({ boxRentPrice: clients.boxRentPrice }),
+      .returning({ boxRentPrice: clients.boxRentPrice, noBoxDeposit: clients.noBoxDeposit }),
   );
-  return { boxRentPrice: row?.boxRentPrice ?? null };
+  return { boxRentPrice: row?.boxRentPrice ?? null, noBoxDeposit: row?.noBoxDeposit ?? false };
 }
 
 export type ClientPricesByLocationInput = {

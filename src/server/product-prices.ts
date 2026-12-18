@@ -25,7 +25,9 @@ export async function productIdByCode(db: AnyPgDatabase, code: string): Promise<
 /**
  * Товари з цінами за видом бокса: продаж боксів (D175) і оренда бокса за одну відправку (D363).
  */
-export type BoxPriceProduct = "box" | "box_rent";
+export type BoxPriceProduct = "box" | "box_rent" | "box_deposit";
+
+const BOX_PRICE_PRODUCTS: readonly string[] = ["box", "box_rent", "box_deposit"];
 
 /** Ціна боксів, що діє на дату: `null`, якщо ціни ще немає. Без перевірки прав (для серверного коду). */
 export async function resolveBoxPrice(
@@ -144,10 +146,15 @@ export async function changeBoxPrice(
     .where(eq(boxTypes.id, boxTypeId));
   if (!type) throw new ValidationError("Тип бокса не знайдено.");
   const productCode = input.productCode ?? "box";
-  if (productCode !== "box" && productCode !== "box_rent") {
+  if (!BOX_PRICE_PRODUCTS.includes(productCode)) {
     throw new ValidationError("Невідомий вид ціни бокса.");
   }
-  const verb = productCode === "box" ? "не продаємо" : "в оренду не даємо";
+  const verb =
+    productCode === "box"
+      ? "не продаємо"
+      : productCode === "box_rent"
+        ? "в оренду не даємо"
+        : "в оренду не даємо, тож і застави за них немає";
   if (type.isClientOwned) throw new ValidationError(`Бокси клієнтів ми ${verb}.`);
   if (type.kind === "dewar") throw new ValidationError(`Сосуди Дюара ми ${verb}.`);
   const productId = await productIdByCode(db, productCode);
@@ -185,7 +192,7 @@ export async function changeProductPrice(
   requirePermission(actor, "default_prices", "write");
   const price = parsePricePerKg(input.pricePerUnit);
   const validFrom = parsePriceDate(input.validFrom);
-  if (["ice", "box", "box_rent"].includes(input.productCode)) {
+  if (input.productCode === "ice" || BOX_PRICE_PRODUCTS.includes(input.productCode)) {
     throw new ValidationError("Ціни льоду й боксів міняють у своїх блоках прайсу.");
   }
   const productId = await productIdByCode(db, input.productCode);

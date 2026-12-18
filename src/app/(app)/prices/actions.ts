@@ -7,7 +7,7 @@ import { requireUser } from "@/server/auth";
 import { ValidationError } from "@/server/errors";
 import { readFlag, readText, runFormAction } from "@/server/form-state";
 import { changeDefaultPrice } from "@/server/prices";
-import { changeBoxPrice, changeProductPrice } from "@/server/product-prices";
+import { type BoxPriceProduct, changeBoxPrice, changeProductPrice } from "@/server/product-prices";
 import { createProduct, updateProduct } from "@/server/products";
 import type { FormState } from "@/utils/formState";
 
@@ -48,7 +48,7 @@ export async function changeBoxPriceAction(
 ): Promise<FormState> {
   const actor = await requireUser();
   const values = {
-    productCode: (readText(formData, "productCode") || "box") as "box" | "box_rent",
+    productCode: (readText(formData, "productCode") || "box") as BoxPriceProduct,
     boxTypeId: readText(formData, "boxTypeId"),
     pricePerUnit: readText(formData, "pricePerUnit"),
     validFrom: readText(formData, "validFrom"),

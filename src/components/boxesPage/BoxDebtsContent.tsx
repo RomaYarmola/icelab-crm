@@ -19,6 +19,8 @@ interface BoxDebtsContentProps {
   rows: BoxDebtRow[];
   legacy: LegacyDebtItem[];
   showRegistry: boolean;
+  /** Вкладка «Застави» (D365): ролі, що бачать суми. */
+  showDeposits?: boolean;
   /** Роль закриває старі борги (власник, старший локації). */
   canResolve: boolean;
   resolveAction: FormAction;
@@ -33,13 +35,14 @@ export default function BoxDebtsContent({
   rows,
   legacy,
   showRegistry,
+  showDeposits = false,
   canResolve,
   resolveAction,
   canExport,
 }: BoxDebtsContentProps) {
   return (
     <div className="flex flex-col gap-5">
-      <BoxesTabs active="debts" showRegistry={showRegistry} />
+      <BoxesTabs active="debts" showRegistry={showRegistry} showDeposits={showDeposits} />
       <ScreenHint placement="header" hint={SCREEN_HINTS.boxDebts} />
       {canExport ? (
         <ExportButton placement="header" list="box-debts" hint={INLINE_HINTS.exportBoxDebts} />

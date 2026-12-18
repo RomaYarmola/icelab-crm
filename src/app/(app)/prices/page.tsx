@@ -24,17 +24,19 @@ export default async function PricesPage() {
   const user = await requireUser();
   const db = getDb();
   const today = todayIso();
-  const [prices, options, boxPrices, boxRentPrices, productList, sold] = await Promise.all([
-    listDefaultPrices(db, user),
-    getClientFormOptions(db, user),
-    listBoxPrices(db, user),
-    listBoxPrices(db, user, "box_rent"),
-    listProducts(db, user),
-    // Головна темна картка: вид льоду, якого продали найбільше за 30 днів (D344).
-    can(user.role, "orders", "read")
-      ? summarizeOrders(db, user, { dateFrom: addDays(today, -30), dateTo: today })
-      : null,
-  ]);
+  const [prices, options, boxPrices, boxRentPrices, boxDepositPrices, productList, sold] =
+    await Promise.all([
+      listDefaultPrices(db, user),
+      getClientFormOptions(db, user),
+      listBoxPrices(db, user),
+      listBoxPrices(db, user, "box_rent"),
+      listBoxPrices(db, user, "box_deposit"),
+      listProducts(db, user),
+      // Головна темна картка: вид льоду, якого продали найбільше за 30 днів (D344).
+      can(user.role, "orders", "read")
+        ? summarizeOrders(db, user, { dateFrom: addDays(today, -30), dateTo: today })
+        : null,
+    ]);
   const productPrices = Object.fromEntries(
     await Promise.all(
       productList
@@ -55,6 +57,7 @@ export default async function PricesPage() {
       boxPrices={boxPrices}
       boxAction={changeBoxPriceAction}
       boxRentPrices={boxRentPrices}
+      boxDepositPrices={boxDepositPrices}
       products={productList}
       productPrices={productPrices}
       productAction={changeProductPriceAction}

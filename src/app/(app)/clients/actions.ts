@@ -572,16 +572,17 @@ export async function changeClientRentPriceAction(
   formData: FormData,
 ): Promise<FormState> {
   const actor = await requireUser();
-  const values = echo(formData, ["boxRentPrice"]);
+  const values = echo(formData, ["boxRentPrice", "noBoxDeposit"]);
   return runFormAction(
     async () => {
       await setClientBoxRentPrice(getDb(), actor, {
         clientId: readId(formData, "clientId"),
         price: readText(formData, "boxRentPrice"),
+        noDeposit: formData.get("noBoxDeposit") === "on",
       });
       refresh();
     },
-    { success: "Ціну оренди збережено.", values },
+    { success: "Умови оренди збережено.", values },
   );
 }
 

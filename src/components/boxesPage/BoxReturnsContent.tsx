@@ -14,6 +14,8 @@ import CopyTextButton from "./CopyTextButton";
 interface BoxReturnsContentProps {
   groups: PostReturnGroup[];
   showRegistry: boolean;
+  /** Вкладка «Застави» (D365): ролі, що бачать суми. */
+  showDeposits?: boolean;
   production: boolean;
   /** Назва клієнта веде на картку лише тим, хто бачить клієнтів. */
   canOpenClient: boolean;
@@ -29,12 +31,18 @@ const STATE_LABELS: Record<PostReturn["state"], string> = {
 export default function BoxReturnsContent({
   groups,
   showRegistry,
+  showDeposits = false,
   production,
   canOpenClient,
 }: BoxReturnsContentProps) {
   return (
     <div className="flex flex-col gap-5">
-      <BoxesTabs active="returns" showRegistry={showRegistry} production={production} />
+      <BoxesTabs
+        active="returns"
+        showRegistry={showRegistry}
+        production={production}
+        showDeposits={showDeposits}
+      />
       <ScreenHint placement="header" hint={SCREEN_HINTS.boxReturns} />
       {groups.length === 0 ? (
         <EmptyState

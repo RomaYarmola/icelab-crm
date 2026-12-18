@@ -7,4 +7,6 @@ export interface OrderCardActions {
   remove: FormAction;
   /** «Вказати спосіб оплати» (власник, замовлення з «Не вказано», D258). */
   setPaymentKind?: FormAction;
+  /** Позначка застави (D365): власник і менеджер. */
+  setDepositOutcome?: FormAction;
 }

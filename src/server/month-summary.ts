@@ -5,6 +5,7 @@ import { addDays } from "@/utils/isoDate";
 import { kopecksToUah, toKopecks } from "./cash-rules";
 import { ValidationError } from "./errors";
 import { type AppUser, locationScope, requirePermission } from "./guards";
+import { orderRevenue, revenueItemKind } from "./deposit-revenue";
 
 /**
  * Зведення за місяць (B13, ТЗ 6.10): по клієнтах кг, дохід по льоду, доставки, продаж боксів, інші
@@ -126,7 +127,7 @@ export async function getMonthSummary(
       id: orders.id,
       status: orders.status,
       kg: orders.kgSold,
-      total: orders.total,
+      total: orderRevenue,
       clientId: clients.id,
       clientName: clients.name,
       clientCode: clients.code,
@@ -142,13 +143,13 @@ export async function getMonthSummary(
     db
       .select({
         orderId: orderItems.orderId,
-        kind: orderItems.kind,
+        kind: revenueItemKind,
         sum: sql<string>`sum(${orderItems.amount})`,
       })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .where(where)
-      .groupBy(orderItems.orderId, orderItems.kind),
+      .groupBy(orderItems.orderId, revenueItemKind),
     db
       .select({ orderId: cashEntries.orderId, sum: sql<string>`sum(${cashEntries.amount})` })
       .from(cashEntries)

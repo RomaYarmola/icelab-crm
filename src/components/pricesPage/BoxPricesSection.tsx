@@ -50,6 +50,12 @@ const TEXTS: Record<
     list: "Ціни оренди боксів",
     placeholder: "200",
   },
+  box_deposit: {
+    id: "box-deposit-prices",
+    title: "Застава за бокс в оренді, ₴ за штуку",
+    list: "Застава за бокси",
+    placeholder: "300",
+  },
 };
 
 function BoxPriceForm({

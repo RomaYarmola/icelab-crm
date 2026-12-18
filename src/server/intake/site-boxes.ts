@@ -6,7 +6,7 @@ import { formatMoney } from "@/utils/formatNumber";
 /**
  * Бокси й гроші замовлення з сайту (D268). Сайт знає лише місткість бокса («15 кг», «30 кг»), тому
  * тип тари це найменший наш бокс, куди стільки вміщається. Оренда стає тарою (наш бокс, його треба
- * повернути) й окремим рядком у сумі, а застава в суму не входить. Куплений бокс це продаж боксу за
+ * повернути) й окремим рядком у сумі, застава теж позицією в сумі (D365). Куплений бокс це продаж боксу за
  * прайсом CRM (D161: ціну боксів беремо з довідника). Свій бокс покупця йде в тару «Бокс клієнта».
  */
 
@@ -46,6 +46,8 @@ export type SiteBoxPlan = {
   }[];
   /** Застава разом, грн. */
   deposit: number;
+  /** Застава за один бокс за видом бокса: запасна, коли в прайсі CRM застави немає (D365). */
+  depositPerBox: Record<string, number>;
   /** Пояснення в коментар (його бачить цех, тому без сум). */
   notes: string[];
   /** Рядки, які не вдалося розпізнати: підуть у коментар як звичайні позиції. */
@@ -82,6 +84,7 @@ export function planSiteBoxes(items: SiteBoxItem[], types: SiteBoxType[]): SiteB
     sales: [],
     rentItems: [],
     deposit: 0,
+    depositPerBox: {},
     notes: [],
     unmapped: [],
   };
@@ -129,29 +132,19 @@ export function planSiteBoxes(items: SiteBoxItem[], types: SiteBoxType[]): SiteB
       });
     }
     plan.deposit += money(box.deposit) * count;
+    if (money(box.deposit) > 0) plan.depositPerBox[type.id] = money(box.deposit);
   }
   return plan;
 }
 
 /** Внутрішній коментар (бачать лише власник і менеджер): що покупцю пообіцяв сайт. */
-export function siteMoneyNote(siteTotal: number | null, deposit: number): string | null {
-  const parts = [
-    siteTotal ? `На сайті покупцю показано разом ${formatMoney(siteTotal)}.` : null,
-    deposit > 0
-      ? `Застава за бокс ${formatMoney(deposit)} у суму замовлення не входить: повернути, коли бокс повернуть.`
-      : null,
-  ].filter(Boolean);
-  return parts.join(" ") || null;
+export function siteMoneyNote(siteTotal: number | null): string | null {
+  return siteTotal ? `На сайті покупцю показано разом ${formatMoney(siteTotal)}.` : null;
 }
 
-/** Рядок у «Неясно», коли сума чернетки не та, що бачив покупець (застава не рахується). */
-export function siteTotalWarning(
-  siteTotal: number | null,
-  deposit: number,
-  draftTotal: number,
-): string | null {
+/** Рядок у «Неясно», коли сума чернетки не та, що бачив покупець (застава входить в обидві, D365). */
+export function siteTotalWarning(siteTotal: number | null, draftTotal: number): string | null {
   if (!siteTotal) return null;
-  const expected = siteTotal - deposit;
-  if (Math.abs(expected - draftTotal) < 0.01) return null;
-  return `Сума не збігається з сайтом: покупець бачив ${formatMoney(expected)} без застави, у чернетці ${formatMoney(draftTotal)}. Перевірте ціни.`;
+  if (Math.abs(siteTotal - draftTotal) < 0.01) return null;
+  return `Сума не збігається з сайтом: покупець бачив ${formatMoney(siteTotal)}, у чернетці ${formatMoney(draftTotal)}. Перевірте ціни.`;
 }

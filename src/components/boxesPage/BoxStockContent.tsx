@@ -10,6 +10,8 @@ import { getCardClassName } from "@/components/shared/cards/cardStyles";
 interface BoxStockContentProps {
   rows: BoxStockRow[];
   showRegistry: boolean;
+  /** Вкладка «Застави» (D365): ролі, що бачать суми. */
+  showDeposits?: boolean;
   showLocation: boolean;
   canExport: boolean;
 }
@@ -18,12 +20,13 @@ interface BoxStockContentProps {
 export default function BoxStockContent({
   rows,
   showRegistry,
+  showDeposits = false,
   showLocation,
   canExport,
 }: BoxStockContentProps) {
   return (
     <div className="flex flex-col gap-5">
-      <BoxesTabs active="stock" showRegistry={showRegistry} />
+      <BoxesTabs active="stock" showRegistry={showRegistry} showDeposits={showDeposits} />
       {canExport ? (
         <ExportButton placement="header" list="box-stock" hint={INLINE_HINTS.exportBoxStock} />
       ) : null}

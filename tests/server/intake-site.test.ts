@@ -424,7 +424,7 @@ describe("заявки з сайту (B11, PR 4)", () => {
       return { order: order!, tare, items, unclear };
     };
 
-    it("оренда: наш бокс у тарі, оренда в сумі, застава лише у внутрішньому коментарі", async () => {
+    it("оренда: наш бокс у тарі, оренда й застава в сумі (D365)", async () => {
       // Прайс у тестах 75 ₴/кг: 750 + 200 оренда + 300 застава.
       const { order, tare, items, unclear } = await draftOf({
         items: [ice, rentBox],
@@ -432,13 +432,18 @@ describe("заявки з сайту (B11, PR 4)", () => {
       });
       expect(tare).toEqual([{ code: "ours_small_19", count: 1 }]);
       expect(order.boxOwnership).toBe("ours");
-      expect(items.find((item) => item.kind === "other")).toMatchObject({
+      expect(items.find((item) => item.kind === "other" && !item.productId)).toMatchObject({
         title: "Оренда бокса Малий 19 л",
         price: "200.00",
         amount: "200.00",
       });
-      expect(order.total).toBe("950.00");
-      expect(order.internalComment).toContain("Застава за бокс 300");
+      // У прайсі CRM застави немає: береться застава із сайту.
+      expect(items.find((item) => item.title.startsWith("Застава"))).toMatchObject({
+        title: "Застава за бокс Малий 19 л",
+        price: "300.00",
+      });
+      expect(order.total).toBe("1250.00");
+      expect(order.internalComment).toContain("На сайті покупцю показано разом 1");
       // Коментар замовлення бачить цех: у ньому ні грошей, ні боксів, які вже є в тарі.
       expect(order.comment ?? "").not.toMatch(/₴|грн|Термобокс/);
       expect(unclear.join(" ")).not.toContain("Сума не збігається");
@@ -449,21 +454,25 @@ describe("заявки з сайту (B11, PR 4)", () => {
       const rentOf = async () => {
         const items = await t.db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
         const [row] = await t.db.select().from(orders).where(eq(orders.id, order.id));
-        return { rent: items.filter((item) => item.kind === "other"), total: row!.total };
+        return {
+          rent: items.filter((item) => item.kind === "other" && !item.productId),
+          total: row!.total,
+        };
       };
 
       await updateOrder(t.db, t.users.owner, order.id, { comment: "Передзвонити" });
       await updateOrder(t.db, t.users.owner, order.id, { rentPrice: "200" });
       expect(await rentOf()).toMatchObject({
         rent: [{ title: "Оренда бокса Малий 19 л", amount: "200.00" }],
-        total: "950.00",
+        total: "1250.00",
       });
 
       await updateOrder(t.db, t.users.owner, order.id, { rentPrice: "100" });
-      expect(await rentOf()).toMatchObject({ rent: [{ amount: "100.00" }], total: "850.00" });
+      expect(await rentOf()).toMatchObject({ rent: [{ amount: "100.00" }], total: "1150.00" });
 
       await updateOrder(t.db, t.users.owner, order.id, { rentPrice: null });
-      expect(await rentOf()).toMatchObject({ rent: [], total: "750.00" });
+      // Застава 300 лишається: її прибирає окреме поле.
+      expect(await rentOf()).toMatchObject({ rent: [], total: "1050.00" });
       await expect(updateOrder(t.db, t.users.owner, order.id, { rentPrice: "-5" })).rejects.toThrow(
         "не може бути від'ємною",
       );
@@ -485,7 +494,7 @@ describe("заявки з сайту (B11, PR 4)", () => {
 
     it("сума чернетки не та, що бачив покупець: попередження в «Неясно»", async () => {
       const { order, unclear } = await draftOf({ items: [ice, rentBox], total: "1300" });
-      expect(order.total).toBe("950.00");
+      expect(order.total).toBe("1250.00");
       expect(unclear.join(" ")).toContain("Сума не збігається");
     });
 

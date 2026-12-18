@@ -17,6 +17,7 @@ export default async function BoxReturnsPage() {
   });
   return (
     <BoxReturnsContent
+      showDeposits={can(user.role, "order_money", "read")}
       groups={groups}
       showRegistry={user.role === "owner" || user.role === "location_lead"}
       production={user.role === "production"}
