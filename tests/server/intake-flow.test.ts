@@ -31,7 +31,7 @@ type Sent = {
   chatId: number;
   text: string;
   threadId?: number;
-  buttons?: { text: string; callbackData: string }[][];
+  buttons?: { text: string; callbackData?: string; url?: string }[][];
 };
 
 describe("чернетка в Telegram: відповідь бота й кнопки (B11, PR 3)", () => {

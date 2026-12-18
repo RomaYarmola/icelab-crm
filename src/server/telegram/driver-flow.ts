@@ -14,7 +14,7 @@ import { ForbiddenError, type AppUser } from "../guards";
 import { ValidationError } from "../errors";
 import { canDeliverOrders } from "../permissions";
 import type { TgCallback } from "../intake/telegram-flow";
-import { answerCallbackQuery, sendMessage } from "./client";
+import { answerCallbackQuery, sendMessage, type TgButton } from "./client";
 import { clearSession, getSession, setSession } from "./sessions";
 
 /**
@@ -75,7 +75,6 @@ export function parseDriverCallback(
 export function driverCardText(order: DriverOrder): string {
   const lines = [`№${order.number ?? "—"} · ${order.clientName}`];
   lines.push(`Куди: ${order.place}`);
-  if (order.mapQuery) lines.push(`Карта: ${mapSearchUrl(order.mapQuery)}`);
   if (order.timeWindow) lines.push(`Коли: ${order.timeWindow}`);
   lines.push(`Скільки: ${order.kg.toLocaleString("uk-UA")} кг`);
   const who = [order.recipientName, order.recipientPhone ? formatPhone(order.recipientPhone) : null]
@@ -93,12 +92,18 @@ export function driverCardText(order: DriverOrder): string {
   return lines.join("\n");
 }
 
-function cardButtons(order: DriverOrder) {
-  if (order.canDeliver) return [[{ text: "Доставив", callbackData: cbData(order.id, "done") }]];
-  if (order.status === "shipped" && order.cashDue) {
-    return [[{ text: "Внести готівку", callbackData: cbData(order.id, "cash") }]];
+/**
+ * Кнопки картки: дія водія і «Відкрити карту». Посилання на карту кнопкою, а не текстом: повна адреса
+ * Google Maps у тексті займала пів екрана (прохання замовника 18.12.2026).
+ */
+export function cardButtons(order: DriverOrder): TgButton[][] | undefined {
+  const rows: TgButton[][] = [];
+  if (order.canDeliver) rows.push([{ text: "Доставив", callbackData: cbData(order.id, "done") }]);
+  else if (order.status === "shipped" && order.cashDue) {
+    rows.push([{ text: "Внести готівку", callbackData: cbData(order.id, "cash") }]);
   }
-  return undefined;
+  if (order.mapQuery) rows.push([{ text: "Відкрити карту", url: mapSearchUrl(order.mapQuery) }]);
+  return rows.length > 0 ? rows : undefined;
 }
 
 async function showToday(

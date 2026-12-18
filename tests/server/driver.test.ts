@@ -9,6 +9,7 @@ import { transitionOrder } from "@/server/order-status";
 import { clearSession, getSession, setSession } from "@/server/telegram/sessions";
 import {
   driverByTelegram,
+  cardButtons,
   driverCardText,
   handleDriverMessage,
 } from "@/server/telegram/driver-flow";
@@ -86,6 +87,18 @@ describe("водій: доставки дня, «Доставив», готів�
     expect(list.every((o) => o.status !== undefined)).toBe(true);
     expect(JSON.stringify(list)).not.toContain("pricePerKg");
     expect(driverCardText(order)).toContain("очікується");
+    // Карта кнопкою під карткою, а не довгим посиланням у тексті (18.12.2026).
+    expect(driverCardText(order)).not.toContain("google.com");
+    expect(cardButtons(order)).toEqual([
+      [{ text: "Доставив", callbackData: `drv:${mine}:done` }],
+      [{ text: "Відкрити карту", url: expect.stringContaining("google.com/maps/search") }],
+    ]);
+    expect(cardButtons({ ...order, mapQuery: null })).toEqual([
+      [{ text: "Доставив", callbackData: `drv:${mine}:done` }],
+    ]);
+    expect(
+      cardButtons({ ...order, canDeliver: false, status: "in_production", mapQuery: null }),
+    ).toBeUndefined();
   });
 
   it("не водій і водій без локації отримують відмову", async () => {
