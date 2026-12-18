@@ -37,6 +37,8 @@ interface ProductionBoardProps {
   wall: boolean;
   canWork: boolean;
   canEdit: boolean;
+  /** Цех і старший локації: показ екрана сам запускає день і знімає «Нове» (у власника ні, D363). */
+  isCell: boolean;
   /** Показувати локацію на картках: коли черга охоплює кілька локацій. */
   showLocation: boolean;
   realtime: ProductionRealtimeConfig | null;
@@ -59,6 +61,7 @@ export default function ProductionBoard({
   wall,
   canWork,
   canEdit,
+  isCell,
   showLocation,
   realtime,
   actions,
@@ -106,7 +109,7 @@ export default function ProductionBoard({
   const reported = useRef(new Set<string>());
   const openedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!canWork) return;
+    if (!isCell) return;
     const pending = cards
       .filter((card) => card.isNew && !reported.current.has(card.id))
       .map((card) => card.id);
@@ -119,7 +122,7 @@ export default function ProductionBoard({
       });
     }, PRODUCTION_REFRESH.seenDelayMs);
     return () => clearTimeout(timer);
-  }, [cards, date, canWork, actions, router]);
+  }, [cards, date, isCell, actions, router]);
 
   // Режим «на стіні» пам'ятає пристрій: після перезапуску планшет відкриє його знову.
   useEffect(() => {

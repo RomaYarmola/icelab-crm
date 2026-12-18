@@ -7,6 +7,7 @@ import { requireUser } from "@/server/auth";
 import { ValidationError } from "@/server/errors";
 import { readOptionalText, readText, runFormAction } from "@/server/form-state";
 import { updateOrder } from "@/server/orders";
+import { getLocationFilter } from "@/server/location-filter";
 import { autoStartProduction, markOrdersSeen } from "@/server/production";
 import { notifyOrderChange, notifyProductionChange } from "@/server/production-signal";
 import type { FormState } from "@/utils/formState";
@@ -32,12 +33,24 @@ function refresh() {
  * Екран відкрито: замовлення на сьогодні переходять у «У виробництві» (D72), а показані «нові»
  * позначаються побаченими (D65). Робить лише цех чи старший локації; для інших ролей дія нічого не
  * змінює. Повертає, скільки замовлень запущено й позначено. Екран викликає її після першого показу.
+ * Власник (D363) кличе її лише хрестиком «Нове ×» на картці: знімає «Нове» з цих замовлень, день не
+ * запускає, бо екран у нього відкритий не в цеху.
  */
 export async function openProductionScreenAction(input: {
   date: string;
   seenOrderIds: string[];
 }): Promise<ProductionOpenResult> {
   const actor = await requireUser();
+  if (actor.role === "owner") {
+    const ids = idList.safeParse(input.seenOrderIds);
+    if (!ids.success || ids.data.length === 0) return { status: "ok", started: 0, marked: 0 };
+    const marked = await markOrdersSeen(getDb(), actor, { date: input.date, orderIds: ids.data });
+    if (marked.marked > 0) {
+      refresh();
+      for (const id of ids.data) notifyOrderChange(getDb(), id);
+    }
+    return { status: "ok", started: 0, marked: marked.marked };
+  }
   if (actor.role !== "production" && actor.role !== "location_lead") {
     return { status: "ok", started: 0, marked: 0 };
   }
@@ -70,9 +83,19 @@ export async function markAllSeenAction(
   const date = readText(formData, "date");
   return runFormAction(
     async () => {
-      await markOrdersSeen(getDb(), actor, { date });
+      // Власник знімає «Нове» в локації, вибраній у шапці, або в усіх (D363).
+      const filter = actor.locationId ? null : await getLocationFilter();
+      await markOrdersSeen(getDb(), actor, {
+        date,
+        locationId: filter?.selectedId ?? undefined,
+      });
       refresh();
-      if (actor.locationId) notifyProductionChange([actor.locationId]);
+      const watched = actor.locationId
+        ? [actor.locationId]
+        : filter?.selectedId
+          ? [filter.selectedId]
+          : (filter?.options.map((option) => option.id) ?? []);
+      if (watched.length > 0) notifyProductionChange(watched);
     },
     { success: "Усі замовлення позначено побаченими." },
   );
