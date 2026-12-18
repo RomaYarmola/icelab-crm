@@ -46,7 +46,9 @@ export async function driverByTelegram(
     .select()
     .from(profiles)
     .where(and(eq(profiles.telegramUserId, telegramUserId), eq(profiles.isActive, true)));
-  if (!row || !canDeliverOrders(row.role) || !row.locationId) return null;
+  if (!row || !canDeliverOrders(row.role)) return null;
+  // Власник возить без локації (D360), решті ролей локація обов'язкова.
+  if (!row.locationId && row.role !== "owner") return null;
   return {
     id: row.id,
     email: null,
@@ -134,6 +136,24 @@ async function askCash(
       text: `Скільки готівки отримали?${due ? ` Очікується ${formatMoney(Number(due))}.` : ""} Напишіть суму в гривнях, наприклад 450.`,
     }),
   );
+}
+
+/**
+ * Чи це повідомлення для бота водія. Для власника роль водія другорядна (D360): лише `/today`,
+ * «Мої доставки» і відповідь у діалозі про готівку. Решта йде звичайним шляхом, як до D360.
+ */
+export async function isDriverMessage(
+  db: AnyPgDatabase,
+  driver: AppUser,
+  telegramUserId: number,
+  text: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (driver.role !== "owner") return true;
+  const command = /^\/(\w+)(?:@\w+)?/.exec(text)?.[1]?.toLowerCase();
+  if (command === "today" || text === "Мої доставки") return true;
+  const session = await getSession(db, telegramUserId, now);
+  return session?.state === CASH_STATE;
 }
 
 /** Особисте повідомлення від прив'язаного водія. Повертає, що зробили (для тестів і журналу). */

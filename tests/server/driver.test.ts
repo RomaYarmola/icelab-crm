@@ -243,6 +243,72 @@ describe("водій: доставки дня, «Доставив», готів�
     }
   });
 
+  it("власник теж возить (D360): без локації бачить і відмічає доставки всіх локацій", async () => {
+    const owner = { ...t.users.owner, locationId: null };
+    const here = await delivery();
+    const there = await delivery("confirmed", { locationId: t.otherLocation });
+    await transitionOrder(t.db, t.otherLead, there, "in_production");
+    await transitionOrder(t.db, t.otherLead, there, "packed");
+    const list = (await listDriverOrders(t.db, owner)).map((order) => order.id);
+    expect(list).toEqual(expect.arrayContaining([here, there]));
+    expect(await driverMarkDelivered(t.db, owner, there)).toMatchObject({ askCash: true });
+    await expect(driverRecordCash(t.db, owner, there, "100")).resolves.toBeTruthy();
+  });
+
+  it("власнику бот водія лише на /today і суму готівки; решта як раніше (D360)", async () => {
+    const OWNER_TG = 7002;
+    await t.db
+      .update(profiles)
+      .set({ telegramUserId: OWNER_TG })
+      .where(eq(profiles.id, t.users.owner.id));
+    const ownerSays = (text: string) =>
+      handleUpdate(
+        t.db,
+        {
+          update_id: 10,
+          message: {
+            message_id: 10,
+            chat: { id: OWNER_TG, type: "private" },
+            from: { id: OWNER_TG },
+            text,
+          },
+        },
+        deps,
+      );
+    const id = await delivery();
+
+    expect(await ownerSays("привіт")).toEqual({ kind: "ignored", reason: "особисте повідомлення" });
+    expect(sent.at(-1)!.text).toContain("Заявки приймаю в групі");
+    expect(await ownerSays("/start")).toEqual({ kind: "ignored", reason: "/start без коду" });
+
+    sent.length = 0;
+    await ownerSays("/today");
+    expect(sent.some((m) => m.text.includes("Хрещатик"))).toBe(true);
+
+    await handleUpdate(
+      t.db,
+      {
+        update_id: 11,
+        callback_query: {
+          id: "cb",
+          from: { id: OWNER_TG },
+          data: `drv:${id}:done`,
+          message: { message_id: 5, chat: { id: OWNER_TG } },
+        },
+      },
+      deps,
+    );
+    expect(sent.at(-1)!.text).toContain("Напишіть суму");
+    await ownerSays("2250");
+    expect(sent.at(-1)!.text).toContain("оплачене");
+    expect(await status(id)).toBe("closed");
+
+    await t.db
+      .update(profiles)
+      .set({ telegramUserId: null })
+      .where(eq(profiles.id, t.users.owner.id));
+  });
+
   it("виробництво не записує готівку з вебу, лише через бота", async () => {
     const id = await delivery();
     await expect(
@@ -255,6 +321,7 @@ describe("водій: доставки дня, «Доставив», готів�
     for (const [actor, expected] of [
       [t.users.production, true],
       [t.users.location_lead, true],
+      [t.users.owner, true],
       [t.users.manager, false],
       [t.users.accountant, false],
     ] as const) {

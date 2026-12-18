@@ -19,6 +19,7 @@ import { generatePassword, PASSWORDS_FILE, savePassword } from "./_user-password
 //   npm run user:create -- --email=roman@gmail.com --name="Роман" --role=owner
 //   npm run user:create -- --email=oleksii@gmail.com --name="Олексій" --role=manager --no-password
 //   npm run user:create -- --email=lead@example.com --name="Старший" --role=location_lead --location=kyiv
+//   npm run user:create -- --email=a@gmail.com --name="Ім'я" --role=owner --phone="099 000 00 00" --no-password
 //
 // У середовищі, відмінному від dev, потрібен ще прапорець --yes.
 
@@ -29,6 +30,7 @@ async function main() {
       name: { type: "string" },
       role: { type: "string" },
       location: { type: "string" },
+      phone: { type: "string" },
       "no-password": { type: "boolean", default: false },
       yes: { type: "boolean", default: false },
     },
@@ -67,6 +69,7 @@ async function main() {
     fullName: values.name,
     role: values.role as UserRole,
     locationId,
+    phone: values.phone ?? null,
   });
 
   console.log(`Створено: ${values.email}, роль ${profile.role} (середовище ${APP_ENV}).`);

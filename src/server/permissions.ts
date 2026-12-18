@@ -142,8 +142,16 @@ const BOOKKEEPER_EXTRA: Partial<Record<Resource, Access>> = {
   audit_log: R,
 };
 
-/** Ролі, що возять замовлення й користуються командами водія в боті (D241). */
-export const DELIVERY_ROLES: readonly UserRole[] = ["driver", "production", "location_lead"];
+/**
+ * Ролі, що возять замовлення й користуються командами водія в боті (D241). Власник теж возить
+ * (D360): без локації бачить доставки всіх локацій.
+ */
+export const DELIVERY_ROLES: readonly UserRole[] = [
+  "driver",
+  "production",
+  "location_lead",
+  "owner",
+];
 
 export const canDeliverOrders = (role: UserRole) => DELIVERY_ROLES.includes(role);
 

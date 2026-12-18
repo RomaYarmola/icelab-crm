@@ -41,12 +41,14 @@ export type DriverOrder = {
   canDeliver: boolean;
 };
 
-function assertDriver(actor: AppUser): string {
-  if (!canDeliverOrders(actor.role) || !actor.locationId) throw new ForbiddenError();
+/** Локація водія; `null` для власника без локації (D360): він возить по всіх локаціях. */
+function assertDriver(actor: AppUser): string | null {
+  if (!canDeliverOrders(actor.role)) throw new ForbiddenError();
+  if (!actor.locationId && actor.role !== "owner") throw new ForbiddenError();
   return actor.locationId;
 }
 
-/** Доставки дня для водія: його локація, спосіб «Власна доставка», дата `date` (за замовчуванням сьогодні). */
+/** Доставки дня для водія: його локація (власник без локації бачить усі), спосіб «Власна доставка», дата `date` (за замовчуванням сьогодні). */
 export async function listDriverOrders(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -66,7 +68,7 @@ export async function listDriverOrders(
     .leftJoin(clientAddresses, eq(clientAddresses.id, orders.addressId))
     .where(
       and(
-        eq(orders.locationId, locationId),
+        locationId ? eq(orders.locationId, locationId) : undefined,
         eq(orders.orderDate, date),
         eq(orders.deliveryMethod, "our_delivery"),
         inArray(orders.status, [...DRIVER_STATUSES]),
@@ -115,7 +117,7 @@ async function loadOwnDelivery(db: AnyPgDatabase, actor: AppUser, orderId: strin
   const locationId = assertDriver(actor);
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
   if (!order || order.deletedAt) throw new ValidationError("Замовлення не знайдено.");
-  if (order.locationId !== locationId) throw new ForbiddenError();
+  if (locationId && order.locationId !== locationId) throw new ForbiddenError();
   if (order.deliveryMethod !== "our_delivery") {
     throw new ValidationError("Це не власна доставка.");
   }
