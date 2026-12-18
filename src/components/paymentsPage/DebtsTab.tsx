@@ -1,9 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { cn } from "@/utils/cn";
 import { getInitial } from "@/utils/initials";
-import { DELIVERY_METHOD_LABELS, PAYMENT_KIND_INLINE_LABELS } from "@/constants/orders";
+import {
+  DELIVERY_METHOD_LABELS,
+  PAYMENT_KIND_INLINE_LABELS,
+  PAYMENT_KIND_LABELS,
+} from "@/constants/orders";
 import type { ClientDebt } from "@/server/payment-views";
+import {
+  countDebtFilters,
+  DEBT_PARAMS,
+  filterDebts,
+  hasDebtSearch,
+  readDebtFilters,
+} from "@/utils/debtFilters";
 import {
   amountField,
   buildDebtMessage,
@@ -28,6 +41,13 @@ import EmptyState from "../shared/emptyState/EmptyState";
 import Tag from "../shared/chips/Tag";
 import Text from "../shared/texts/Text";
 import Notification from "../shared/notification/Notification";
+import FiltersButton from "../shared/search/FiltersButton";
+import FilterSelect from "../shared/search/FilterSelect";
+import ListToolbar from "../shared/search/ListToolbar";
+import SearchField from "../shared/search/SearchField";
+import SlotPortal from "../shared/slot/SlotPortal";
+import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
+import DebtsTable from "./DebtsTable";
 import type { PaymentActions } from "./paymentTypes";
 
 interface DebtsTabProps {
@@ -39,13 +59,16 @@ interface DebtsTabProps {
 }
 
 /**
- * Вкладка «Борги» (ТЗ 6.10, D196, D197, D321): клієнти з відправленими, але не оплаченими
+ * Вкладка «Борги» (ТЗ 6.10, D196, D197, D321, D361): клієнти з відправленими, але не оплаченими
  * замовленнями (поріг у днях від відправки чи видачі). Угорі підсумок і порядок «за сумою / за
  * терміном», далі картки боржників. У вікні «Деталі» можна відзначити замовлення й отримати готове
  * повідомлення з сумою й номерами для призначення платежу: його копіюють у месенджер.
  */
 export default function DebtsTab({ debts, requisites, debtDays, createLinks }: DebtsTabProps) {
   const [sort, setSort] = useState<DebtSort>("sum");
+  // Як у «Замовленнях»: на комп'ютері картки чи таблиця, вибір пам'ятає пристрій; на телефоні картки.
+  const [view, setView] = useListView("debts", "cards");
+  const filters = readDebtFilters(useSearchParams());
   if (debts.length === 0) {
     return (
       <EmptyState
@@ -54,14 +77,17 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
       />
     );
   }
-  const total = debts.reduce((sum, debt) => sum + parseDecimal(debt.total), 0);
+  const shown = filterDebts(debts, filters);
+  const total = shown.reduce((sum, debt) => sum + parseDecimal(debt.total), 0);
+  const orderCount = shown.reduce((sum, debt) => sum + debt.orders.length, 0);
   // Сервер віддає від найбільшого боргу; «за терміном» від найстаршого неоплаченого замовлення.
-  const sorted = sort === "sum" ? debts : [...debts].sort((a, b) => oldestDays(b) - oldestDays(a));
+  const sorted = sort === "sum" ? shown : [...shown].sort((a, b) => oldestDays(b) - oldestDays(a));
   return (
     <div className="flex flex-col gap-4">
       <StatSummary
         items={[
-          { label: "Боржників", value: debts.length },
+          { label: "Боржників", value: shown.length },
+          { label: "Замовлень", value: orderCount },
           { label: "Разом борг", value: formatMoney(total) },
         ]}
       >
@@ -77,17 +103,101 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
         Відправлене чи видане замовлення, не оплачене {debtDays} дн. і більше, з будь-яким способом
         оплати.
       </Notification>
-      <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-        {sorted.map((debt) => (
-          <DebtCard
-            key={debt.clientId}
-            debt={debt}
-            requisites={requisites}
-            createLinks={createLinks}
-          />
-        ))}
-      </ul>
+      <ListToolbar
+        controlsId={DEBTS_CONTROLS_ID}
+        search={<SearchField label="Пошук боргів" placeholder="Клієнт, код або номер замовлення" />}
+        filters={<DebtFiltersButton debts={debts} activeCount={countDebtFilters(filters)} />}
+      />
+      <SlotPortal id={DEBTS_CONTROLS_ID}>
+        <ViewSwitch views={["cards", "table"]} value={view} onChange={setView} />
+      </SlotPortal>
+      {sorted.length === 0 ? (
+        <EmptyState
+          title="Нічого не знайдено"
+          description={
+            hasDebtSearch(filters)
+              ? "Спробуйте іншого клієнта чи номер або приберіть фільтри."
+              : undefined
+          }
+        />
+      ) : (
+        <>
+          {view === "table" ? (
+            <div className="hidden md:block">
+              <DebtsTable
+                debts={sorted}
+                details={(debt) => (
+                  <DebtDetailsButton
+                    debt={debt}
+                    requisites={requisites}
+                    createLinks={createLinks}
+                  />
+                )}
+              />
+            </div>
+          ) : null}
+          <ul
+            className={cn(
+              "grid gap-3 md:grid-cols-2 2xl:grid-cols-3",
+              view === "table" && "md:hidden",
+            )}
+          >
+            {sorted.map((debt) => (
+              <DebtCard
+                key={debt.clientId}
+                debt={debt}
+                requisites={requisites}
+                createLinks={createLinks}
+              />
+            ))}
+          </ul>
+        </>
+      )}
     </div>
+  );
+}
+
+/** Місце для перемикача вигляду в кінці рядка пошуку. */
+const DEBTS_CONTROLS_ID = "debts-list-controls";
+
+/**
+ * «Фільтри» боргів у вікні, як у «Замовленнях»: клієнт, спосіб оплати й доставка. У списках лише
+ * те, що є серед боргів: порожніх варіантів немає.
+ */
+function DebtFiltersButton({ debts, activeCount }: { debts: ClientDebt[]; activeCount: number }) {
+  const clients = [...debts]
+    .sort((a, b) => a.clientName.localeCompare(b.clientName, "uk"))
+    .map((debt) => ({ value: debt.clientId, label: `${debt.clientName} · ${debt.clientCode}` }));
+  const orders = debts.flatMap((debt) => debt.orders);
+  const paymentKinds = (Object.keys(PAYMENT_KIND_LABELS) as (keyof typeof PAYMENT_KIND_LABELS)[])
+    .filter((kind) => orders.some((order) => order.paymentKind === kind))
+    .map((kind) => ({ value: kind, label: PAYMENT_KIND_LABELS[kind] }));
+  const deliveryMethods = (
+    Object.keys(DELIVERY_METHOD_LABELS) as (keyof typeof DELIVERY_METHOD_LABELS)[]
+  )
+    .filter((method) => orders.some((order) => order.deliveryMethod === method))
+    .map((method) => ({ value: method, label: DELIVERY_METHOD_LABELS[method] }));
+  return (
+    <FiltersButton activeCount={activeCount}>
+      <FilterSelect
+        paramName={DEBT_PARAMS.client}
+        label="Клієнт"
+        allLabel="Усі клієнти"
+        options={clients}
+      />
+      <FilterSelect
+        paramName={DEBT_PARAMS.payment}
+        label="Спосіб оплати"
+        allLabel="Усі способи"
+        options={paymentKinds}
+      />
+      <FilterSelect
+        paramName={DEBT_PARAMS.delivery}
+        label="Спосіб доставки"
+        allLabel="Усі способи"
+        options={deliveryMethods}
+      />
+    </FiltersButton>
   );
 }
 
@@ -155,11 +265,26 @@ function DebtCard({
             {formatMoney(parseDecimal(debt.total))}
           </span>
         </div>
-        <ModalButton label="Деталі" title={`Борг: ${debt.clientName}`} buttonSize="sm">
-          <DebtDetails debt={debt} requisites={requisites} createLinks={createLinks} />
-        </ModalButton>
+        <DebtDetailsButton debt={debt} requisites={requisites} createLinks={createLinks} />
       </div>
     </Card>
+  );
+}
+
+/** Кнопка «Деталі» з вікном боргу: у картці й у рядку клієнта в таблиці. */
+function DebtDetailsButton({
+  debt,
+  requisites,
+  createLinks,
+}: {
+  debt: ClientDebt;
+  requisites: string | null;
+  createLinks: DebtsTabProps["createLinks"];
+}) {
+  return (
+    <ModalButton label="Деталі" title={`Борг: ${debt.clientName}`} buttonSize="sm">
+      <DebtDetails debt={debt} requisites={requisites} createLinks={createLinks} />
+    </ModalButton>
   );
 }
 

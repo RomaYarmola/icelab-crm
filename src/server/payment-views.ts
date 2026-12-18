@@ -7,7 +7,7 @@ import type { AnyPgDatabase } from "@/db/types";
 import type { PaymentParams } from "@/utils/paymentParams";
 import { toKopecks, kopecksToUah } from "./cash-rules";
 import { loadCashTolerance } from "./cash-settlement";
-import { type AppUser, requirePermission } from "./guards";
+import { type AppUser, locationScope, requirePermission } from "./guards";
 import { namesMatch, suggestOrders, type OrderSuggestion } from "./payment-rules";
 import { loadCandidates, orderPaymentProblem, numbersOfPayment } from "./payments";
 
@@ -401,14 +401,19 @@ const dayNumber = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
  * Борги (D196, D258): відправлені замовлення з будь-яким способом оплати без повної оплати, старші
  * за поріг днів від відправки (Нова Пошта) чи видачі (решта). Оплачене: зіставлені банківські платежі
  * й прийнята готівка (без сторнованої). Згруповані по клієнтах, найбільший борг першим.
+ *
+ * `locationId`: місто з вибору в шапці, лише його замовлення (`null`: усі). Роль з локацією бачить
+ * лише свою, як у «Зведенні».
  */
 export async function listDebts(
   db: AnyPgDatabase,
   actor: AppUser,
   now: Date = new Date(),
+  locationId: string | null = null,
 ): Promise<ClientDebt[]> {
   requirePermission(actor, "bank_payments", "read");
   const threshold = await loadDebtDays(db);
+  const scoped = locationScope(actor) ?? locationId;
   const rows = await db
     .select({
       id: orders.id,
@@ -424,7 +429,13 @@ export async function listDebts(
     })
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
-    .where(and(isNull(orders.deletedAt), eq(orders.status, "shipped")));
+    .where(
+      and(
+        isNull(orders.deletedAt),
+        eq(orders.status, "shipped"),
+        ...(scoped ? [eq(orders.locationId, scoped)] : []),
+      ),
+    );
   if (rows.length === 0) return [];
   const orderIds = rows.map((row) => row.id);
   const bankPaid = await db
