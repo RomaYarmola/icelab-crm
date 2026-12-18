@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -14,7 +15,7 @@ import {
 import { kg, money, pk, restrict, timestamps } from "./_common";
 import { integrationService, npPayer, shipmentStatus } from "./enums";
 import { orders } from "./orders";
-import { locations } from "./reference";
+import { locations, profiles } from "./reference";
 
 /**
  * Нова Пошта (B10, ТЗ 4.5 і 8.4). Копії довідників міст і відділень, накладні (ТТН) і журнал
@@ -78,6 +79,35 @@ export const npWarehouses = pgTable(
 ).enableRLS();
 
 /**
+ * Реєстр відправлень Нової Пошти (D366): кілька ТТН одного дня й однієї точки відправки, які
+ * передають у відділення разом. Сам реєстр живе в Новій Пошті (`ScanSheet`), тут його номер і
+ * посилання для друку. ТТН реєстру позначені в `shipments.scan_sheet_id`.
+ */
+export const npScanSheets = pgTable(
+  "np_scan_sheets",
+  {
+    id: pk(),
+    locationId: uuid("location_id")
+      .notNull()
+      .references(() => locations.id, restrict),
+    npRef: text("np_ref").notNull().unique(),
+    /** Номер реєстру Нової Пошти, наприклад «105-81933807». */
+    number: text("number").notNull(),
+    /** День накладних, з якого зібрано реєстр. */
+    shipDate: date("ship_date").notNull(),
+    documentsCount: integer("documents_count").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, restrict),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("np_scan_sheets_ship_date_idx").on(t.shipDate, t.locationId),
+    index("np_scan_sheets_location_id_idx").on(t.locationId),
+    index("np_scan_sheets_created_by_idx").on(t.createdBy),
+    check("np_scan_sheets_documents_ok", sql`${t.documentsCount} >= 1`),
+  ],
+).enableRLS();
+
+/**
  * Накладна Нової Пошти на замовлення (ТЗ 4.5 і 5.4). Одне замовлення має не більше однієї ТТН.
  * `request_payload` і `response_payload` зберігаються без ключа, для розбору помилок.
  */
@@ -109,6 +139,8 @@ export const shipments = pgTable(
     createdInNpAt: timestamp("created_in_np_at", { withTimezone: true }),
     lastTrackedAt: timestamp("last_tracked_at", { withTimezone: true }),
     errorText: text("error_text"),
+    /** Реєстр відправлень, у який увійшла ТТН (D366); порожньо, доки не ввійшла. */
+    scanSheetId: uuid("scan_sheet_id").references(() => npScanSheets.id, { onDelete: "set null" }),
     requestPayload: jsonb("request_payload"),
     responsePayload: jsonb("response_payload"),
     ...timestamps,
@@ -116,6 +148,7 @@ export const shipments = pgTable(
   (t) => [
     index("shipments_location_id_idx").on(t.locationId),
     index("shipments_status_tracked_idx").on(t.status, t.lastTrackedAt),
+    index("shipments_scan_sheet_id_idx").on(t.scanSheetId),
     uniqueIndex("shipments_np_ref_key")
       .on(t.npRef)
       .where(sql`${t.npRef} is not null`),

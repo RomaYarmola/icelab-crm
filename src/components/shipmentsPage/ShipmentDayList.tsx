@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ShipmentStepResult } from "@/app/(app)/shipments/actions";
+import type { ScanSheetView } from "@/server/np/scan-sheets";
 import type { ShipmentDayRow } from "@/server/np/shipment-day";
+import ButtonLink from "../shared/buttons/ButtonLink";
+import ListIcon from "../shared/icons/ListIcon";
 import MainButton from "../shared/buttons/MainButton";
 import CheckboxMark from "../shared/customizedInput/CheckboxMark";
 import ParcelIcon from "../shared/icons/ParcelIcon";
@@ -36,6 +39,18 @@ const CONCURRENCY = 2;
 interface ShipmentDayListProps {
   rows: ShipmentDayRow[];
   actions: ShipmentDayActions;
+  /** День екрана: з нього збирається реєстр відправлень (D366). */
+  date: string;
+  /** Реєстри відправлень цього дня (D366). */
+  scanSheets?: ScanSheetView[];
+}
+
+/** Завантажує PDF реєстру файлом, без нової вкладки (D320). */
+function downloadScanSheet(id: string) {
+  const link = document.createElement("a");
+  link.href = `/api/scan-sheets/${id}/pdf`;
+  link.download = "";
+  link.click();
 }
 
 /**
@@ -45,7 +60,12 @@ interface ShipmentDayListProps {
  * (D321); у вікні результату «Стікери одним PDF». Рядок, де ТТН не створиться, має мітку «Потрібна
  * дія» й кнопку «Виправити»: у вікні пояснення, «Дані отримувача» й «Підібрати адресу» (D343).
  */
-export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps) {
+export default function ShipmentDayList({
+  rows,
+  actions,
+  date,
+  scanSheets = [],
+}: ShipmentDayListProps) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isRunning, setIsRunning] = useState(false);
@@ -59,7 +79,16 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
     | { status: "error"; message: string }
   >({ status: "idle" });
 
+  const [scanSheetState, setScanSheetState] = useState<
+    | { status: "idle" }
+    | { status: "loading" }
+    | { status: "done"; numbers: string[]; errors: string[] }
+    | { status: "error"; message: string }
+  >({ status: "idle" });
+
   const selectable = rows.filter((row) => row.selectable);
+  // ТТН для нового реєстру (D366): створені, ще не передані й без реєстру.
+  const scanSheetReady = rows.filter((row) => row.shipment?.readyForScanSheet).length;
   const byId = new Map(rows.map((row) => [row.orderId, row]));
   // Накладні, для яких можна завантажити стікер: уже створені (з бази) і щойно створені.
   const stickerIds = [
@@ -146,6 +175,30 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
         status: "error",
         message:
           error instanceof Error && error.message ? error.message : "Не вдалося зібрати стікери.",
+      });
+    }
+  }
+
+  async function createScanSheets() {
+    if (!actions.createScanSheets) return;
+    setScanSheetState({ status: "loading" });
+    try {
+      const result = await actions.createScanSheets(date);
+      if (!result.ok) {
+        setScanSheetState({ status: "error", message: result.message });
+        return;
+      }
+      result.created.forEach((sheet) => downloadScanSheet(sheet.id));
+      setScanSheetState({
+        status: "done",
+        numbers: result.created.map((sheet) => sheet.number),
+        errors: result.errors,
+      });
+      router.refresh();
+    } catch {
+      setScanSheetState({
+        status: "error",
+        message: "Немає зв'язку із сервером. Спробуйте ще раз.",
       });
     }
   }
@@ -247,6 +300,20 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
           >
             {`Стікери одним PDF (${stickerIds.length})`}
           </MainButton>
+          {actions.createScanSheets && scanSheetReady > 0 ? (
+            <MainButton
+              variant="outline"
+              size="sm"
+              fullWidth={false}
+              icon={<ListIcon className="size-4" />}
+              disabled={isRunning || scanSheetState.status === "loading"}
+              isLoading={scanSheetState.status === "loading"}
+              loadingText="Створюємо реєстр…"
+              onClick={createScanSheets}
+            >
+              {`Створити реєстр (${scanSheetReady})`}
+            </MainButton>
+          ) : null}
           <div
             id={SHIPMENTS_CONTROLS_ID}
             className="flex items-center empty:hidden max-md:hidden"
@@ -255,6 +322,23 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
       </div>
       {stickerState.status === "error" ? (
         <Notification variant="error">{stickerState.message}</Notification>
+      ) : null}
+      {scanSheetState.status === "error" ? (
+        <Notification variant="error">{scanSheetState.message}</Notification>
+      ) : null}
+      {scanSheetState.status === "done" ? (
+        <Notification variant={scanSheetState.errors.length > 0 ? "warning" : "success"}>
+          {scanSheetState.numbers.length > 0
+            ? `Реєстр ${scanSheetState.numbers.map((number) => `№ ${number}`).join(", ")} створено, PDF у завантаженнях.`
+            : "Реєстр не створено."}
+          {scanSheetState.errors.length > 0 ? (
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+              {scanSheetState.errors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          ) : null}
+        </Notification>
       ) : null}
 
       <Modal
@@ -447,6 +531,9 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
                   ? [
                       <span key="ttn">
                         ТТН <b className="font-semibold text-navy">{ttn}</b>
+                        {row.shipment?.scanSheetNumber
+                          ? ` · реєстр № ${row.shipment.scanSheetNumber}`
+                          : null}
                       </span>,
                     ]
                   : []),
@@ -513,6 +600,35 @@ export default function ShipmentDayList({ rows, actions }: ShipmentDayListProps)
           );
         })}
       </RowList>
+
+      {scanSheets.length > 0 ? (
+        <RowList
+          label="Реєстри відправлень"
+          storageKey="scan-sheets"
+          isSwitchHidden
+          heading={<Text variant="label">Реєстри відправлень</Text>}
+        >
+          {scanSheets.map((sheet) => (
+            <RowItem
+              key={sheet.id}
+              avatar={<ListIcon className="size-4.5" />}
+              title={`Реєстр № ${sheet.number}`}
+              lines={[`${sheet.locationName} · ${sheet.documentsCount} ТТН`]}
+              action={
+                <ButtonLink
+                  href={`/api/scan-sheets/${sheet.id}/pdf`}
+                  isExternal
+                  variant="outline"
+                  size="sm"
+                  icon={<DownloadIcon className="size-4" />}
+                >
+                  PDF
+                </ButtonLink>
+              }
+            />
+          ))}
+        </RowList>
+      ) : null}
     </div>
   );
 }

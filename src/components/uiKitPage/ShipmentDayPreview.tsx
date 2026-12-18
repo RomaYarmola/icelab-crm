@@ -51,6 +51,8 @@ const ROWS: ShipmentDayRow[] = [
       statusLabel: "Створена",
       ttnNumber: "20450000000001",
       errorText: null,
+      scanSheetNumber: null,
+      readyForScanSheet: true,
     },
   }),
 ];

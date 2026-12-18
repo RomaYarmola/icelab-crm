@@ -6,6 +6,7 @@ import {
   clientOwnBoxes,
   clients,
   locations,
+  npScanSheets,
   orders,
   shipments,
 } from "@/db/schema";
@@ -58,6 +59,10 @@ export type ShipmentDayRow = {
     statusLabel: string;
     ttnNumber: string | null;
     errorText: string | null;
+    /** Номер реєстру відправлень, у який увійшла ТТН (D366). */
+    scanSheetNumber: string | null;
+    /** ТТН можна взяти в новий реєстр: створена, ще не передана й без реєстру (D366). */
+    readyForScanSheet: boolean;
   } | null;
   /** Можна вибрати галочкою: накладної ще немає (чи була помилка) і блокерів немає. */
   selectable: boolean;
@@ -90,6 +95,7 @@ export async function listShipmentDay(
       locationName: locations.name,
       address: clientAddresses,
       shipment: shipments,
+      scanSheetNumber: npScanSheets.number,
       boxType: {
         emptyWeightKg: boxTypes.emptyWeightKg,
         heightMm: boxTypes.heightMm,
@@ -108,6 +114,7 @@ export async function listShipmentDay(
     .innerJoin(locations, eq(locations.id, orders.locationId))
     .leftJoin(clientAddresses, eq(clientAddresses.id, orders.addressId))
     .leftJoin(shipments, eq(shipments.orderId, orders.id))
+    .leftJoin(npScanSheets, eq(npScanSheets.id, shipments.scanSheetId))
     .leftJoin(boxTypes, eq(boxTypes.id, orders.boxTypeId))
     .leftJoin(clientOwnBoxes, eq(clientOwnBoxes.id, orders.clientOwnBoxId))
     .where(
@@ -141,80 +148,96 @@ export async function listShipmentDay(
 
   return {
     date,
-    rows: rows.map(({ order, clientName, locationName, address, shipment, boxType, ownBox }) => {
-      const hasTtn = Boolean(shipment?.npRef);
-      const blockers = hasTtn
-        ? []
-        : shipmentBlockers({
-            order: {
-              status: order.status,
-              deliveryMethod: order.deliveryMethod,
-              npDeliveryKind: order.npDeliveryKind,
-              recipientName: order.recipientName,
-              recipientPhone: order.recipientPhone,
-              kgToProduce: order.kgToProduce,
-              boxCount: order.boxCount,
-              total: order.total,
-            },
-            address: address
-              ? {
-                  kind: address.kind,
-                  isResolved: address.isResolved,
-                  npCityRef: address.npCityRef,
-                  npWarehouseRef: address.npWarehouseRef,
-                  npStreetRef: address.npStreetRef,
-                  building: address.building,
-                }
-              : null,
-            senderReady: senderReady.get(order.locationId) ?? false,
-            hasActiveShipment: false,
-          });
-      const spec = boxSpec(order.clientOwnBoxId ? ownBox : null, boxType);
-      const params = shipmentParams({
-        kgToProduce: order.kgToProduce,
-        boxCount: order.boxCount,
-        emptyWeightKg: spec.emptyWeightKg,
-        defaultEmptyKg,
-        dimensions: spec.dimensions,
-        lines: boxLinesForShipment(lineViews.get(order.id) ?? []),
-      });
-      return {
-        orderId: order.id,
-        number: order.number,
-        clientId: order.clientId,
+    rows: rows.map(
+      ({
+        order,
         clientName,
         locationName,
-        status: order.status,
-        recipient: [order.recipientName, order.recipientPhone].filter(Boolean).join(", "),
-        recipientName: order.recipientName,
-        recipientPhone: order.recipientPhone,
-        needsPhone: !hasTtn && !normalizeNpPhone(order.recipientPhone),
-        addressText:
-          [
-            address?.cityText,
-            address?.npWarehouseNumber ? `відділення № ${address.npWarehouseNumber}` : null,
-            address?.addressText,
-          ]
-            .filter(Boolean)
-            .join(", ") || "Адреса не вказана",
-        // Створена ТТН показує вагу, з якою її створено (могла бути зменшена до ліміту, D355).
-        weightKg: hasTtn && shipment?.weightKg ? Number(shipment.weightKg) : params.weightKg,
-        weightLimited:
-          hasTtn && shipment?.weightKg ? Number(shipment.weightKg) < params.weightKg : false,
-        seats: params.seats,
-        blockers,
-        needsAddress: Boolean(address && !address.isResolved),
-        shipment: shipment
-          ? {
-              id: shipment.id,
-              status: shipment.status,
-              statusLabel: SHIPMENT_STATUS_LABELS[shipment.status],
-              ttnNumber: shipment.ttnNumber,
-              errorText: shipment.errorText,
-            }
-          : null,
-        selectable: !hasTtn && blockers.length === 0,
-      };
-    }),
+        address,
+        shipment,
+        scanSheetNumber,
+        boxType,
+        ownBox,
+      }) => {
+        const hasTtn = Boolean(shipment?.npRef);
+        const blockers = hasTtn
+          ? []
+          : shipmentBlockers({
+              order: {
+                status: order.status,
+                deliveryMethod: order.deliveryMethod,
+                npDeliveryKind: order.npDeliveryKind,
+                recipientName: order.recipientName,
+                recipientPhone: order.recipientPhone,
+                kgToProduce: order.kgToProduce,
+                boxCount: order.boxCount,
+                total: order.total,
+              },
+              address: address
+                ? {
+                    kind: address.kind,
+                    isResolved: address.isResolved,
+                    npCityRef: address.npCityRef,
+                    npWarehouseRef: address.npWarehouseRef,
+                    npStreetRef: address.npStreetRef,
+                    building: address.building,
+                  }
+                : null,
+              senderReady: senderReady.get(order.locationId) ?? false,
+              hasActiveShipment: false,
+            });
+        const spec = boxSpec(order.clientOwnBoxId ? ownBox : null, boxType);
+        const params = shipmentParams({
+          kgToProduce: order.kgToProduce,
+          boxCount: order.boxCount,
+          emptyWeightKg: spec.emptyWeightKg,
+          defaultEmptyKg,
+          dimensions: spec.dimensions,
+          lines: boxLinesForShipment(lineViews.get(order.id) ?? []),
+        });
+        return {
+          orderId: order.id,
+          number: order.number,
+          clientId: order.clientId,
+          clientName,
+          locationName,
+          status: order.status,
+          recipient: [order.recipientName, order.recipientPhone].filter(Boolean).join(", "),
+          recipientName: order.recipientName,
+          recipientPhone: order.recipientPhone,
+          needsPhone: !hasTtn && !normalizeNpPhone(order.recipientPhone),
+          addressText:
+            [
+              address?.cityText,
+              address?.npWarehouseNumber ? `відділення № ${address.npWarehouseNumber}` : null,
+              address?.addressText,
+            ]
+              .filter(Boolean)
+              .join(", ") || "Адреса не вказана",
+          // Створена ТТН показує вагу, з якою її створено (могла бути зменшена до ліміту, D355).
+          weightKg: hasTtn && shipment?.weightKg ? Number(shipment.weightKg) : params.weightKg,
+          weightLimited:
+            hasTtn && shipment?.weightKg ? Number(shipment.weightKg) < params.weightKg : false,
+          seats: params.seats,
+          blockers,
+          needsAddress: Boolean(address && !address.isResolved),
+          shipment: shipment
+            ? {
+                id: shipment.id,
+                status: shipment.status,
+                statusLabel: SHIPMENT_STATUS_LABELS[shipment.status],
+                ttnNumber: shipment.ttnNumber,
+                errorText: shipment.errorText,
+                scanSheetNumber,
+                readyForScanSheet:
+                  shipment.status === "created" &&
+                  Boolean(shipment.npRef && shipment.ttnNumber) &&
+                  !shipment.scanSheetId,
+              }
+            : null,
+          selectable: !hasTtn && blockers.length === 0,
+        };
+      },
+    ),
   };
 }

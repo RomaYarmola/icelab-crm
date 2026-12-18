@@ -540,6 +540,14 @@ async function loadSubjects(db: AnyPgDatabase, rows: AuditRow[]): Promise<Map<st
         subjects.set(row.id, { text: ttn ? `ТТН ${ttn}` : "Накладна Нової Пошти", href: null });
         break;
       }
+      case "np_scan_sheets": {
+        const number = valueOf(diff, "number");
+        subjects.set(row.id, {
+          text: number ? `Реєстр відправлень ${number}` : "Реєстр відправлень",
+          href: null,
+        });
+        break;
+      }
       case "exports": {
         const file = valueOf(diff, "file_name");
         subjects.set(row.id, { text: file ? `Файл ${file}` : "Експорт у Excel", href: null });
