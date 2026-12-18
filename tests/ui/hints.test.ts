@@ -127,10 +127,10 @@ describe("підказки збігаються з кодом", () => {
 
 describe("які пункти бачить користувач", () => {
   const production = SCREEN_HINTS.production;
-  const terms = (access: { work?: boolean; edit?: boolean }) =>
+  const terms = (access: { work?: boolean; edit?: boolean; wall?: boolean }) =>
     visibleHintItems(production, access).map((item) => item.term);
 
-  it("власник і менеджер (лише дивляться) бачать лише загальні пункти", () => {
+  it("менеджер (лише дивиться) бачить лише загальні пункти", () => {
     expect(terms({})).toEqual(["Нове", "Оновлення і звук"]);
   });
 
@@ -138,8 +138,8 @@ describe("які пункти бачить користувач", () => {
     expect(terms({ work: true })).toEqual(["Нове", "Розпочати", "Готово", "Оновлення і звук"]);
   });
 
-  it("старший локації бачить усе", () => {
-    expect(terms({ work: true, edit: true })).toHaveLength(production.items.length);
+  it("старший локації й власник (D363) бачать усе", () => {
+    expect(terms({ work: true, edit: true, wall: true })).toHaveLength(production.items.length);
   });
 });
 
@@ -160,7 +160,7 @@ describe("підказки стоять на своїх екранах", () => {
       source.indexOf('return (\n    <div className="flex flex-col gap-5">'),
     );
     expect(wallBranch).not.toContain("ScreenHint");
-    expect(source).toContain("access={{ work: canWork, edit: canEdit }}");
+    expect(source).toContain("access={{ work: canWork, edit: canEdit, wall: canUseWall }}");
   });
 
   it("форма замовлення пояснює «Продано» і «Виготовити», історії мають пояснення, експорт каже, що потрапить у файл", () => {

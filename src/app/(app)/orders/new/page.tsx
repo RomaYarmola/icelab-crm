@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
   clientAddressesAction,
+  clientContactAction,
   clientRentPriceAction,
   clientOwnBoxesAction,
   createOrderAction,
@@ -96,6 +97,7 @@ export default async function NewOrderPage({
         submit: createOrderAction,
         searchClients: searchClientsForOrderAction,
         clientAddresses: clientAddressesAction,
+        clientContact: clientContactAction,
         clientRentPrice: clientRentPriceAction,
         clientOwnBoxes: clientOwnBoxesAction,
         pricing: orderPricingAction,

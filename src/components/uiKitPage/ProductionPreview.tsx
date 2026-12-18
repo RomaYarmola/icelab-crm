@@ -127,13 +127,17 @@ interface ProductionPreviewProps {
 
 export default function ProductionPreview({ role, screen, actions }: ProductionPreviewProps) {
   const isLead = role === "location_lead";
+  const isOwner = role === "owner";
+  const isCell = isLead || role === "production";
   return (
     <ProductionPageContent
       queue={queueFor(screen)}
       today={TODAY}
-      wall={screen === "production-wall" && isLead}
-      canWork={isLead || role === "production"}
-      canEdit={isLead}
+      wall={screen === "production-wall" && (isLead || isOwner)}
+      canWork={isCell || isOwner}
+      canEdit={isLead || isOwner}
+      isCell={isCell}
+      canUseWall={isLead || isOwner}
       locationLabel="Київ"
       realtime={null}
       actions={actions}

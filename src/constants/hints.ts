@@ -9,8 +9,11 @@
 export type HintItem = {
   term: string;
   text: string;
-  /** Показати лише тим, хто може працювати (`work`: «Розпочати», «Готово») чи правити (`edit`: старший локації). */
-  for?: "work" | "edit";
+  /**
+   * Показати лише тим, хто може працювати (`work`: «Розпочати», «Готово»), правити (`edit`: старший
+   * локації й власник) чи вмикати режим «на стіні» (`wall`: старший локації й власник).
+   */
+  for?: "work" | "edit" | "wall";
 };
 
 export type ScreenHintData = {
@@ -170,18 +173,18 @@ export const SCREEN_HINTS = {
       },
       {
         term: "Змінити кг чи коментар",
-        text: "Старший локації може виправити кількість чи коментар. Зміна лишається в історії замовлення.",
+        text: "Старший локації чи власник може виправити кількість чи коментар. Зміна лишається в історії замовлення.",
         for: "edit",
       },
       {
         term: "Повернути в роботу",
-        text: "Якщо «Готово» натиснули помилково, старший локації повертає замовлення в роботу й вказує причину.",
+        text: "Якщо «Готово» натиснули помилково, старший локації чи власник повертає замовлення в роботу й вказує причину.",
         for: "edit",
       },
       {
         term: "На стіну",
-        text: "Старший локації вмикає режим для великого екрана: без кнопок, лише перегляд, екран не гасне.",
-        for: "edit",
+        text: "Старший локації чи власник вмикає режим для великого екрана: без кнопок, лише перегляд, екран не гасне.",
+        for: "wall",
       },
       {
         term: "Оновлення і звук",
@@ -271,9 +274,11 @@ export const INLINE_HINTS = {
 /** Пункти підказки для того, хто дивиться: ті, що без обмежень, плюс дозволені за правами. */
 export function visibleHintItems(
   hint: ScreenHintData,
-  access: { work?: boolean; edit?: boolean } = {},
+  access: { work?: boolean; edit?: boolean; wall?: boolean } = {},
 ): HintItem[] {
-  return hint.items.filter(
-    (item) => !item.for || (item.for === "work" ? access.work || access.edit : access.edit),
-  );
+  return hint.items.filter((item) => {
+    if (!item.for) return true;
+    if (item.for === "work") return access.work || access.edit;
+    return item.for === "wall" ? access.wall : access.edit;
+  });
 }

@@ -9,7 +9,7 @@ import ModalButton from "../modal/ModalButton";
 interface ScreenHintProps {
   hint: ScreenHintData;
   /** Що користувач може на цьому екрані: від цього залежить, які пункти показуємо. */
-  access?: { work?: boolean; edit?: boolean };
+  access?: { work?: boolean; edit?: boolean; wall?: boolean };
   /**
    * `header`: значок «?» у шапці сторінки, що відкриває пункти у вікні (D323), як у прототипі.
    * `inline`: розкривний рядок на сторінці (у вікнах і там, де шапки немає).
