@@ -20,7 +20,7 @@ import { transitionOrder } from "@/server/order-status";
 import { updateOrder } from "@/server/orders";
 import { changeDefaultPrice } from "@/server/prices";
 import { isoWeekday, previousWeek, scheduleDates } from "@/utils/schedule";
-import { makeClient } from "../db/helpers";
+import { makeClient, makeLocation } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 /** Понеділок 14.12.2026, полудень за Києвом. */
@@ -229,7 +229,7 @@ describe("графіки замовлень (D292)", () => {
     const [first] = await scheduled();
     const [card] = await t.db.select().from(clients).where(eq(clients.id, clientId));
     const dictionaries = await loadDictionaries(t.db);
-    const draftFor = async (date: string) =>
+    const draftFor = async (date: string, locationId = t.location) =>
       (
         await buildDraft(
           t.db,
@@ -255,7 +255,7 @@ describe("графіки замовлень (D292)", () => {
             comment: null,
             unclear: ["Щось інше"],
           },
-          { locationId: t.location, messageDay: MONDAY, dictionaries },
+          { locationId, messageDay: MONDAY, dictionaries },
         )
       ).unclear;
 
@@ -264,6 +264,9 @@ describe("графіки замовлень (D292)", () => {
       `За графіком на 16.12.2026 вже є замовлення № ${first!.number} (40 кг): якщо це коригування, змініть його, а цю чернетку відхиліть.`,
     );
     expect(notes).toContain("Щось інше");
+    // Заявка того ж клієнта в іншій локації з графіком цієї не пов'язана (D371).
+    const other = await makeLocation(t.db);
+    expect((await draftFor(DATES[0]!, other.id)).join(" ")).not.toContain("За графіком");
     // День без графіка й скасоване замовлення не попереджають.
     expect((await draftFor("2026-12-17")).join(" ")).not.toContain("За графіком");
     await transitionOrder(t.db, t.users.owner, first!.id, "cancelled", { note: "не треба" });
