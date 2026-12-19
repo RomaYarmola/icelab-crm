@@ -218,15 +218,22 @@ const SCHEDULED_NAMED = 5;
 
 /**
  * Заявка на день, де вже є замовлення за графіком, зазвичай коригування: без попередження менеджер
- * підтвердив би друге замовлення (D292). `null`, коли таких замовлень немає.
+ * підтвердив би друге замовлення (D292). Лише в локації заявки: замовлення клієнта в іншому місті
+ * з нею не пов'язане (D371). `null`, коли таких замовлень немає.
  */
-async function scheduledNote(db: AnyPgDatabase, clientId: string, date: string) {
+async function scheduledNote(
+  db: AnyPgDatabase,
+  clientId: string,
+  locationId: string,
+  date: string,
+) {
   const rows = await db
     .select({ number: orders.number, kgSold: orders.kgSold })
     .from(orders)
     .where(
       and(
         eq(orders.clientId, clientId),
+        eq(orders.locationId, locationId),
         eq(orders.orderDate, date),
         isNotNull(orders.scheduleId),
         isNull(orders.deletedAt),
@@ -593,7 +600,9 @@ export async function buildDraft(
       );
     }
   }
-  const scheduled = resolved ? await scheduledNote(db, resolved, orderDate) : null;
+  const scheduled = resolved
+    ? await scheduledNote(db, resolved, context.locationId, orderDate)
+    : null;
   // Першим пунктом: це важливіше за решту неясного.
   if (scheduled) unclear.unshift(scheduled);
   return { input, clientId, isPlaceholder, recognizedClientId: recognized, unclear };
