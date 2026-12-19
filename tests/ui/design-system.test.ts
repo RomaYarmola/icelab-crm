@@ -305,6 +305,9 @@ describe("курсор і фокус", () => {
     expect(modal).toContain("animate-sheet-in");
     expect(modal).toContain("md:animate-modal-in");
     expect(modal).toContain('aria-label="Закрити"');
+    // Вміст вікна з основою auto: з `flex-1` Safari на iPhone стискав його до нуля (D369).
+    expect(modal).toContain("min-h-0 flex-auto overflow-y-auto");
+    expect(modal).not.toContain("min-h-0 flex-1 overflow-y-auto");
     // «Ще» на телефоні відкриває саме це вікно з розділами картками.
     const bar = read("src/components/shared/navigation/BottomNav.tsx");
     expect(bar).toContain("<Modal isOpen={isMoreOpen}");
