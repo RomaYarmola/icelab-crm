@@ -111,7 +111,9 @@ export default function Modal({
           <CloseIcon className="size-5" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4.5">
+      {/* `flex-auto`, а не `flex-1`: висота вікна не задана, і Safari на iPhone рахував основу 0 і
+          стискав вміст до нуля, лишаючи від нижнього вікна саму шапку. `min-h-0` дає прокрутку. */}
+      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 py-4.5">
         {children}
       </div>
       {footer ? (
