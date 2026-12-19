@@ -303,6 +303,7 @@ export default function OrdersList({
             setNotice(null);
             setSelected([]);
           }}
+          onCancel={toggleSelecting}
         />
       ) : null}
     </div>

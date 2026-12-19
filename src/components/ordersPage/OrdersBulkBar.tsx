@@ -13,6 +13,8 @@ interface OrdersBulkBarProps {
   onAction: (to: string) => void;
   onSelectAll: () => void;
   onClear: () => void;
+  /** «Скасувати вибір» унизу панелі: вийти з режиму вибору, не гортаючи до кнопки вгорі (D370). */
+  onCancel: () => void;
 }
 
 /**
@@ -28,6 +30,7 @@ export default function OrdersBulkBar({
   onAction,
   onSelectAll,
   onClear,
+  onCancel,
 }: OrdersBulkBarProps) {
   const busy = runningTo !== null;
   return (
@@ -81,6 +84,15 @@ export default function OrdersBulkBar({
           Оберіть замовлення, щоб одним натисканням перевести їх на наступний крок.
         </Text>
       )}
+      <MainButton
+        variant="outline"
+        fullWidth={false}
+        className="w-full sm:w-auto sm:self-start"
+        onClick={onCancel}
+        disabled={busy}
+      >
+        Скасувати вибір
+      </MainButton>
     </div>
   );
 }
