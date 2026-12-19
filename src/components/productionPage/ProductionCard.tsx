@@ -74,6 +74,8 @@ export default function ProductionCard({
       ? card.deliveryPlace
       : withoutMethodName(method, card.deliveryPlace);
   const callHref = telHref(card.recipientPhone);
+  // Нова Пошта: посилка їде через відділення, маршрут до адреси отримувача не потрібен (D368).
+  const routeQuery = card.deliveryMethod === "np" ? null : card.mapQuery;
 
   // Рядки зі значками, як у прототипі (D325): спосіб і час, куди, тара, отримувач, бокси на продаж.
   const rows: { key: string; icon: ReactNode; content: ReactNode }[] = [
@@ -242,7 +244,7 @@ export default function ProductionCard({
         </div>
       ) : null}
 
-      {!wall && (callHref || card.mapQuery) ? (
+      {!wall && (callHref || routeQuery) ? (
         // Дві кнопки порівну на всю ширину, як у прототипі; «Карта» в меню «⋯» (D343).
         <div className="flex gap-2 *:flex-1">
           {callHref ? (
@@ -251,8 +253,8 @@ export default function ProductionCard({
               Подзвонити
             </a>
           ) : null}
-          {card.mapQuery ? (
-            <a href={mapRouteUrl(card.mapQuery)} className={outline}>
+          {routeQuery ? (
+            <a href={mapRouteUrl(routeQuery)} className={outline}>
               <TruckIcon className="size-4" />
               Маршрут
             </a>
