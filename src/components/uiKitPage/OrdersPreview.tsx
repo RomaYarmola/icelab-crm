@@ -235,6 +235,7 @@ const LIST_ROWS: [OrderStatus, string, string, string, Partial<OrderRow>][] = [
     {
       number: 3471,
       deliveryMethod: "pickup",
+      paymentKind: "cash",
       kgSold: "12.000",
       kgToProduce: "12.000",
       total: "900.00",
@@ -262,6 +263,12 @@ function listItems(role: UserRole): OrderListItem[] {
       orderRow(status, { id: `o${index + 1}`, ...overrides }),
       { clientCode: code, clientName: name, locationName: "Київ", iceTypeName: "16 мм" },
       role,
+      // Перше оплачене повністю, останнє частково: видно мітки про гроші (D295, D377).
+      index === 0
+        ? { amount: "2400.00", full: true }
+        : index === LIST_ROWS.length - 1
+          ? { amount: "500.00", full: false }
+          : undefined,
     ),
   );
 }

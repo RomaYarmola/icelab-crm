@@ -1,6 +1,7 @@
 import { loadBoxLineViews, ourBoxesNeeded } from "./order-boxes";
 import { loadBoxSales, loadWorkshopProducts } from "./order-products";
 import { loadIceLines } from "./order-ice";
+import { loadMoneyReceived, type MoneyReceived } from "./order-received";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { boxTypes, clientAddresses, clients, iceTypes, locations, orders } from "@/db/schema";
@@ -76,7 +77,12 @@ export type ProductionCard = {
   /** Скільки боксів потрібно видати (наша тара) і скільки вже відскановано (B9, D116). */
   boxesNeeded: number;
   boxesIssued: number;
+  /** Чи гроші вже є (D377): уся сума, частина чи нічого. Самих сум тут немає. */
+  settled: "full" | "partial" | null;
 };
+
+const settledOf = (received: MoneyReceived | undefined): ProductionCard["settled"] =>
+  received ? (received.full ? "full" : "partial") : null;
 
 export type ProductionQueue = {
   date: string;
@@ -163,6 +169,7 @@ export async function listProductionQueue(
       kgSold: orders.kgSold,
       kgToProduce: orders.kgToProduce,
       priceManual: orders.priceManual,
+      total: orders.total,
       boxTypeName: boxTypes.name,
       boxCount: orders.boxCount,
       boxOwnership: orders.boxOwnership,
@@ -203,6 +210,7 @@ export async function listProductionQueue(
     rows.map((row) => row.id),
   );
   const ice = await loadIceLines(db, rows);
+  const received = await loadMoneyReceived(db, rows);
   const cards: ProductionCard[] = rows.map((row) => ({
     id: row.id,
     number: row.number,
@@ -248,6 +256,7 @@ export async function listProductionQueue(
     recipientPhone: row.recipientPhone,
     boxesNeeded: ourBoxesNeeded(row.boxOwnership, row.boxCount, lineViews.get(row.id) ?? []),
     boxesIssued: issued.get(row.id) ?? 0,
+    settled: settledOf(received.get(row.id)),
     mapQuery: describeMapQuery({
       deliveryMethod: row.deliveryMethod,
       deliveryText: row.deliveryText,

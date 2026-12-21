@@ -4,6 +4,7 @@ import { formatMoney, formatNumber } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
 import { getCardClassName } from "../shared/cards/cardStyles";
 import StatusChip from "../shared/chips/StatusChip";
+import OrderMoneyMark from "./OrderMoneyMark";
 
 /**
  * Замовлення дня таблицею на телефоні (D346), як `.mtbl` у прототипі: у білій картці рядок на
@@ -38,6 +39,11 @@ export default function OrdersMobileTable({ orders }: { orders: OrderListItem[] 
                 ? formatMoney(parseDecimal(order.total))
                 : `№ ${order.number ?? "—"}`}
             </span>
+            {order.moneyReceived || order.payMark ? (
+              <span className="col-span-2 flex">
+                <OrderMoneyMark order={order} />
+              </span>
+            ) : null}
           </Link>
         </li>
       ))}

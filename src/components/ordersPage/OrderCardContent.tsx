@@ -16,7 +16,7 @@ import MainLink from "../shared/links/MainLink";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
-import MoneyReceivedNote from "./MoneyReceivedNote";
+import OrderMoneyMark from "./OrderMoneyMark";
 import type { OrderPaymentLinkResult } from "@/app/(app)/orders/payment-link-actions";
 import type { OrderPaymentLinkView } from "@/server/payment-links";
 import type { OrderCardActions } from "./orderActions";
@@ -136,9 +136,7 @@ export default function OrderCardContent({
           {" · "}
           {formatIsoDate(order.orderDate)}
         </Text>
-        {order.moneyReceived && order.total !== undefined ? (
-          <MoneyReceivedNote received={order.moneyReceived} total={order.total} />
-        ) : null}
+        <OrderMoneyMark order={order} />
       </section>
 
       {paymentLink ? (

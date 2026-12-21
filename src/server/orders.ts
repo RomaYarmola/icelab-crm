@@ -93,6 +93,7 @@ import { canDeleteDraft, editPolicy, suggestMarkupPercent } from "./order-rules"
 import {
   type OrderCardView,
   type OrderListItem,
+  seesPayMark,
   toOrderCardView,
   toOrderHistoryItem,
   toOrderListItem,
@@ -1617,12 +1618,13 @@ export async function listOrders(
     db,
     page.map((row) => row.order),
   );
-  const received = can(actor.role, "order_money", "read")
-    ? await loadMoneyReceived(
-        db,
-        page.map((row) => row.order),
-      )
-    : undefined;
+  const received =
+    can(actor.role, "order_money", "read") || seesPayMark(actor.role)
+      ? await loadMoneyReceived(
+          db,
+          page.map((row) => row.order),
+        )
+      : undefined;
   return {
     items: page.map(({ order, ...names }) =>
       toOrderListItem(
@@ -1685,7 +1687,8 @@ export async function getOrder(
 
   const boxLines = (await loadBoxLineViews(db, [id])).get(id) ?? [];
   const sawMoney = can(actor.role, "order_money", "read");
-  const received = sawMoney ? await loadMoneyReceived(db, [row.order]) : undefined;
+  const received =
+    sawMoney || seesPayMark(actor.role) ? await loadMoneyReceived(db, [row.order]) : undefined;
   const [items, history, changes] = await Promise.all([
     db
       .select()

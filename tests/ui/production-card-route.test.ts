@@ -43,6 +43,7 @@ function card(overrides: Partial<ProductionCardData>): ProductionCardData {
     mapQuery: "вул. Сагайдачного, 12, Київ",
     boxesNeeded: 0,
     boxesIssued: 0,
+    settled: null,
     iceLines: [],
     ...overrides,
   };

@@ -9,6 +9,7 @@ import type { AppUser } from "@/server/guards";
 import { transitionOrder } from "@/server/order-status";
 import { getOrder, listOrders } from "@/server/orders";
 import { matchPaymentManually } from "@/server/payments";
+import { listProductionQueue } from "@/server/production";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 describe("гроші вже є, а замовлення ще не «Оплачено» (D295)", () => {
@@ -144,7 +145,7 @@ describe("гроші вже є, а замовлення ще не «Оплаче
     expect(await listed(id)).not.toHaveProperty("moneyReceived");
   });
 
-  it("бачать лише ті, хто бачить суми: власник, менеджер, бухгалтер", async () => {
+  it("суми бачать лише власник, менеджер, бухгалтер; старший локації лише стан", async () => {
     const id = await confirmed();
     await bankPay(id, "500");
 
@@ -158,6 +159,51 @@ describe("гроші вже є, а замовлення ще не «Оплаче
     expect(item).not.toHaveProperty("moneyReceived");
     expect(view).not.toHaveProperty("moneyReceived");
     expect(findForbiddenFields([item, view], "location_lead")).toEqual([]);
+    expect(item.payMark).toEqual({ state: "partial", kind: "fop" });
+    expect(view.payMark).toEqual({ state: "partial", kind: "fop" });
+    expect(await listed(id)).not.toHaveProperty("payMark");
+  });
+
+  it("старший локації: не оплачено, частково й оплачено; сума лише для готівки (D377)", async () => {
+    const lead = t.users.location_lead;
+    const mark = async (id: string) => {
+      const inList = (await listed(id, lead)).payMark;
+      expect((await card(id, lead)).payMark).toEqual(inList);
+      return inList;
+    };
+
+    const fop = await confirmed("fop");
+    expect(await mark(fop)).toEqual({ state: "unpaid", kind: "fop" });
+    await bankPay(fop, "2250");
+    expect(await mark(fop)).toEqual({ state: "paid", kind: "fop" });
+
+    const cash = await confirmed("cash");
+    expect(await mark(cash)).toEqual({ state: "unpaid", kind: "cash", cashDue: "2250.00" });
+    await cashPay(cash, "1000");
+    expect(await mark(cash)).toEqual({ state: "partial", kind: "cash", cashDue: "1250.00" });
+
+    const { id: draft } = await t.create({ paymentKind: "fop" });
+    expect(await mark(draft)).toBeUndefined();
+    await t.db.update(orders).set({ status: "paid" }).where(eq(orders.id, fop));
+    expect(await mark(fop)).toBeUndefined();
+  });
+
+  it("екран цеху: лише «є / частково / немає», без сум (D377)", async () => {
+    const full = await confirmed("fop");
+    await bankPay(full, "2250");
+    const part = await confirmed("cash");
+    await cashPay(part, "1000");
+    const none = await confirmed("company");
+    const date = (await row(full)).orderDate;
+
+    const queue = await listProductionQueue(t.db, t.users.production, { date });
+    const settled = new Map(queue.cards.map((entry) => [entry.id, entry.settled]));
+    expect([settled.get(full), settled.get(part), settled.get(none)]).toEqual([
+      "full",
+      "partial",
+      null,
+    ]);
+    expect(JSON.stringify(queue)).not.toMatch(/2250|1000|1250|price|amount|total|cash|payment/i);
   });
 
   it("кількість запитів списку не росте з кількістю замовлень із грошима", async () => {
