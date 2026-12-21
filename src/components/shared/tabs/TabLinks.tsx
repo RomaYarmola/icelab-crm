@@ -17,7 +17,8 @@ interface TabLinksProps {
   /**
    * `plain`: вкладки за шириною підписів, активна на тлі `ice` (розділи сторінки). `primary`:
    * головні розділи екрана, активна з градієнтом бренду (замовлення, D317); за шириною підписів,
-   * як у прототипі (D324), а на телефоні на всю ширину порівну, щоб усі вкладки було видно (D346).
+   * як у прототипі (D324), а на телефоні на всю ширину, щоб усі вкладки було видно (D346). Вільне місце
+   * ділиться порівну між відступами, а не ширина між вкладками: довгий підпис не торкається країв (D376).
    */
   variant?: "plain" | "primary" | "side";
   className?: string;
@@ -61,7 +62,7 @@ export default function TabLinks({
         {items.map((item) => {
           const isActive = item.id === activeId;
           return (
-            <li key={item.id} className={cn(isPrimary && "max-md:flex-1")}>
+            <li key={item.id} className={cn(isPrimary && "max-md:flex-auto")}>
               <Link
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
@@ -70,7 +71,7 @@ export default function TabLinks({
                 className={cn(
                   // 36 px у білій «таблетці» з відступом 4 px; зону натискання `after` розширює до 44 px (ТЗ).
                   "relative flex h-9 items-center justify-center gap-2 rounded-full px-4 text-button whitespace-nowrap transition after:absolute after:inset-x-0 after:-inset-y-1 active:scale-[98%]",
-                  isPrimary && "h-10 max-md:gap-1 max-md:px-1 max-md:text-caption",
+                  isPrimary && "h-10 max-md:gap-1 max-md:px-1.5 max-md:text-small",
                   isSide && "h-11 justify-between rounded-field px-3.5",
                   isActive
                     ? isPrimary
