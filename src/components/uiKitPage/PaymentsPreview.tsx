@@ -9,6 +9,7 @@ export const PAYMENTS_PREVIEW_SCREENS = [
   "payments-queue",
   "payments-statement",
   "payments-debts",
+  "payments-debts-company",
   "payments-summary",
   "payments-import",
   "payments-bank",

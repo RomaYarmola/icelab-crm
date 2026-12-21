@@ -91,6 +91,12 @@ async function previewImportAction(): Promise<{ ok: false; error: string }> {
   return { ok: false, error: "Це лише перегляд: у каталозі імпорт вимкнено." };
 }
 
+/** Заглушка посилання з картки замовлення: вигадана адреса, сервіс не викликаємо. */
+async function previewOrderLinkAction() {
+  "use server";
+  return { url: "https://example.com/iban-qr/preview" };
+}
+
 /** Заглушка посилань на оплату: сервіс не викликаємо. */
 async function previewLinksAction() {
   "use server";
@@ -499,6 +505,7 @@ export default async function ShellPreviewPage({
           status={status}
           action={previewFormAction}
           loadMore={previewLoadMoreOrders}
+          linkAction={previewOrderLinkAction}
           formActions={{
             searchClients: previewSearchClients,
             clientAddresses: previewAddresses,

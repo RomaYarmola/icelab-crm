@@ -48,10 +48,10 @@ export default async function PaymentsPage({
   const user = await requirePageUser("payments");
   const params = parsePaymentParams(await searchParams);
   const db = getDb();
+  const isDebts = params.tab === "debts" || params.tab === "debts-company";
   const needsRequisites = params.tab === "debts" || params.tab === "bank";
   // Зведення й борги рахуються за містом з шапки.
-  const location =
-    params.tab === "summary" || params.tab === "debts" ? await getLocationFilter() : null;
+  const location = params.tab === "summary" || isDebts ? await getLocationFilter() : null;
   const month = params.month ?? todayIso().slice(0, 7);
   // Скільки в черзі, знаємо до її сторінки: після зіставлення останнього платежу на останній
   // сторінці показуємо попередню, а не порожню (D341).
@@ -61,7 +61,7 @@ export default async function PaymentsPage({
     await Promise.all([
       params.tab === "queue" ? listQueue(db, user, queuePage) : null,
       params.tab === "statement" ? listStatement(db, user, params) : null,
-      params.tab === "debts" ? listDebts(db, user, undefined, location?.selectedId ?? null) : null,
+      isDebts ? listDebts(db, user, undefined, location?.selectedId ?? null) : null,
       params.tab === "summary"
         ? getMonthSummary(db, user, { month, locationId: location?.selectedId })
         : null,

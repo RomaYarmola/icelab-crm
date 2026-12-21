@@ -56,6 +56,8 @@ interface DebtsTabProps {
   debtDays: number;
   /** Створення посилань сервісом; `null`: ключа немає чи роль не має права, лишається вручну. */
   createLinks: PaymentActions["createLinks"] | null;
+  /** Вкладка «Борги ТОВ» (D375): без посилань на оплату й реквізитів ФОП. */
+  isCompany?: boolean;
 }
 
 /**
@@ -64,7 +66,13 @@ interface DebtsTabProps {
  * терміном», далі картки боржників. У вікні «Деталі» можна відзначити замовлення й отримати готове
  * повідомлення з сумою й номерами для призначення платежу: його копіюють у месенджер.
  */
-export default function DebtsTab({ debts, requisites, debtDays, createLinks }: DebtsTabProps) {
+export default function DebtsTab({
+  debts,
+  requisites,
+  debtDays,
+  createLinks,
+  isCompany = false,
+}: DebtsTabProps) {
   const [sort, setSort] = useState<DebtSort>("sum");
   // Як у «Замовленнях»: на комп'ютері картки чи таблиця, вибір пам'ятає пристрій; на телефоні картки.
   const [view, setView] = useListView("debts", "cards");
@@ -72,8 +80,8 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
   if (debts.length === 0) {
     return (
       <EmptyState
-        title="Боргів немає"
-        description={`Тут клієнти, у яких відправлене замовлення не оплачене ${debtDays} дн. і більше, з будь-яким способом оплати.`}
+        title={isCompany ? "Боргів ТОВ немає" : "Боргів немає"}
+        description={`Тут клієнти, у яких відправлене замовлення не оплачене ${debtDays} дн. і більше${isCompany ? ", з оплатою на ТОВ." : ". Оплата на ТОВ у вкладці «Борги ТОВ»."}`}
       />
     );
   }
@@ -100,8 +108,8 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
         />
       </StatSummary>
       <Notification variant="info" title="Що вважається боргом">
-        Відправлене чи видане замовлення, не оплачене {debtDays} дн. і більше, з будь-яким способом
-        оплати.
+        Відправлене чи видане замовлення, не оплачене {debtDays} дн. і більше
+        {isCompany ? ", з оплатою на ТОВ." : ". Оплата на ТОВ у вкладці «Борги ТОВ»."}
       </Notification>
       <ListToolbar
         controlsId={DEBTS_CONTROLS_ID}
@@ -131,6 +139,7 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
                     debt={debt}
                     requisites={requisites}
                     createLinks={createLinks}
+                    isCompany={isCompany}
                   />
                 )}
               />
@@ -148,6 +157,7 @@ export default function DebtsTab({ debts, requisites, debtDays, createLinks }: D
                 debt={debt}
                 requisites={requisites}
                 createLinks={createLinks}
+                isCompany={isCompany}
               />
             ))}
           </ul>
@@ -185,12 +195,14 @@ function DebtFiltersButton({ debts, activeCount }: { debts: ClientDebt[]; active
         allLabel="Усі клієнти"
         options={clients}
       />
-      <FilterSelect
-        paramName={DEBT_PARAMS.payment}
-        label="Спосіб оплати"
-        allLabel="Усі способи"
-        options={paymentKinds}
-      />
+      {paymentKinds.length > 1 ? (
+        <FilterSelect
+          paramName={DEBT_PARAMS.payment}
+          label="Спосіб оплати"
+          allLabel="Усі способи"
+          options={paymentKinds}
+        />
+      ) : null}
       <FilterSelect
         paramName={DEBT_PARAMS.delivery}
         label="Спосіб доставки"
@@ -221,10 +233,12 @@ function DebtCard({
   debt,
   requisites,
   createLinks,
+  isCompany = false,
 }: {
   debt: ClientDebt;
   requisites: string | null;
   createLinks: DebtsTabProps["createLinks"];
+  isCompany?: boolean;
 }) {
   const days = oldestDays(debt);
   const hidden = debt.orders.length - VISIBLE_NUMBERS;
@@ -265,7 +279,12 @@ function DebtCard({
             {formatMoney(parseDecimal(debt.total))}
           </span>
         </div>
-        <DebtDetailsButton debt={debt} requisites={requisites} createLinks={createLinks} />
+        <DebtDetailsButton
+          debt={debt}
+          requisites={requisites}
+          createLinks={createLinks}
+          isCompany={isCompany}
+        />
       </div>
     </Card>
   );
@@ -276,14 +295,21 @@ function DebtDetailsButton({
   debt,
   requisites,
   createLinks,
+  isCompany = false,
 }: {
   debt: ClientDebt;
   requisites: string | null;
   createLinks: DebtsTabProps["createLinks"];
+  isCompany?: boolean;
 }) {
   return (
     <ModalButton label="Деталі" title={`Борг: ${debt.clientName}`} buttonSize="sm">
-      <DebtDetails debt={debt} requisites={requisites} createLinks={createLinks} />
+      <DebtDetails
+        debt={debt}
+        requisites={requisites}
+        createLinks={createLinks}
+        isCompany={isCompany}
+      />
     </ModalButton>
   );
 }
@@ -293,10 +319,12 @@ export function DebtDetails({
   debt,
   requisites,
   createLinks,
+  isCompany = false,
 }: {
   debt: ClientDebt;
   requisites: string | null;
   createLinks: DebtsTabProps["createLinks"];
+  isCompany?: boolean;
 }) {
   const [checked, setChecked] = useState<Set<string>>(
     () => new Set(debt.orders.map((order) => order.id)),
@@ -386,7 +414,7 @@ export function DebtDetails({
           {linkError ? <Notification variant="error">{linkError}</Notification> : null}
         </div>
       ) : null}
-      {groups.length > 0 ? (
+      {groups.length > 0 && !isCompany ? (
         <Disclosure
           variant="plain"
           summary={createLinks ? "Посилання вручну" : "Посилання на оплату (ibanoplata.com)"}

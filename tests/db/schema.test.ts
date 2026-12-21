@@ -47,6 +47,7 @@ const EXPECTED_TABLE_NAMES = [
   "order_boxes",
   "order_deposit_outcomes",
   "order_items",
+  "order_payment_links",
   "order_price_changes",
   "order_schedules",
   "order_sources",

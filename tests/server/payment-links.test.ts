@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { integrationLogs, orders, settings } from "@/db/schema";
+import { integrationLogs, orderPaymentLinks, orders, settings } from "@/db/schema";
 import { ForbiddenError } from "@/server/guards";
 import { createIbanInvoice, listIbanAccounts } from "@/server/ibanoplata/client";
 import { transitionOrder } from "@/server/order-status";
 import {
+  createOrderPaymentLink,
   createPaymentLinks,
+  getOrderPaymentLink,
   getPaymentLinkStatus,
   IBAN_ACCOUNT_KEY,
   setPaymentLinkAccount,
@@ -189,5 +191,80 @@ describe("посилання на оплату IBAN oplata (D239)", () => {
       ),
     ).rejects.toThrow("Борги змінились");
     expect(stub.requests).toHaveLength(0);
+  });
+});
+
+describe("посилання на оплату з картки замовлення (D375)", () => {
+  let t: OrderTestContext;
+  beforeAll(async () => {
+    t = await setupOrderTests();
+  });
+  afterAll(async () => {
+    await t.ctx.client.close();
+  });
+  const posts = (stub: ReturnType<typeof service>) =>
+    stub.requests.filter((request) => request.method === "POST");
+
+  it("чернетка ФОП: створює посилання один раз, на всю суму, з номером у призначенні", async () => {
+    const stub = service();
+    const { id } = await t.create({ paymentKind: "fop", kgSold: 10 });
+    const before = await getOrderPaymentLink(t.db, t.users.owner, id, true);
+    expect(before).toMatchObject({ remaining: "750.00", url: null });
+
+    const url = await createOrderPaymentLink(t.db, t.users.owner, id, stub.options);
+    expect(posts(stub)[0]!.body).toMatchObject({
+      amount: 750,
+      paymentPurpose: `Оплата за замовлення №${before!.number}`,
+    });
+    expect(await createOrderPaymentLink(t.db, t.users.owner, id, stub.options)).toBe(url);
+    expect(posts(stub)).toHaveLength(1);
+    expect((await getOrderPaymentLink(t.db, t.users.owner, id, true))!.url).toBe(url);
+  });
+
+  it("змінилась сума: старе посилання не показуємо, створюється нове", async () => {
+    const stub = service();
+    const { id } = await t.create({ paymentKind: "fop", kgSold: 10 });
+    const first = await createOrderPaymentLink(t.db, t.users.owner, id, stub.options);
+    await t.db.update(orders).set({ total: "900.00" }).where(eq(orders.id, id));
+    expect(await getOrderPaymentLink(t.db, t.users.owner, id, true)).toMatchObject({
+      remaining: "900.00",
+      url: null,
+    });
+    const second = await createOrderPaymentLink(t.db, t.users.owner, id, stub.options);
+    expect(second).not.toBe(first);
+    expect(posts(stub)[1]!.body).toMatchObject({ amount: 900 });
+  });
+
+  it("ТОВ, готівка, скасоване, без ключа чи без права: блоку немає", async () => {
+    for (const paymentKind of ["company", "cash"] as const) {
+      const { id } = await t.create({ paymentKind });
+      expect(await getOrderPaymentLink(t.db, t.users.owner, id, true)).toBeNull();
+      await expect(
+        createOrderPaymentLink(t.db, t.users.owner, id, service().options),
+      ).rejects.toThrow("не потрібне");
+    }
+    const { id } = await t.create({ paymentKind: "fop" });
+    expect(await getOrderPaymentLink(t.db, t.users.owner, id, false)).toBeNull();
+    expect(await getOrderPaymentLink(t.db, t.users.manager, id, true)).toBeNull();
+    await expect(
+      createOrderPaymentLink(t.db, t.users.manager, id, service().options),
+    ).rejects.toThrow(ForbiddenError);
+    await t.db
+      .update(orders)
+      .set({ status: "cancelled", cancelReason: "тест" })
+      .where(eq(orders.id, id));
+    expect(await getOrderPaymentLink(t.db, t.users.owner, id, true)).toBeNull();
+  });
+
+  it("помилка сервісу зрозумілим текстом, нічого не зберігає; зміна рахунку скидає посилання", async () => {
+    const { id } = await t.create({ paymentKind: "fop" });
+    const broken = service([account("a1")], () => json({}, 403));
+    await expect(createOrderPaymentLink(t.db, t.users.owner, id, broken.options)).rejects.toThrow();
+    expect((await getOrderPaymentLink(t.db, t.users.owner, id, true))!.url).toBeNull();
+
+    const stub = service();
+    await createOrderPaymentLink(t.db, t.users.owner, id, stub.options);
+    await setPaymentLinkAccount(t.db, t.users.owner, "a1", stub.options);
+    expect(await t.db.select().from(orderPaymentLinks)).toEqual([]);
   });
 });

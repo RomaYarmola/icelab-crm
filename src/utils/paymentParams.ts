@@ -16,7 +16,15 @@ export const PAYMENT_PARAMS = {
   month: "month",
 } as const;
 
-export const PAYMENT_TABS = ["queue", "statement", "debts", "summary", "import", "bank"] as const;
+export const PAYMENT_TABS = [
+  "queue",
+  "statement",
+  "debts",
+  "debts-company",
+  "summary",
+  "import",
+  "bank",
+] as const;
 export type PaymentTab = (typeof PAYMENT_TABS)[number];
 
 export const STATEMENT_STATUSES = ["unmatched", "auto", "manual", "ignored"] as const;

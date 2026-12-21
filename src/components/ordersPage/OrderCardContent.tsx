@@ -17,8 +17,11 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import MoneyReceivedNote from "./MoneyReceivedNote";
+import type { OrderPaymentLinkResult } from "@/app/(app)/orders/payment-link-actions";
+import type { OrderPaymentLinkView } from "@/server/payment-links";
 import type { OrderCardActions } from "./orderActions";
 import OrderHistory from "./OrderHistory";
+import OrderPaymentLink from "./OrderPaymentLink";
 import OrderPayments, { type OrderPaymentView } from "./OrderPayments";
 import OrderShipment, { type ShipmentActions } from "./OrderShipment";
 import OrderDeposit from "./OrderDeposit";
@@ -56,6 +59,11 @@ interface OrderCardContentProps {
   shipment?: { card: ShipmentCard; actions: ShipmentActions } | null;
   /** Платежі з банку (B13): лише власник і бухгалтер, для безготівкових замовлень. */
   bankPayments?: OrderPaymentView[] | null;
+  /** Посилання на оплату (D375): неоплачене замовлення ФОП, ролі з правом на оплати. */
+  paymentLink?: {
+    payment: OrderPaymentLinkView;
+    action: (orderId: string) => Promise<OrderPaymentLinkResult>;
+  } | null;
   /** Замовлення щойно створено чи змінено: показуємо підтвердження. */
   notice?: "created" | "saved";
   /** Повтор щотижня (D292): лише власник і менеджер. */
@@ -76,6 +84,7 @@ export default function OrderCardContent({
   boxes,
   shipment,
   bankPayments,
+  paymentLink,
   notice,
   schedule,
 }: OrderCardContentProps) {
@@ -132,6 +141,15 @@ export default function OrderCardContent({
         ) : null}
       </section>
 
+      {paymentLink ? (
+        // Ключ за сумою: після зміни ціни старе посилання не лишається на екрані.
+        <OrderPaymentLink
+          key={paymentLink.payment.remaining}
+          orderId={order.id}
+          payment={paymentLink.payment}
+          action={paymentLink.action}
+        />
+      ) : null}
       <OrderTransitions
         orderId={order.id}
         options={transitions}
