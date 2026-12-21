@@ -2,15 +2,13 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clients } from "@/db/schema";
 import { addCo2Receipt } from "@/server/finance/co2";
+import { addExpense, getFixedPage } from "@/server/finance/expenses";
 import {
-  addCategory,
   closeMonth,
   getMonthPage,
   reopenMonth,
-  saveLedgerEntries,
   setCommissionRate,
   setUsdRate,
-  updateCategory,
 } from "@/server/finance/month";
 import { buildReport, commissionKopecks } from "@/server/finance/month-rules";
 import { ForbiddenError } from "@/server/guards";
@@ -93,8 +91,6 @@ describe("місяць фінрезультату: серверні функці
   const page = (month = MONTH) => getMonthPage(t.db, t.users.owner, { month, today: TODAY });
   const columnOf = async (month = MONTH) =>
     (await page(month)).report.columns.find((c) => c.locationId === t.location)!;
-  const category = async (name: string) =>
-    (await page()).categories.find((c) => c.name === name)!.id;
 
   it("бачить і змінює лише власник", async () => {
     for (const actor of [t.users.manager, t.users.accountant]) {
@@ -126,69 +122,10 @@ describe("місяць фінрезультату: серверні функці
     expect((await page("2026-09")).managers.find((m) => m.rate !== null)).toBeUndefined();
   });
 
-  it("суми статей: зберігаються по містах і спільні, порожнє прибирає, «щомісячні» підставляються", async () => {
-    const salary = await category("Зарплати й премії");
-    const rent = await category("Оренда бочки");
-    await saveLedgerEntries(t.db, t.users.owner, {
-      month: "2026-10",
-      locationId: t.location,
-      amounts: [
-        { categoryId: salary, amount: "5000" },
-        { categoryId: rent, amount: "700" },
-      ],
-    });
-    const scope = async () => (await page()).scopes.find((s) => s.locationId === t.location)!;
-    const field = async (id: string) => (await scope()).fields.find((f) => f.categoryId === id)!;
-    expect(await field(salary)).toMatchObject({ amount: null, suggestion: "5000.00" });
-    expect(await field(rent)).toMatchObject({ amount: null, suggestion: null });
-
-    await saveLedgerEntries(t.db, t.users.owner, {
-      month: MONTH,
-      locationId: null,
-      amounts: [{ categoryId: rent, amount: "100,50" }],
-    });
-    let report = (await page()).report;
-    expect(report.columns.at(-1)!.expenses).toEqual([{ label: "Оренда бочки", kopecks: 10_050 }]);
-    await saveLedgerEntries(t.db, t.users.owner, {
-      month: MONTH,
-      locationId: null,
-      amounts: [{ categoryId: rent, amount: "" }],
-    });
-    report = (await page()).report;
-    expect(report.columns.at(-1)!.expenses).toEqual([]);
-    await expect(
-      saveLedgerEntries(t.db, t.users.owner, {
-        month: MONTH,
-        locationId: null,
-        amounts: [{ categoryId: rent, amount: "-1" }],
-      }),
-    ).rejects.toThrow("від нуля");
-  });
-
-  it("статті: нова з'являється у формі, повтор назви відхиляється, вимкнена ховається", async () => {
-    const input = { name: "Охорона", kind: "expense" as const, repeatsMonthly: false };
-    await addCategory(t.db, t.users.owner, input);
-    await expect(addCategory(t.db, t.users.owner, { ...input, name: "охорона" })).rejects.toThrow(
-      "вже є",
-    );
-    const id = await category("Охорона");
-    await updateCategory(t.db, t.users.owner, { id, repeatsMonthly: false, isActive: false });
-    expect((await page()).scopes[0]!.fields.some((f) => f.categoryId === id)).toBe(false);
-  });
-
-  it("закриття: лише завершений місяць, із курсом і без непідтверджених сум; цифри фіксуються", async () => {
+  it("закриття: лише завершений місяць, із курсом долара; цифри фіксуються", async () => {
     await expect(closeMonth(t.db, t.users.owner, { month: "2026-12" }, TODAY)).rejects.toThrow(
       "ще не завершився",
     );
-    await expect(closeMonth(t.db, t.users.owner, { month: MONTH }, TODAY)).rejects.toThrow(
-      "минулого місяця",
-    );
-    const salary = await category("Зарплати й премії");
-    await saveLedgerEntries(t.db, t.users.owner, {
-      month: MONTH,
-      locationId: t.location,
-      amounts: [{ categoryId: salary, amount: "5000" }],
-    });
     await expect(closeMonth(t.db, t.users.owner, { month: MONTH }, TODAY)).rejects.toThrow(
       "курс долара",
     );
@@ -205,9 +142,17 @@ describe("місяць фінрезультату: серверні функці
       ratePerKg: 9,
     }).catch(() => undefined);
     expect((await page()).report).toEqual(before);
+    const fuel = (await getFixedPage(t.db, t.users.owner)).categories.find(
+      (c) => c.name === "Паливо",
+    )!.id;
     for (const attempt of [
       setUsdRate(t.db, t.users.owner, { month: MONTH, usdRate: 40 }),
-      saveLedgerEntries(t.db, t.users.owner, { month: MONTH, locationId: null, amounts: [] }),
+      addExpense(
+        t.db,
+        t.users.owner,
+        { spentOn: `${MONTH}-10`, categoryId: fuel, locationId: null, amount: "5", note: "" },
+        TODAY,
+      ),
       closeMonth(t.db, t.users.owner, { month: MONTH }, TODAY),
     ]) {
       await expect(attempt).rejects.toThrow("Місяць закрито");

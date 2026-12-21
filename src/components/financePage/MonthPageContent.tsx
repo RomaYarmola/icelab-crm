@@ -2,29 +2,18 @@ import type { MonthPageData } from "@/server/finance/month";
 import { formatDateTime } from "@/utils/formatDate";
 import { formatKg, formatMoney } from "@/utils/formatNumber";
 import type { FormAction } from "../clientsPage/clientActions";
-import Disclosure from "../shared/disclosure/Disclosure";
 import ModalButton from "../shared/modal/ModalButton";
 import MainLink from "../shared/links/MainLink";
 import Notification from "../shared/notification/Notification";
 import SectionTitle from "../shared/titles/SectionTitle";
 import FinanceTabs from "./FinanceTabs";
-import {
-  CategoryForm,
-  CommissionForm,
-  MonthStateForm,
-  NewCategoryForm,
-  UsdRateForm,
-} from "./MonthForms";
+import { CommissionForm, MonthStateForm, UsdRateForm } from "./MonthForms";
 import MonthNav from "./MonthNav";
-import ScopeEntries from "./ScopeEntries";
 import KpiCard from "../shared/cards/KpiCard";
 
 export interface MonthActions {
-  saveEntries: FormAction;
   setUsdRate: FormAction;
   setCommissionRate: FormAction;
-  addCategory: FormAction;
-  updateCategory: FormAction;
   close: FormAction;
   reopen: FormAction;
 }
@@ -35,8 +24,8 @@ interface MonthPageContentProps {
 }
 
 /**
- * Екран «Фінрезультат → Місяць» (B15, D234, D236, D237): підсумок «Разом», суми статей,
- * курс долара, ставки комісійних, статті й закриття місяця.
+ * Екран «Фінрезультат → Місяць» (B15, D234, D237): підсумок «Разом», курс долара, ставки
+ * комісійних і закриття місяця. Витрати вносяться на своїх вкладках (D373).
  */
 export default function MonthPageContent({ data, actions }: MonthPageContentProps) {
   const { month, report, closedAt } = data;
@@ -97,8 +86,7 @@ export default function MonthPageContent({ data, actions }: MonthPageContentProp
       ) : (
         <>
           <section aria-labelledby="month-input" className="flex flex-col gap-3">
-            <SectionTitle id="month-input">Внести за місяць</SectionTitle>
-            <ScopeEntries action={actions.saveEntries} month={month} scopes={data.scopes} />
+            <SectionTitle id="month-input">Курс і комісійні</SectionTitle>
             <div className="flex flex-wrap gap-2">
               <ModalButton label="Курс долара" title="Курс долара" buttonSize="sm">
                 <UsdRateForm
@@ -140,31 +128,6 @@ export default function MonthPageContent({ data, actions }: MonthPageContentProp
           ) : null}
         </>
       )}
-
-      <section aria-labelledby="month-categories" className="flex flex-col gap-3">
-        <SectionTitle id="month-categories">Статті</SectionTitle>
-        <ModalButton label="Додати статтю" title="Нова стаття" className="self-start">
-          <NewCategoryForm action={actions.addCategory} />
-        </ModalButton>
-        <Disclosure variant="plain" summary={`Усі статті (${data.categories.length})`}>
-          <div className="flex flex-col gap-3">
-            {data.categories.map((category) => (
-              <ModalButton
-                key={category.id}
-                label={`${category.name}${category.kind === "income" ? " (дохід)" : ""}${
-                  category.isActive ? "" : ", вимкнена"
-                }`}
-                title={category.name}
-                buttonVariant="ghost"
-                buttonSize="sm"
-                className="self-start"
-              >
-                <CategoryForm action={actions.updateCategory} category={category} />
-              </ModalButton>
-            ))}
-          </div>
-        </Disclosure>
-      </section>
     </div>
   );
 }

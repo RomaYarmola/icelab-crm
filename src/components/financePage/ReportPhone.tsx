@@ -20,7 +20,8 @@ export default function ReportPhone({ table, sign }: { table: ReportTable; sign:
   const cityIndex = table.cities.indexOf(scope);
   const amount = (row: ReportRow) => (cityIndex < 0 ? row.total : row.values[cityIndex]!);
   const money = (hundredths: number) => `${whole.format(hundredths / 100)} ${sign}`;
-  const visible = (row: ReportRow) => row.kind !== "line" || amount(row) !== 0;
+  const visible = (row: ReportRow) =>
+    (row.kind !== "line" && row.kind !== "group") || amount(row) !== 0;
   const section = (prefix: "income" | "costs", title: string) => (
     <Card as="section" className="flex flex-col gap-2">
       <SubTitle>{title}</SubTitle>
@@ -33,7 +34,7 @@ export default function ReportPhone({ table, sign }: { table: ReportTable; sign:
               key={row.key}
               className={cn(
                 "flex items-baseline justify-between gap-3 border-t border-grey-border py-2.5 first:border-t-0",
-                row.kind === "subtotal" ? "font-bold text-navy" : "text-grey-text",
+                row.kind === "line" ? "text-grey-text" : "font-bold text-navy",
               )}
             >
               <span className="min-w-0">{row.label}</span>

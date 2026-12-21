@@ -35,6 +35,7 @@ const EXPECTED_TABLE_NAMES = [
   "integration_logs",
   "ledger_categories",
   "ledger_entries",
+  "ledger_fixed_amounts",
   "locations",
   "login_failures",
   "migration_rows",

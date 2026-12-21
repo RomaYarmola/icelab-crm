@@ -112,7 +112,10 @@ export const ledgerCategories = pgTable(
     name: text("name").notNull(),
     /** `expense` витрата, `income` інший дохід. */
     kind: text("kind").notNull().default("expense"),
-    /** Однакова щомісяця: суму минулого місяця підставляємо у форму. */
+    /**
+     * Постійна (D373): сума з `ledger_fixed_amounts` сама діє щомісяця. Інакше змінна: окремі
+     * записи з датою в `ledger_entries`.
+     */
     repeatsMonthly: boolean("repeats_monthly").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
     sort: integer("sort").notNull().default(100),
@@ -127,13 +130,18 @@ export const ledgerCategories = pgTable(
   ],
 ).enableRLS();
 
-/** Сума статті за місяць: по місту або спільна (`location_id` порожній, ТЗ 4.8). */
+/**
+ * Змінна витрата чи інший дохід (D373): запис із датою й коментарем, по місту або спільний
+ * (`location_id` порожній, ТЗ 4.8). Записів на одну статтю може бути скільки завгодно.
+ */
 export const ledgerEntries = pgTable(
   "ledger_entries",
   {
     id: pk(),
-    /** Перше число місяця. */
+    /** Перше число місяця, до якого належить запис. */
     month: date("month").notNull(),
+    /** Дата витрати; порожня лише в сум за місяць, внесених до D373. */
+    spentOn: date("spent_on"),
     locationId: uuid("location_id").references(() => locations.id, restrict),
     categoryId: uuid("category_id")
       .notNull()
@@ -144,16 +152,46 @@ export const ledgerEntries = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex("ledger_entries_location_key")
-      .on(t.month, t.categoryId, t.locationId)
-      .where(sql`${t.locationId} is not null`),
-    uniqueIndex("ledger_entries_common_key")
-      .on(t.month, t.categoryId)
-      .where(sql`${t.locationId} is null`),
+    index("ledger_entries_month_idx").on(t.month, t.spentOn),
     index("ledger_entries_location_id_idx").on(t.locationId),
     index("ledger_entries_category_id_idx").on(t.categoryId),
     index("ledger_entries_created_by_idx").on(t.createdBy),
     check("ledger_entries_values_ok", sql`${t.amount} >= 0 and extract(day from ${t.month}) = 1`),
+    check(
+      "ledger_entries_date_in_month",
+      sql`${t.spentOn} is null or date_trunc('month', ${t.spentOn}::timestamp)::date = ${t.month}`,
+    ),
+  ],
+).enableRLS();
+
+/**
+ * Постійна сума статті з місяця (D373): діє, доки немає пізнішої. Рядки лише додаються, тож це
+ * водночас історія змін із причинами. Нуль припиняє витрату.
+ */
+export const ledgerFixedAmounts = pgTable(
+  "ledger_fixed_amounts",
+  {
+    id: pk(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => ledgerCategories.id, restrict),
+    locationId: uuid("location_id").references(() => locations.id, restrict),
+    /** Перше число місяця, з якого діє сума. */
+    validFrom: date("valid_from").notNull(),
+    amount: money("amount").notNull(),
+    /** Причина зміни; порожня лише в першої суми. */
+    reason: text("reason"),
+    createdBy: createdBy(),
+    ...timestamps,
+  },
+  (t) => [
+    index("ledger_fixed_amounts_category_idx").on(t.categoryId, t.validFrom),
+    index("ledger_fixed_amounts_location_id_idx").on(t.locationId),
+    index("ledger_fixed_amounts_created_by_idx").on(t.createdBy),
+    check(
+      "ledger_fixed_amounts_values_ok",
+      sql`${t.amount} >= 0 and extract(day from ${t.validFrom}) = 1`,
+    ),
   ],
 ).enableRLS();
 

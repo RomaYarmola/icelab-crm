@@ -4,7 +4,10 @@ import FinancePageContent from "../financePage/FinancePageContent";
 import MonthPageContent from "../financePage/MonthPageContent";
 import ReportContent from "../financePage/ReportContent";
 import { buildReport } from "@/server/finance/month-rules";
+import type { FixedPageData, VariablePageData } from "@/server/finance/expenses";
 import type { MonthPageData } from "@/server/finance/month";
+import FixedExpensesContent from "../financePage/FixedExpensesContent";
+import VariableExpensesContent from "../financePage/VariableExpensesContent";
 
 const DATA: Co2PageData = {
   locations: [
@@ -54,7 +57,7 @@ const MONTH: MonthPageData = {
         otherIncome: [],
         co2: { orders: 16_159_500, writeoffs: 194_400, shortageGrams: 0 },
         expenses: [
-          { label: "Зарплати й премії", kopecks: 9_000_000 },
+          { label: "Зарплати й премії", kopecks: 9_000_000, isFixed: true },
           { label: "Електроенергія", kopecks: 1_245_000 },
         ],
         commissions: [
@@ -76,40 +79,155 @@ const MONTH: MonthPageData = {
         revenue: zero,
         otherIncome: [],
         co2: noCo2,
-        expenses: [{ label: "Бухгалтер", kopecks: 800_000 }],
+        expenses: [{ label: "Бухгалтер", kopecks: 800_000, isFixed: true }],
         commissions: [],
       },
     ],
   }),
-  scopes: [
+  managers: [{ profileId: "m1", name: "Тестовий менеджер", rate: "2.00" }],
+};
+
+const PLACES = [
+  { id: "preview-kyiv", name: "Київ" },
+  { id: "preview-lviv", name: "Львів" },
+];
+const CATEGORIES: VariablePageData["categories"] = [
+  { id: "c1", name: "Зарплати й премії", kind: "expense", isFixed: true, isActive: true },
+  { id: "c2", name: "Оренда бочки", kind: "expense", isFixed: true, isActive: true },
+  { id: "c3", name: "Паливо", kind: "expense", isFixed: false, isActive: true },
+  { id: "c4", name: "Ремонт авто", kind: "expense", isFixed: false, isActive: true },
+  { id: "c5", name: "Інші доходи", kind: "income", isFixed: false, isActive: true },
+];
+const PERIOD = {
+  month: "2026-11",
+  currentMonth: "2026-11",
+  today: "2026-11-26",
+  closedAt: null,
+};
+
+const VARIABLE: VariablePageData = {
+  ...PERIOD,
+  places: PLACES,
+  categories: CATEGORIES,
+  expenses: 965_000,
+  incomes: 120_000,
+  byPlace: [
+    { name: "Київ", kopecks: 815_000 },
+    { name: "Спільна", kopecks: 150_000 },
+  ],
+  entries: [
     {
+      id: "e1",
+      spentOn: "2026-11-24",
+      categoryId: "c4",
+      category: "Ремонт авто",
+      kind: "expense",
       locationId: "preview-kyiv",
-      name: "Київ",
-      fields: [
-        {
-          categoryId: "c1",
-          name: "Зарплати й премії",
-          kind: "expense",
-          amount: null,
-          suggestion: "90000.00",
-        },
-        {
-          categoryId: "c2",
-          name: "Електроенергія",
-          kind: "expense",
-          amount: "12450.00",
-          suggestion: null,
-        },
-        { categoryId: "c3", name: "Інші доходи", kind: "income", amount: null, suggestion: null },
-      ],
+      place: "Київ",
+      amount: "8150.00",
+      note: "Заміна гальмівних колодок на бусі",
+    },
+    {
+      id: "e2",
+      spentOn: "2026-11-18",
+      categoryId: "c5",
+      category: "Інші доходи",
+      kind: "income",
+      locationId: null,
+      place: "Спільна",
+      amount: "1200.00",
+      note: null,
+    },
+    {
+      id: "e3",
+      spentOn: "2026-11-12",
+      categoryId: "c3",
+      category: "Паливо",
+      kind: "expense",
+      locationId: null,
+      place: "Спільна",
+      amount: "1500.00",
+      note: null,
     },
   ],
-  managers: [{ profileId: "m1", name: "Тестовий менеджер", rate: "2.00" }],
-  categories: [
-    { id: "c1", name: "Зарплати й премії", kind: "expense", repeatsMonthly: true, isActive: true },
-    { id: "c3", name: "Інші доходи", kind: "income", repeatsMonthly: false, isActive: true },
+};
+
+const FIXED: FixedPageData = {
+  ...PERIOD,
+  categories: CATEGORIES,
+  expenses: 9_500_000,
+  incomes: 0,
+  months: ["2027-02", "2027-01", "2026-12", "2026-11", "2026-10"],
+  items: [
+    {
+      category: CATEGORIES[0]!,
+      total: 9_500_000,
+      places: [
+        { locationId: "preview-kyiv", name: "Київ", amount: "60000.00", hasHistory: true },
+        { locationId: "preview-lviv", name: "Львів", amount: "35000.00", hasHistory: true },
+        { locationId: null, name: "Спільна", amount: null, hasHistory: false },
+      ],
+      history: [
+        {
+          id: "h2",
+          month: "2026-11",
+          place: "Київ",
+          previous: "50000.00",
+          amount: "60000.00",
+          reason: "Новий працівник цеху",
+          author: "Тестовий власник",
+          createdAt: "2026-11-02T09:00:00.000Z",
+        },
+        {
+          id: "h1",
+          month: "2026-10",
+          place: "Київ",
+          previous: null,
+          amount: "50000.00",
+          reason: null,
+          author: "Тестовий власник",
+          createdAt: "2026-10-01T09:00:00.000Z",
+        },
+      ],
+    },
+    {
+      category: CATEGORIES[1]!,
+      total: 0,
+      places: [
+        { locationId: "preview-kyiv", name: "Київ", amount: null, hasHistory: false },
+        { locationId: "preview-lviv", name: "Львів", amount: null, hasHistory: false },
+        { locationId: null, name: "Спільна", amount: null, hasHistory: false },
+      ],
+      history: [],
+    },
   ],
 };
+
+/** Екран «Фінрезультат → Змінні витрати» з вигаданими даними (лише для `/ui-kit`). */
+export function FinanceExpensesPreview({ formAction }: { formAction: FormAction }) {
+  return (
+    <VariableExpensesContent
+      data={VARIABLE}
+      actions={{
+        add: formAction,
+        update: formAction,
+        remove: formAction,
+        addCategory: formAction,
+        updateCategory: formAction,
+      }}
+    />
+  );
+}
+
+/** Екран «Фінрезультат → Постійні витрати» з вигаданими даними (лише для `/ui-kit`). */
+export function FinanceFixedPreview({ formAction }: { formAction: FormAction }) {
+  return (
+    <FixedExpensesContent
+      data={FIXED}
+      actions={{ setAmount: formAction, addCategory: formAction, updateCategory: formAction }}
+    />
+  );
+}
 
 /** Екран «Фінрезультат → Звіт» з вигаданими даними (лише для `/ui-kit`). */
 export function FinanceReportPreview() {
@@ -122,11 +240,8 @@ export function FinanceMonthPreview({ formAction }: { formAction: FormAction }) 
     <MonthPageContent
       data={MONTH}
       actions={{
-        saveEntries: formAction,
         setUsdRate: formAction,
         setCommissionRate: formAction,
-        addCategory: formAction,
-        updateCategory: formAction,
         close: formAction,
         reopen: formAction,
       }}

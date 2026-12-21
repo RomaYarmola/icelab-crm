@@ -5,6 +5,9 @@
 
 export type ReportLine = { label: string; kopecks: number };
 
+/** `isFixed` немає в місяцях, закритих до поділу витрат на постійні й змінні (D373). */
+export type ExpenseLine = ReportLine & { isFixed?: boolean };
+
 export type Revenue = { ice: number; delivery: number; boxes: number; other: number };
 
 export type CommissionLine = {
@@ -23,7 +26,7 @@ export type ReportColumn = {
   revenue: Revenue;
   otherIncome: ReportLine[];
   co2: { orders: number; writeoffs: number; shortageGrams: number };
-  expenses: ReportLine[];
+  expenses: ExpenseLine[];
   commissions: CommissionLine[];
   income: number;
   costs: number;

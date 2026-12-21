@@ -27,6 +27,7 @@ import {
   intakeMessages,
   ledgerCategories,
   ledgerEntries,
+  ledgerFixedAmounts,
   locations,
   orderBoxes,
   orderItems,
@@ -698,6 +699,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     iceWriteoffRows,
     categoryRows,
     ledgerRows,
+    fixedAmountRows,
     commissionRows,
     fxRows,
     closedRows,
@@ -754,7 +756,17 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     ),
     loadAll(db.select().from(iceWriteoffs).orderBy(asc(iceWriteoffs.writtenOffOn)), "Списаний лід"),
     loadAll(db.select().from(ledgerCategories).orderBy(asc(ledgerCategories.sort)), "Статті"),
-    loadAll(db.select().from(ledgerEntries).orderBy(asc(ledgerEntries.month)), "Суми статей"),
+    loadAll(
+      db.select().from(ledgerEntries).orderBy(asc(ledgerEntries.month), asc(ledgerEntries.spentOn)),
+      "Змінні витрати",
+    ),
+    loadAll(
+      db
+        .select()
+        .from(ledgerFixedAmounts)
+        .orderBy(asc(ledgerFixedAmounts.validFrom), asc(ledgerFixedAmounts.createdAt)),
+      "Постійні витрати",
+    ),
     loadAll(
       db.select().from(commissionRates).orderBy(asc(commissionRates.validFrom)),
       "Ставки комісійних",
@@ -1028,15 +1040,23 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     sheet("Статті", categoryRows, (c) => [
       c.text("Назва", (r) => r.name),
       c.text("Вид", (r) => (r.kind === "income" ? "дохід" : "витрата")),
-      c.flag("Однакова щомісяця", (r) => r.repeatsMonthly),
+      c.flag("Постійна", (r) => r.repeatsMonthly),
       c.flag("Активна", (r) => r.isActive),
     ]),
-    sheet("Суми статей", ledgerRows, (c) => [
+    sheet("Змінні витрати", ledgerRows, (c) => [
       c.day("Місяць", (r) => r.month),
+      c.day("Дата", (r) => r.spentOn),
       c.text("Локація", (r) => name("location", r.locationId) ?? "спільні"),
       c.text("Стаття", (r) => categoryRows.find((row) => row.id === r.categoryId)?.name ?? "—"),
       c.money("Сума, ₴", (r) => r.amount),
       c.text("Примітка", (r) => r.note),
+    ]),
+    sheet("Постійні витрати", fixedAmountRows, (c) => [
+      c.day("З місяця", (r) => r.validFrom),
+      c.text("Локація", (r) => name("location", r.locationId) ?? "спільні"),
+      c.text("Стаття", (r) => categoryRows.find((row) => row.id === r.categoryId)?.name ?? "—"),
+      c.money("Сума, ₴", (r) => r.amount),
+      c.text("Причина", (r) => r.reason),
     ]),
     sheet("Ставки комісійних", commissionRows, (c) => [
       c.text("Менеджер", (r) => name("user", r.profileId)),
