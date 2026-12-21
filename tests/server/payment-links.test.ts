@@ -245,10 +245,18 @@ describe("посилання на оплату з картки замовлен�
     }
     const { id } = await t.create({ paymentKind: "fop" });
     expect(await getOrderPaymentLink(t.db, t.users.owner, id, false)).toBeNull();
-    expect(await getOrderPaymentLink(t.db, t.users.manager, id, true)).toBeNull();
-    await expect(
-      createOrderPaymentLink(t.db, t.users.manager, id, service().options),
-    ).rejects.toThrow(ForbiddenError);
+    // Менеджер може лише це: «Борги» й вибір рахунку йому закриті.
+    expect(await getOrderPaymentLink(t.db, t.users.manager, id, true)).not.toBeNull();
+    expect(await createOrderPaymentLink(t.db, t.users.manager, id, service().options)).toMatch(
+      /^https:/,
+    );
+    await expect(listDebts(t.db, t.users.manager)).rejects.toThrow(ForbiddenError);
+    for (const role of ["location_lead", "production"] as const) {
+      expect(await getOrderPaymentLink(t.db, t.users[role], id, true)).toBeNull();
+      await expect(
+        createOrderPaymentLink(t.db, t.users[role], id, service().options),
+      ).rejects.toThrow(ForbiddenError);
+    }
     await t.db
       .update(orders)
       .set({ status: "cancelled", cancelReason: "тест" })

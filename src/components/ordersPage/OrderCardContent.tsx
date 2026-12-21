@@ -59,7 +59,7 @@ interface OrderCardContentProps {
   shipment?: { card: ShipmentCard; actions: ShipmentActions } | null;
   /** Платежі з банку (B13): лише власник і бухгалтер, для безготівкових замовлень. */
   bankPayments?: OrderPaymentView[] | null;
-  /** Посилання на оплату (D375): неоплачене замовлення ФОП, ролі з правом на оплати. */
+  /** Посилання на оплату (D375): неоплачене замовлення ФОП, право `order_payment_link`. */
   paymentLink?: {
     payment: OrderPaymentLinkView;
     action: (orderId: string) => Promise<OrderPaymentLinkResult>;

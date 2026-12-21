@@ -45,6 +45,7 @@ const TZ_MATRIX: Record<Resource, readonly [string, string, string, string, stri
   cash_reversal: ["W", "-", "-", "-", "-", "-"],
   // Безготівка, виписка, зіставлення
   bank_payments: ["RW", "-", "-", "-", "RW", "-"],
+  order_payment_link: ["W", "W", "-", "-", "W", "-"],
   // Бокси: скан видачі й повернення
   box_scan: ["W", "-", "W*", "W*", "-", "-"],
   // Бокси: списання загубленого

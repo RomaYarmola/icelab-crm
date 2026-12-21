@@ -217,7 +217,7 @@ export async function getOrderPaymentLink(
   orderId: string,
   hasKey: boolean = Boolean(getIbanOplataKey()),
 ): Promise<OrderPaymentLinkView | null> {
-  if (!hasKey || !can(actor, "bank_payments", "write")) return null;
+  if (!hasKey || !can(actor, "order_payment_link", "write")) return null;
   return payableOrder(db, parseInput(uuid, orderId));
 }
 
@@ -228,7 +228,7 @@ export async function createOrderPaymentLink(
   orderId: string,
   options: CallOptions = {},
 ): Promise<string> {
-  requirePermission(actor, "bank_payments", "write");
+  requirePermission(actor, "order_payment_link", "write");
   const id = parseInput(uuid, orderId);
   const order = await payableOrder(db, id);
   if (!order) throw new ValidationError("Для цього замовлення посилання на оплату не потрібне.");
@@ -237,7 +237,9 @@ export async function createOrderPaymentLink(
   try {
     const account = pickAccount(await listIbanAccounts(db, options), await savedAccountUid(db));
     if (!account) {
-      throw new ValidationError("Оберіть рахунок для посилань: «Оплати», вкладка «Банк».");
+      throw new ValidationError(
+        "Рахунок для посилань не вибрано. Його обирає власник: «Оплати», вкладка «Банк».",
+      );
     }
     const invoice = await createIbanInvoice(
       db,

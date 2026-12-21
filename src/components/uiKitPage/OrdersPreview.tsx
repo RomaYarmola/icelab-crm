@@ -436,7 +436,7 @@ export default function OrdersPreview({
           : null
       }
       paymentLink={
-        can(role, "bank_payments", "write") && current !== "closed" && current !== "cancelled"
+        can(role, "order_payment_link", "write") && current !== "closed" && current !== "cancelled"
           ? {
               payment: { number: order.number ?? 0, remaining: order.total ?? "0", url: null },
               action: linkAction,
