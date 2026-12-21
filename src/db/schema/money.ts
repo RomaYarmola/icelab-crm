@@ -117,3 +117,24 @@ export const paymentMatches = pgTable(
     ),
   ],
 ).enableRLS();
+
+/**
+ * Посилання IBAN oplata на оплату одного замовлення (D375): зберігаємо, щоб повторне копіювання не
+ * створювало нове. Діє, доки `amount` дорівнює залишку до сплати; інша сума замінює посилання.
+ */
+export const orderPaymentLinks = pgTable(
+  "order_payment_links",
+  {
+    orderId: uuid("order_id")
+      .primaryKey()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    amount: money("amount").notNull(),
+    url: text("url").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, restrict),
+    ...timestamps,
+  },
+  (t) => [
+    index("order_payment_links_created_by_idx").on(t.createdBy),
+    check("order_payment_links_values_ok", sql`${t.amount} > 0 and ${t.url} like 'https://%'`),
+  ],
+).enableRLS();

@@ -56,17 +56,39 @@ export function filterDebts(debts: ClientDebt[], filters: DebtFilters): ClientDe
         (!filters.deliveryMethod || order.deliveryMethod === filters.deliveryMethod) &&
         (isClientMatch || String(order.number ?? "").includes(query)),
     );
-    if (orders.length === 0) continue;
-    if (orders.length === debt.orders.length) {
-      result.push(debt);
-      continue;
-    }
-    // У копійках, щоб сума часток не мала хвоста з плаваючою комою.
-    const kopecks = orders.reduce(
-      (sum, order) => sum + Math.round(parseDecimal(order.remaining) * 100),
-      0,
-    );
-    result.push({ ...debt, orders, total: (kopecks / 100).toFixed(2) });
+    if (orders.length > 0) result.push(withOrders(debt, orders));
   }
   return result;
+}
+
+/** Той самий борг лише з частиною замовлень: сума рахується з них. */
+function withOrders(debt: ClientDebt, orders: ClientDebt["orders"]): ClientDebt {
+  if (orders.length === debt.orders.length) return debt;
+  // У копійках, щоб сума часток не мала хвоста з плаваючою комою.
+  const kopecks = orders.reduce(
+    (sum, order) => sum + Math.round(parseDecimal(order.remaining) * 100),
+    0,
+  );
+  return { ...debt, orders, total: (kopecks / 100).toFixed(2) };
+}
+
+/**
+ * Борги з оплатою на ТОВ окремо від решти (D375): по ТОВ платять і працюють інакше. Дивимось на
+ * спосіб оплати замовлення, тож клієнт з обома видами є в обох списках, кожен зі своєю сумою.
+ */
+export function splitCompanyDebts(debts: ClientDebt[]): {
+  company: ClientDebt[];
+  other: ClientDebt[];
+} {
+  const pick = (isCompany: boolean) =>
+    debts
+      .map((debt) =>
+        withOrders(
+          debt,
+          debt.orders.filter((order) => (order.paymentKind === "company") === isCompany),
+        ),
+      )
+      .filter((debt) => debt.orders.length > 0)
+      .sort((a, b) => parseDecimal(b.total) - parseDecimal(a.total));
+  return { company: pick(true), other: pick(false) };
 }

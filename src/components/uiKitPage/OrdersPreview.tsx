@@ -15,6 +15,7 @@ import type { FormState } from "@/utils/formState";
 import { cashLinkFor } from "@/utils/cashLink";
 import { parseOrderListParams } from "@/utils/orderListParams";
 import { PREVIEW_AUDIT_ENTRIES } from "./AuditPreview";
+import type { OrderPaymentLinkResult } from "@/app/(app)/orders/payment-link-actions";
 import OrderCardContent from "../ordersPage/OrderCardContent";
 import OrderFormContent from "../ordersPage/OrderFormContent";
 import { buildCreateDefaults, buildEditDefaults } from "../ordersPage/orderFormDefaults";
@@ -303,6 +304,7 @@ interface OrdersPreviewProps {
   status: string | undefined;
   action: (previous: FormState, formData: FormData) => Promise<FormState>;
   loadMore: () => Promise<LoadMoreOrdersResult>;
+  linkAction: (orderId: string) => Promise<OrderPaymentLinkResult>;
   /** Підказки форми замовлення (заглушки каталогу). */
   formActions: Omit<OrderFormActions, "submit">;
 }
@@ -313,6 +315,7 @@ export default function OrdersPreview({
   status,
   action,
   loadMore,
+  linkAction,
   formActions,
 }: OrdersPreviewProps) {
   if (screen === "order-list" || screen === "order-list-empty") {
@@ -430,6 +433,14 @@ export default function OrdersPreview({
       changeHistory={
         can(role, "order_money", "read")
           ? { items: PREVIEW_AUDIT_ENTRIES.slice(0, 4), hasMore: false }
+          : null
+      }
+      paymentLink={
+        can(role, "order_payment_link", "write") && current !== "closed" && current !== "cancelled"
+          ? {
+              payment: { number: order.number ?? 0, remaining: order.total ?? "0", url: null },
+              action: linkAction,
+            }
           : null
       }
       notice={current === "draft" ? "created" : undefined}

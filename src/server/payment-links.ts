@@ -1,11 +1,14 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
-import { settings } from "@/db/schema";
+import { orderPaymentLinks, orders, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
-import { linkKey, splitPaymentGroups } from "@/utils/debtMessage";
+import { linkKey, purposeFor, splitPaymentGroups } from "@/utils/debtMessage";
+import { kopecksToUah, toKopecks } from "./cash-rules";
 import { parseInput, ValidationError } from "./errors";
 import { type AppUser, requirePermission } from "./guards";
+import { can } from "./permissions";
+import { loadMoneyReceived } from "./order-received";
 import {
   type CallOptions,
   createIbanInvoice,
@@ -97,6 +100,8 @@ export async function setPaymentLinkAccount(
       .insert(settings)
       .values({ key: IBAN_ACCOUNT_KEY, value: accountUid })
       .onConflictDoUpdate({ target: settings.key, set: { value: accountUid } });
+    // Збережені посилання ведуть на попередній рахунок: наступне копіювання створить нові.
+    await tx.delete(orderPaymentLinks);
   });
 }
 
@@ -132,6 +137,10 @@ export async function createPaymentLinks(
   if (selected.length !== wanted.size) {
     throw new ValidationError("Борги змінились: оновіть сторінку й повторіть.");
   }
+  // По ТОВ платять окремо, посилань їм не даємо (D375).
+  if (selected.some((order) => order.paymentKind === "company")) {
+    throw new ValidationError("Для оплати на ТОВ посилання не створюємо.");
+  }
   const links: Record<string, string> = {};
   try {
     const account = pickAccount(await listIbanAccounts(db, options), await savedAccountUid(db));
@@ -157,4 +166,103 @@ export async function createPaymentLinks(
     return { links, error: error.message };
   }
   return { links, error: null };
+}
+
+/** Що показати в блоці «Оплата» картки замовлення (D375). */
+export type OrderPaymentLinkView = {
+  number: number;
+  /** Скільки ще треба сплатити, гривні. */
+  remaining: string;
+  /** Уже створене посилання на цю саму суму. */
+  url: string | null;
+};
+
+/**
+ * Замовлення, яке можна оплатити за посиланням: оплата на ФОП, не скасоване, не оплачене. Чернетка
+ * теж: передплату просять одразу. `null`, якщо посилання для нього не потрібне.
+ */
+async function payableOrder(
+  db: AnyPgDatabase,
+  orderId: string,
+): Promise<OrderPaymentLinkView | null> {
+  const [order] = await db
+    .select({
+      id: orders.id,
+      number: orders.number,
+      status: orders.status,
+      total: orders.total,
+      paymentKind: orders.paymentKind,
+    })
+    .from(orders)
+    .where(and(eq(orders.id, orderId), isNull(orders.deletedAt)));
+  if (!order || order.number === null || order.paymentKind !== "fop") return null;
+  if (["cancelled", "paid", "closed"].includes(order.status)) return null;
+  const received = (await loadMoneyReceived(db, [order])).get(order.id);
+  if (received?.full) return null;
+  const kopecks = toKopecks(order.total) - toKopecks(received?.amount ?? "0");
+  if (kopecks <= 0) return null;
+  const remaining = kopecksToUah(kopecks);
+  const [saved] = await db
+    .select()
+    .from(orderPaymentLinks)
+    .where(eq(orderPaymentLinks.orderId, order.id));
+  const isCurrent = saved !== undefined && toKopecks(saved.amount) === kopecks;
+  return { number: order.number, remaining, url: isCurrent ? saved.url : null };
+}
+
+/** Блок «Оплата» для картки: `null` без права, ключа сервісу чи коли платити за посиланням нема за що. */
+export async function getOrderPaymentLink(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  orderId: string,
+  hasKey: boolean = Boolean(getIbanOplataKey()),
+): Promise<OrderPaymentLinkView | null> {
+  if (!hasKey || !can(actor, "order_payment_link", "write")) return null;
+  return payableOrder(db, parseInput(uuid, orderId));
+}
+
+/** Посилання на оплату замовлення: збережене, а якщо його немає чи змінилась сума, то нове. */
+export async function createOrderPaymentLink(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  orderId: string,
+  options: CallOptions = {},
+): Promise<string> {
+  requirePermission(actor, "order_payment_link", "write");
+  const id = parseInput(uuid, orderId);
+  const order = await payableOrder(db, id);
+  if (!order) throw new ValidationError("Для цього замовлення посилання на оплату не потрібне.");
+  if (order.url) return order.url;
+  let url: string;
+  try {
+    const account = pickAccount(await listIbanAccounts(db, options), await savedAccountUid(db));
+    if (!account) {
+      throw new ValidationError(
+        "Рахунок для посилань не вибрано. Його обирає власник: «Оплати», вкладка «Банк».",
+      );
+    }
+    const invoice = await createIbanInvoice(
+      db,
+      {
+        organizationName: account.organizationName,
+        identificationCode: account.identificationCode,
+        iban: account.iban,
+        amount: toKopecks(order.remaining) / 100,
+        paymentPurpose: purposeFor([order.number]),
+      },
+      options,
+    );
+    url = invoice.ibanInvoiceUrl;
+  } catch (error) {
+    if (error instanceof IbanOplataError) throw new ValidationError(error.message);
+    throw error;
+  }
+  const values = { amount: order.remaining, url, createdBy: actor.id };
+  await withActor(db, actor.id, async (tx) => {
+    await tx
+      .insert(orderPaymentLinks)
+      .values({ orderId: id, ...values })
+      .onConflictDoUpdate({ target: orderPaymentLinks.orderId, set: values });
+  });
+  return url;
 }

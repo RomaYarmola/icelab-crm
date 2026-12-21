@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   amountField,
   buildDebtMessage,
+  buildOrderPaymentMessage,
   cleanPaymentLink,
   joinNumbers,
   PURPOSE_MAX,
@@ -126,4 +127,15 @@ describe("повідомлення клієнтові з боргом (D197)", (
     expect(mixed).toContain("Реквізити для оплати:");
     expect(mixed).not.toContain("№80, ");
   });
+});
+
+it("повідомлення про оплату одного замовлення (D375)", () => {
+  const text = buildOrderPaymentMessage({
+    number: 3472,
+    remaining: "2250.00",
+    url: "https://ibanoplata.com/iban-qr/abc",
+  });
+  expect(text.replaceAll("\u00a0", " ")).toBe(
+    "Добрий день! Замовлення №3472, до сплати: 2 250 ₴.\nОплатити за посиланням: https://ibanoplata.com/iban-qr/abc",
+  );
 });

@@ -144,3 +144,15 @@ export function buildDebtMessage(
   if (details && bank.length > 0) lines.push("", "Реквізити для оплати:", details);
   return lines.join("\n");
 }
+
+/** Повідомлення про оплату одного замовлення з посиланням (D375): і для передплати, і пізніше. */
+export function buildOrderPaymentMessage(order: {
+  number: number;
+  remaining: string;
+  url: string;
+}): string {
+  return [
+    `Добрий день! Замовлення №${order.number}, до сплати: ${uah(Math.round(Number(order.remaining) * 100))}.`,
+    `Оплатити за посиланням: ${order.url}`,
+  ].join("\n");
+}

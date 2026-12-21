@@ -1,5 +1,6 @@
 import type { MonobankStatus } from "@/server/monobank/status";
 import { formatDateTime } from "@/utils/formatDate";
+import { splitCompanyDebts } from "@/utils/debtFilters";
 import type { PaymentTab, PaymentParams } from "@/utils/paymentParams";
 import type { MonthSummary } from "@/server/month-summary";
 import type { ClientDebt, QueueItem, StatementPage } from "@/server/payment-views";
@@ -70,6 +71,7 @@ export default function PaymentsContent({
     { id: "queue", label: "Нерозпізнані", count: queueCount },
     { id: "statement", label: "Виписка" },
     { id: "debts", label: "Борги" },
+    { id: "debts-company", label: "Борги ТОВ" },
     { id: "summary", label: "Зведення" },
     ...(canSync ? [{ id: "import" as const, label: "Імпорт" }] : []),
     { id: "bank", label: "Банк" },
@@ -98,10 +100,19 @@ export default function PaymentsContent({
       ) : null}
       {params.tab === "debts" && debts ? (
         <DebtsTab
-          debts={debts}
+          debts={splitCompanyDebts(debts).other}
           requisites={requisites}
           debtDays={debtDays}
           createLinks={hasLinkKey && canSync ? actions.createLinks : null}
+        />
+      ) : null}
+      {params.tab === "debts-company" && debts ? (
+        <DebtsTab
+          debts={splitCompanyDebts(debts).company}
+          requisites={null}
+          debtDays={debtDays}
+          createLinks={null}
+          isCompany
         />
       ) : null}
       {params.tab === "summary" && summary ? <SummaryTab summary={summary} month={month} /> : null}

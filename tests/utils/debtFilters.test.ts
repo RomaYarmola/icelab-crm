@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ClientDebt } from "@/server/payment-views";
-import { countDebtFilters, filterDebts, readDebtFilters } from "@/utils/debtFilters";
+import {
+  countDebtFilters,
+  filterDebts,
+  readDebtFilters,
+  splitCompanyDebts,
+} from "@/utils/debtFilters";
 
 const order = (
   id: string,
@@ -69,5 +74,17 @@ describe("фільтри вкладки «Борги»", () => {
 
   it("доставка разом з оплатою, без збігів порожньо", () => {
     expect(filterDebts(debts, filters({ debtDelivery: "pickup", debtPay: "fop" }))).toEqual([]);
+  });
+});
+
+describe("борги ТОВ окремо (D375)", () => {
+  it("ділить за способом оплати замовлення, суми рахує з частин", () => {
+    const { company, other } = splitCompanyDebts(debts);
+    expect(company.map((debt) => [debt.clientId, debt.total])).toEqual([["c1", "20000.10"]]);
+    // Клієнт з обома видами оплати є в обох списках; найбільший борг першим.
+    expect(other.map((debt) => [debt.clientId, debt.total])).toEqual([
+      ["c2", "10000.00"],
+      ["c1", "6549.90"],
+    ]);
   });
 });

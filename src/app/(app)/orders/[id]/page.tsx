@@ -15,6 +15,7 @@ import {
   deleteScheduleAction,
   setSchedulePausedAction,
 } from "@/app/(app)/orders/schedule-actions";
+import { orderPaymentLinkAction } from "@/app/(app)/orders/payment-link-actions";
 import OrderCardContent from "@/components/ordersPage/OrderCardContent";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
@@ -31,6 +32,7 @@ import { getSchedule } from "@/server/order-schedules";
 import { getOrder } from "@/server/orders";
 import { can } from "@/server/permissions";
 import { listEntityHistory } from "@/server/audit";
+import { getOrderPaymentLink } from "@/server/payment-links";
 import { listOrderPayments } from "@/server/payment-views";
 import { cashLinkFor } from "@/utils/cashLink";
 import { todayIso } from "@/utils/isoDate";
@@ -75,6 +77,9 @@ export default async function OrderPage({
       ? await listOrderPayments(getDb(), user, id)
       : null;
 
+  // Посилання на оплату (D375): одразу після створення й доки замовлення не оплачене.
+  const payment = await getOrderPaymentLink(getDb(), user, id);
+
   // Повтор щотижня (D292): графіки ведуть власник і менеджер.
   const isOffice = user.role === "owner" || user.role === "manager";
   const schedule = isOffice
@@ -109,6 +114,7 @@ export default async function OrderPage({
       changeHistory={changeHistory}
       boxes={boxes}
       bankPayments={bankPayments}
+      paymentLink={payment ? { payment, action: orderPaymentLinkAction } : null}
       shipment={
         shipmentCard
           ? {

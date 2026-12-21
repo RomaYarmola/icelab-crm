@@ -39,6 +39,7 @@ export const RESOURCES = [
   "order_cash", // готівка по замовленню
   "cash_reversal", // сторно запису готівки (не з ТЗ, рішення D69)
   "bank_payments", // безготівка, виписка, зіставлення
+  "order_payment_link", // посилання на оплату в картці замовлення (не з ТЗ, рішення D375)
   "box_scan", // бокси: скан видачі й повернення
   "box_writeoff", // бокси: списання загубленого
   "box_debts_stock", // бокси: борги, склад
@@ -97,6 +98,8 @@ const MATRIX: Record<Resource, Partial<Record<UserRole, Access>>> = {
   // D69: помилковий запис готівки виправляє лише власник (сторно з причиною).
   cash_reversal: { owner: W },
   bank_payments: { owner: RW, accountant: RW },
+  // D375: менеджер просить передплату сам, виписки й екрана «Оплати» не бачить.
+  order_payment_link: { owner: W, manager: W, accountant: W },
   box_scan: { owner: W, location_lead: W_OWN, production: W_OWN },
   box_writeoff: { owner: W },
   box_debts_stock: {
