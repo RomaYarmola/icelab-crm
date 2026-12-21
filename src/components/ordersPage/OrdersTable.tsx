@@ -10,6 +10,7 @@ import { dayLabel } from "@/utils/productionView";
 import { parseDecimal } from "@/utils/orderMath";
 import { pluralUk } from "@/utils/plural";
 import StatusChip from "../shared/chips/StatusChip";
+import OrderMoneyMark from "./OrderMoneyMark";
 import Tag from "../shared/chips/Tag";
 import DataTable, { type TableColumn, type TableGroup } from "../shared/table/DataTable";
 
@@ -52,6 +53,8 @@ export function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[]
  */
 export default function OrdersTable({ orders, selection }: OrdersTableProps) {
   const showMoney = orders.some((order) => order.total !== undefined);
+  // Старший локації сум не бачить: замість «Суми» колонка «Оплата» з міткою (D377).
+  const showPayMark = orders.some((order) => order.payMark !== undefined);
   const columns: TableColumn<OrderListItem>[] = [
     {
       key: "number",
@@ -126,8 +129,23 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
       header: "Статус",
       // Найдовша мітка («У виробництві», «Відправлено») не обрізається.
       widthClassName: "w-48",
-      cell: (order) => <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />,
+      cell: (order) => (
+        <span className="flex flex-col items-start gap-1 whitespace-normal">
+          <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />
+          {showMoney ? <OrderMoneyMark order={order} /> : null}
+        </span>
+      ),
     },
+    ...(showPayMark
+      ? [
+          {
+            key: "pay",
+            header: "Оплата",
+            widthClassName: "w-64",
+            cell: (order: OrderListItem) => <OrderMoneyMark order={order} />,
+          },
+        ]
+      : []),
     ...(showMoney
       ? [
           {

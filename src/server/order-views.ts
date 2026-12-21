@@ -1,5 +1,6 @@
 import type { OrderStatus } from "@/constants/constants";
 import type { orderItems, orderPriceChanges, orderStatusHistory, orders } from "@/db/schema";
+import { kopecksToUah, toKopecks } from "./cash-rules";
 import { type OrderItemView, type OrderView, toOrderItemView, toOrderView } from "./dto";
 import type { MoneyReceived } from "./order-received";
 import { can, type UserRole } from "./permissions";
@@ -15,6 +16,39 @@ type OrderRow = typeof orders.$inferSelect;
 type OrderItemRow = typeof orderItems.$inferSelect;
 type HistoryRow = typeof orderStatusHistory.$inferSelect;
 type PriceChangeRow = typeof orderPriceChanges.$inferSelect;
+
+/**
+ * Стан оплати для ролі, що приймає готівку, але сум замовлення не бачить (старший локації, D377):
+ * при видачі треба знати, чи клієнт уже заплатив. `cashDue` (скільки ще взяти) є лише для готівки,
+ * цю суму роль і так бачить на «Готівці» (D68).
+ */
+export type PayMark = {
+  state: "paid" | "partial" | "unpaid";
+  kind: OrderRow["paymentKind"];
+  cashDue?: string;
+};
+
+/** Замовлення, по яких гроші ще чекаємо: «не оплачено» чернетці чи скасованому не потрібне. */
+const AWAITING_MONEY: readonly OrderStatus[] = ["confirmed", "in_production", "packed", "shipped"];
+
+/** Чи віддавати ролі `payMark`: готівку читає, а суми замовлень закриті. */
+export const seesPayMark = (role: UserRole): boolean =>
+  can(role, "order_cash", "read") && !can(role, "order_money", "read");
+
+export function toPayMark(
+  order: Pick<OrderRow, "status" | "total" | "paymentKind">,
+  received?: MoneyReceived,
+): PayMark | undefined {
+  const awaiting = AWAITING_MONEY.includes(order.status);
+  const total = toKopecks(order.total);
+  if (!received && (!awaiting || total === 0)) return undefined;
+  const state = received ? (received.full ? "paid" : "partial") : "unpaid";
+  const mark: PayMark = { state, kind: order.paymentKind };
+  if (state !== "paid" && awaiting && order.paymentKind === "cash") {
+    mark.cashDue = kopecksToUah(total - toKopecks(received?.amount ?? 0));
+  }
+  return mark;
+}
 
 /** Рядок списку замовлень. Сума лише для ролей з правом на гроші. */
 export type OrderListItem = {
@@ -36,6 +70,8 @@ export type OrderListItem = {
   total?: string;
   /** Гроші вже є, а замовлення ще не «Оплачено» (D295). Лише для ролей з правом на суми. */
   moneyReceived?: MoneyReceived;
+  /** Стан оплати без суми замовлення (D377): лише старшому локації. */
+  payMark?: PayMark;
 };
 
 export type OrderListNames = {
@@ -71,6 +107,9 @@ export function toOrderListItem(
   if (can(role, "order_money", "read")) {
     item.total = row.total;
     if (moneyReceived) item.moneyReceived = moneyReceived;
+  } else if (seesPayMark(role)) {
+    const mark = toPayMark(row, moneyReceived);
+    if (mark) item.payMark = mark;
   }
   return item;
 }
@@ -164,6 +203,8 @@ export type OrderCardView = OrderView &
     priceChanges?: PriceChangeView[];
     /** Як у рядку списку (D295): лише для ролей з правом на суми. */
     moneyReceived?: MoneyReceived;
+    /** Стан оплати без суми замовлення (D377): лише старшому локації. */
+    payMark?: PayMark;
     /** Застава за орендовані бокси (D365): лише ролям з правом на суми й лише коли вона є. */
     deposit?: OrderDepositView;
   };
@@ -206,5 +247,9 @@ export function toOrderCardView(
   // Подвійний захист: зміни ціни додаємо лише коли роль має право, навіть якщо їх передали.
   if (priceChanges && can(role, "order_money", "read")) view.priceChanges = priceChanges;
   if (moneyReceived && sawMoney) view.moneyReceived = moneyReceived;
+  if (seesPayMark(role)) {
+    const mark = toPayMark(order, moneyReceived);
+    if (mark) view.payMark = mark;
+  }
   return view;
 }

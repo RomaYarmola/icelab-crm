@@ -8,7 +8,7 @@ import { parseDecimal } from "@/utils/orderMath";
 import StatusChip from "../shared/chips/StatusChip";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
-import MoneyReceivedNote from "./MoneyReceivedNote";
+import OrderMoneyMark from "./OrderMoneyMark";
 import { getCardClassName } from "@/components/shared/cards/cardStyles";
 import CheckboxMark from "@/components/shared/customizedInput/CheckboxMark";
 
@@ -28,7 +28,7 @@ interface OrderListRowProps {
 /**
  * Картка замовлення в списку (D346), як у прототипі: клієнт і код, вага й лід, локація й доставка,
  * статус, номер і сума. Сума й
- * «гроші отримано» (D295) лише у тих, хто бачить гроші (старший локації їх не отримує).
+ * «гроші отримано» (D295) лише у тих, хто бачить гроші; старший локації має мітку оплати (D377).
  * «Виготовити» показуємо, якщо воно відрізняється від проданого. Веде на картку замовлення.
  */
 export default function OrderListRow({
@@ -78,9 +78,7 @@ export default function OrderListRow({
       </Text>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-grey-border pt-3">
         <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />
-        {order.moneyReceived && order.total !== undefined ? (
-          <MoneyReceivedNote received={order.moneyReceived} total={order.total} />
-        ) : null}
+        <OrderMoneyMark order={order} />
         <span className="ml-auto text-caption whitespace-nowrap text-grey-muted tabular-nums">
           {showClient ? `${number}` : ""}
           {showClient && order.total !== undefined ? " · " : ""}

@@ -49,6 +49,7 @@ function card(
     boxesNeeded: 2,
     boxesIssued: 1,
     isNew: false,
+    settled: null,
     iceLines: [],
     ...overrides,
   };
@@ -93,6 +94,7 @@ const CARDS: ProductionCard[] = [
     deliveryPlace: "Самовивіз",
     timeWindow: null,
     comment: "Забере клієнт о 15:00.",
+    settled: "full",
   }),
   card({
     id: "o4",
@@ -104,6 +106,7 @@ const CARDS: ProductionCard[] = [
     kgToProduce: "25.000",
     timeWindow: "08:00-10:00",
     comment: null,
+    settled: "partial",
   }),
 ];
 

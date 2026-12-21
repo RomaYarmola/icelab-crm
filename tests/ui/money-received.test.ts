@@ -45,6 +45,19 @@ describe("позначка про отримані гроші (D295)", () => {
     expect(rowText(hidden)).not.toContain("отримано");
   });
 
+  it("старший локації: мітка без суми замовлення, для готівки скільки взяти (D377)", () => {
+    const lead = { ...item, total: undefined };
+    const text = (payMark: OrderListItem["payMark"]) => rowText({ ...lead, payMark });
+    expect(text({ state: "paid", kind: "fop" })).toContain("Гроші отримано");
+    expect(text({ state: "unpaid", kind: "company" })).toContain("Не оплачено, ТОВ");
+    expect(text({ state: "unpaid", kind: "cash", cashDue: "2250.00" })).toContain(
+      "Взяти готівкою 2 250 ₴",
+    );
+    expect(text({ state: "partial", kind: "cash", cashDue: "1250.00" })).toContain(
+      "Частково, ще 1 250 ₴",
+    );
+  });
+
   it("«Що означають статуси» пояснює позначку тими самими словами", () => {
     const paid = SCREEN_HINTS.orderStatuses.items.find((entry) => entry.term === "Оплачено")!;
     expect(paid.text).toContain("«гроші отримано»");

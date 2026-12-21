@@ -22,6 +22,7 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import ProductionCardActions from "./ProductionCardActions";
 import ProductionMenu from "./ProductionMenu";
+import SettledTag from "./SettledTag";
 import type { ProductionActions } from "./productionTypes";
 import { withoutMethodName } from "@/utils/delivery";
 import { getCardClassName } from "@/components/shared/cards/cardStyles";
@@ -265,6 +266,7 @@ export default function ProductionCard({
       {/* Статус і дії внизу картки, як у прототипі; картки в ряду вирівняні по низу. */}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
         <StatusChip status={card.status} />
+        <SettledTag settled={card.settled} />
       </div>
 
       {!wall && canWork ? (

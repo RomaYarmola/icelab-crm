@@ -8,6 +8,7 @@ import Tag from "../shared/chips/Tag";
 import RowItem from "../shared/rowList/RowItem";
 import ProductionCardActions from "./ProductionCardActions";
 import ProductionMenu from "./ProductionMenu";
+import SettledTag from "./SettledTag";
 import type { ProductionActions } from "./productionTypes";
 
 interface ProductionRowProps {
@@ -91,6 +92,7 @@ export default function ProductionRow({
               Нове
             </Tag>
           ) : null}
+          <SettledTag settled={card.settled} />
           <StatusChip status={card.status} />
         </>
       }
