@@ -1,13 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dataExports } from "@/db/schema";
 import { runExport } from "@/server/export-request";
-import {
-  closeMonth,
-  getMonthPage,
-  getMonthReport,
-  saveLedgerEntries,
-  setUsdRate,
-} from "@/server/finance/month";
+import { addExpense, getVariablePage } from "@/server/finance/expenses";
+import { closeMonth, getMonthReport, setUsdRate } from "@/server/finance/month";
 import { buildReport, type ColumnInput } from "@/server/finance/month-rules";
 import { buildReportTable, toUsdTable } from "@/server/finance/report-rows";
 import { ForbiddenError } from "@/server/guards";
@@ -62,6 +57,37 @@ describe("рядки звіту (B15, Б4)", () => {
     expect(table.rows.at(-1)!.kind).toBe("result");
   });
 
+  it("постійні й змінні окремими групами з підсумком (D373)", () => {
+    const split = buildReportTable(
+      buildReport({
+        month: MONTH,
+        usdRate: null,
+        columns: [
+          {
+            ...column("k", "Київ"),
+            co2: { orders: 5_000, writeoffs: 0, shortageGrams: 0 },
+            expenses: [
+              { label: "Оренда", kopecks: 7_000, isFixed: true },
+              { label: "Паливо", kopecks: 2_000, isFixed: false },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(split.rows.map((item) => [item.label, item.kind, item.total])).toEqual([
+      ["Разом доходи", "subtotal", 0],
+      ["Постійні витрати", "group", 7_000],
+      ["Оренда", "line", 7_000],
+      ["Змінні витрати", "group", 7_000],
+      ["CO2 на замовлення", "line", 5_000],
+      ["Паливо", "line", 2_000],
+      ["Разом витрати", "subtotal", 14_000],
+      ["Результат", "result", -14_000],
+    ]);
+    // Місяць, закритий до поділу: груп немає.
+    expect(table.rows.some((item) => item.kind === "group")).toBe(false);
+  });
+
   it("долари за курсом місяця", () => {
     expect(toUsdTable(table, 40).rows.at(-1)!.total).toBe(3_225);
   });
@@ -111,17 +137,17 @@ describe("звіт і вивантаження в Excel", () => {
   });
 
   it("зміна витрат одного місяця не змінює інший (критерій ТЗ), закритий не змінюється зовсім", async () => {
-    const page = await getMonthPage(t.db, t.users.owner, { month: MONTH, today: TODAY });
-    const categoryId = page.categories.find((c) => c.kind === "expense")?.id;
     // Статті записує міграція, тож вони є й у тестовій базі.
-    expect(categoryId).toBeDefined();
+    const page = await getVariablePage(t.db, t.users.owner, { month: MONTH, today: TODAY });
+    const categoryId = page.categories.find((c) => c.name === "Паливо")!.id;
     await closeMonth(t.db, t.users.owner, { month: MONTH }, TODAY);
     const before = (await report()).report;
-    await saveLedgerEntries(t.db, t.users.owner, {
-      month: "2026-10",
-      locationId: null,
-      amounts: [{ categoryId: categoryId!, amount: "999" }],
-    });
+    await addExpense(
+      t.db,
+      t.users.owner,
+      { spentOn: "2026-10-05", categoryId, locationId: null, amount: "999", note: "" },
+      TODAY,
+    );
     expect((await report()).report).toEqual(before);
     expect((await report()).closedAt).not.toBeNull();
   });

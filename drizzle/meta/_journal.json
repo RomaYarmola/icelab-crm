@@ -365,6 +365,13 @@
       "when": 1797595154301,
       "tag": "0051_np_scan_sheets",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797855180191,
+      "tag": "0052_finance_expenses",
+      "breakpoints": true
     }
   ]
 }

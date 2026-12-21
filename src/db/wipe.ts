@@ -30,6 +30,7 @@ export const STAGING_WIPE_TABLES = [
   "intake_draft_cards",
   "intake_messages",
   "ledger_entries",
+  "ledger_fixed_amounts",
   "np_scan_sheets",
   "order_boxes",
   "order_deposit_outcomes",

@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import {
-  addCategoryAction,
   closeMonthAction,
   reopenMonthAction,
-  saveEntriesAction,
   setCommissionRateAction,
   setUsdRateAction,
-  updateCategoryAction,
 } from "@/app/(app)/finance/month/actions";
 import MonthPageContent from "@/components/financePage/MonthPageContent";
 import { getDb } from "@/db/client";
@@ -15,7 +12,7 @@ import { getMonthPage } from "@/server/finance/month";
 
 export const metadata: Metadata = { title: "Фінрезультат" };
 
-/** Фінрезультат за місяць (B15): підсумки, витрати, курс, комісійні й закриття. */
+/** Фінрезультат за місяць (B15): підсумки, курс, комісійні й закриття. */
 export default async function FinanceMonthPage({
   searchParams,
 }: {
@@ -29,11 +26,8 @@ export default async function FinanceMonthPage({
     <MonthPageContent
       data={data}
       actions={{
-        saveEntries: saveEntriesAction,
         setUsdRate: setUsdRateAction,
         setCommissionRate: setCommissionRateAction,
-        addCategory: addCategoryAction,
-        updateCategory: updateCategoryAction,
         close: closeMonthAction,
         reopen: reopenMonthAction,
       }}

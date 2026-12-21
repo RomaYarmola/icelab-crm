@@ -270,7 +270,7 @@ describe("курсор і фокус", () => {
   it("налаштування «так / ні» перемикачем, вибір рядків прапорцем (D313)", () => {
     const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
     for (const file of [
-      "src/components/financePage/MonthForms.tsx",
+      "src/components/financePage/CategoriesSection.tsx",
       "src/components/usersPage/UserForm.tsx",
       "src/components/clientsPage/ClientForm.tsx",
       "src/components/clientsPage/ContactForm.tsx",
@@ -757,8 +757,12 @@ describe("курсор і фокус", () => {
     expect(read("src/components/usersPage/UsersList.tsx")).toContain('title: "Новий пароль"');
     expect(read("src/components/intakePage/IntakeContent.tsx")).toContain("<TelegramCodeButton");
     const month = read("src/components/financePage/MonthPageContent.tsx");
-    expect(month).toContain("<ScopeEntries");
-    expect(month).not.toContain("Суми: ");
+    // Витрати з «Місяця» переїхали на власні вкладки (D373).
+    expect(month).not.toContain("Внести за місяць");
+    expect(read("src/components/financePage/VariableExpensesContent.tsx")).toContain("<AddExpense");
+    expect(read("src/components/financePage/FixedExpensesContent.tsx")).toContain(
+      "<FixedAmountForm",
+    );
     const shipments = read("src/components/shipmentsPage/ShipmentDayList.tsx");
     expect(shipments).toContain("Готово: створено ${createdCount} ТТН");
     // Дані отримувача у вікні «Виправити» рядка (D343).
