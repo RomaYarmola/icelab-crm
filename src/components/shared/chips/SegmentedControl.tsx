@@ -66,7 +66,7 @@ export default function SegmentedControl<T extends string>({
             className={cn(
               "relative inline-flex h-full shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-button whitespace-nowrap transition after:absolute after:inset-x-0 after:-inset-y-1",
               fullWidth === true && "flex-1",
-              fullWidth === "phone" && "max-md:min-w-0 max-md:flex-1 max-md:px-1.5",
+              fullWidth === "phone" && "max-md:flex-auto max-md:px-2 max-md:text-small",
               isActive
                 ? variant === "soft"
                   ? "bg-blue-tint font-semibold text-navy"

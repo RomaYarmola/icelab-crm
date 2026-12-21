@@ -67,14 +67,14 @@ export default function MoreSheet({
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
                       cardClassName,
-                      "flex-1",
+                      "flex-1 gap-2 p-2.5",
                       isActive ? "border-blue" : "border-grey-border",
                     )}
                   >
-                    <span className={iconCircleClassName}>
+                    <span className={cn(iconCircleClassName, "size-8")}>
                       <NavIcon id={item.id} className="size-5" />
                     </span>
-                    <span className="min-w-0 text-body leading-tight font-semibold text-navy">
+                    <span className="min-w-0 text-small leading-tight font-semibold text-navy">
                       {item.label}
                     </span>
                   </Link>
