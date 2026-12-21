@@ -512,6 +512,11 @@ describe("курсор і фокус", () => {
     ]) {
       expect(read(file), file).toContain("<Fab");
     }
+    // Кнопка не закриває останню картку: з нею під списком більше місця (D372).
+    expect(read("src/components/shared/buttons/Fab.tsx")).toContain("data-fab");
+    expect(read("src/components/shared/layout/AppShell.tsx")).toContain(
+      "max-md:has-[[data-fab]]:pb-[calc(10.5rem+env(safe-area-inset-bottom))]",
+    );
   });
 
   it("Картки вгорі як у прототипі (D345)", () => {

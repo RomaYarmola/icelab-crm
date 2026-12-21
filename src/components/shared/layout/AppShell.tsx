@@ -95,7 +95,9 @@ export default function AppShell({
           </UserMenu>
         }
       />
-      <main className="pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12">
+      {/* Кругла кнопка `Fab` висить над нижньою панеллю (верх на 9,25rem): з нею місця знизу більше,
+          щоб останню картку списку можна було прокрутити над кнопку (D372). */}
+      <main className="pb-[calc(6rem+env(safe-area-inset-bottom))] max-md:has-[[data-fab]]:pb-[calc(10.5rem+env(safe-area-inset-bottom))] lg:pb-12">
         <Container className="pt-1 lg:pt-5">{children}</Container>
       </main>
       <BottomNav
