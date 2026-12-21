@@ -899,6 +899,9 @@ describe("курсор і фокус", () => {
     expect(read("src/app/(app)/finance/page.tsx")).toContain('redirect("/finance/report")');
     const report = read("src/components/financePage/ReportContent.tsx");
     expect(report).toContain('"Доходи"');
+    // Долари без курсу: перемикач показує вибір, а екран просить курс (D374).
+    expect(report).toContain("activeId={currency}");
+    expect(report).toContain("needsRate ?");
     expect(report).toContain("<Card");
   });
 

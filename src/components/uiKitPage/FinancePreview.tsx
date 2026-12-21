@@ -230,8 +230,8 @@ export function FinanceFixedPreview({ formAction }: { formAction: FormAction }) 
 }
 
 /** Екран «Фінрезультат → Звіт» з вигаданими даними (лише для `/ui-kit`). */
-export function FinanceReportPreview() {
-  return <ReportContent data={MONTH} currency="uah" />;
+export function FinanceReportPreview({ formAction }: { formAction: FormAction }) {
+  return <ReportContent data={MONTH} currency="uah" setUsdRate={formAction} />;
 }
 
 /** Екран «Фінрезультат → Місяць» з вигаданими даними (лише для `/ui-kit`). */

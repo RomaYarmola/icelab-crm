@@ -3,6 +3,7 @@ import ReportContent from "@/components/financePage/ReportContent";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getMonthReport } from "@/server/finance/month";
+import { setUsdRateAction } from "../month/actions";
 
 export const metadata: Metadata = { title: "Фінрезультат" };
 
@@ -16,5 +17,11 @@ export default async function FinanceReportPage({
   const { month, currency } = await searchParams;
   const data = await getMonthReport(getDb(), user, { month });
 
-  return <ReportContent data={data} currency={currency === "usd" ? "usd" : "uah"} />;
+  return (
+    <ReportContent
+      data={data}
+      currency={currency === "usd" ? "usd" : "uah"}
+      setUsdRate={setUsdRateAction}
+    />
+  );
 }

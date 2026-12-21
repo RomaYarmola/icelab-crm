@@ -566,7 +566,7 @@ export default async function ShellPreviewPage({
           formAction={previewFormAction}
         />
       ) : screen === "finance-report" ? (
-        <FinanceReportPreview />
+        <FinanceReportPreview formAction={previewFormAction} />
       ) : screen === "finance-expenses" ? (
         <FinanceExpensesPreview formAction={previewFormAction} />
       ) : screen === "finance-fixed" ? (
