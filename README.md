@@ -83,7 +83,7 @@ CI (GitHub Actions) на кожен PR запускає lint, typecheck, format:
 | Preview | прев'ю кожного PR на Vercel | Supabase `icelab-dev` (тимчасово) | Vercel, Preview |
 | Production | `https://icelab-crm.vercel.app`, гілка `main` | Supabase `icelab-dev` (тимчасово) | Vercel, Production |
 
-Кожен PR автоматично розгортається на Vercel як preview. Гілка `main` розгортається в Production. Регіон функцій Vercel: `fra1` (Франкфурт), база Supabase теж у Франкфурті.
+Кожен PR автоматично розгортається на Vercel як preview. Гілка `main` розгортається в Production. Регіон функцій Vercel: `dub1` (Дублін), база Supabase в Ірландії (`eu-west-1`). Вони мають бути поруч (D381): якщо база переїде, змінюємо й `regions` у `vercel.json`.
 
 Змінна `APP_ENV` (`dev`, `staging` або `prod`) потрібна захисним скриптам: `db:reset`, `user:seed-dev`, `clients:seed-dev` і `orders:seed-dev` працюють лише при `APP_ENV=dev`, а `user:create` в інших середовищах вимагає `--yes`.
 
