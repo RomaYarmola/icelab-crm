@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ProductionSummary from "@/components/productionPage/ProductionSummary";
+import ProductionWallTable from "@/components/productionPage/ProductionWallTable";
+import type { ProductionCard } from "@/server/production";
 
 /**
  * Охоронні перевірки екрана виробництва (B6, PR 2): складений зі спільних цеглинок, дотримується
@@ -118,6 +120,98 @@ describe("екран виробництва: жодних цін і сум", () 
   it("у режимі «на стіні» картка без кнопок змін", () => {
     const card = read("src/components/productionPage/ProductionCard.tsx");
     expect(card).toMatch(/!wall && canWork/);
+  });
+});
+
+describe("екран виробництва: таблиця «на стіні» (D383)", () => {
+  const card: ProductionCard = {
+    id: "o1",
+    number: 100123,
+    locationId: "kyiv",
+    locationName: "Київ",
+    status: "packed",
+    orderDate: "2026-12-22",
+    clientCode: "АА19",
+    clientName: "ТОВ Пекарня",
+    iceTypeId: "ice-16",
+    iceTypeName: "16 мм",
+    kgSold: "20.000",
+    kgToProduce: "22.000",
+    iceLines: [],
+    boxTypeName: null,
+    boxCount: 2,
+    boxLines: [{ name: "Довгий 46 л", count: 2 }],
+    boxSales: [{ name: "Міні 9 л", count: 3 }],
+    workshopProducts: [{ name: "Рідкий азот", qty: 10, unit: "кг" }],
+    boxOwnership: "ours",
+    deliveryMethod: "our_delivery",
+    deliveryPlace: "вул. Садова, 4",
+    timeWindow: "09:30-10:30",
+    comment: "Подзвонити за годину",
+    isNew: false,
+    recipientName: "Марія",
+    recipientPhone: "+380501234567",
+    mapQuery: null,
+    boxesNeeded: 2,
+    boxesIssued: 1,
+    settled: "full",
+  };
+  const render = (item: ProductionCard, highlighted = false) =>
+    renderToStaticMarkup(
+      createElement(ProductionWallTable, {
+        cards: [item],
+        isHighlighted: () => highlighted,
+        showLocation: false,
+      }),
+    );
+
+  it("показує все, що є на картці, і не має кнопок", () => {
+    const html = render(card);
+    for (const text of [
+      "ТОВ Пекарня",
+      "АА19 · № 100123",
+      "16 мм",
+      "продано 20 кг",
+      "09:30-10:30",
+      "вул. Садова, 4",
+      "Марія",
+      "Довгий 46 л × 2",
+      "Міні 9 л × 3",
+      "Рідкий азот: 10 кг",
+      "Бокси: 1 з 2",
+      "Подзвонити за годину",
+      "Запаковано",
+      "Гроші отримано",
+    ]) {
+      expect(html, text).toContain(text);
+    }
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("Нове");
+    expect(render(card, true)).toContain("Нове");
+  });
+
+  it("кілька видів льоду окремими рядками; без льоду «0 кг» немає", () => {
+    const line = { iceTypeId: "a", iceTypeName: "3 мм", kgSold: "5.000", kgToProduce: "5.000" };
+    const several = render({
+      ...card,
+      iceLines: [line, { ...line, iceTypeId: "b", iceTypeName: "19 мм" }],
+    });
+    expect(several).toContain("3 мм");
+    expect(several).toContain("19 мм");
+    const none = render({
+      ...card,
+      iceTypeId: null,
+      iceTypeName: null,
+      kgSold: "0",
+      kgToProduce: "0",
+    });
+    expect(none).not.toMatch(/>0<small/);
+  });
+
+  it("вибір вигляду на стіні окремий від звичайного екрана, типово картки", () => {
+    const board = read("src/components/productionPage/ProductionBoard.tsx");
+    expect(board).toContain('useListView("production-wall", "cards")');
+    expect(board).toContain('views={["table", "cards"]}');
   });
 });
 
