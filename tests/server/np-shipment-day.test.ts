@@ -7,7 +7,7 @@ import { listShipmentDay } from "@/server/np/shipment-day";
 import { saveLocationSender } from "@/server/np/settings";
 import { transitionOrder } from "@/server/order-status";
 import { USER_ROLES } from "@/server/permissions";
-import { type OrderTestContext, setupOrderTests } from "./order-helpers";
+import { type OrderTestContext, setupOrderTests, textWithoutIds } from "./order-helpers";
 import { readXlsx, sheetValues } from "./xlsx-reader";
 
 const DAY = "2034-03-05";
@@ -140,7 +140,7 @@ describe("«ТТН на день» (B10, PR 4)", () => {
       const call = listShipmentDay(t.db, t.users[role], { date: DAY });
       if (role === "owner" || role === "manager" || role === "location_lead") {
         const result = await call;
-        expect(JSON.stringify(result), role).not.toMatch(/total|price|1800/i);
+        expect(textWithoutIds(result), role).not.toMatch(/total|price|1800/i);
       } else {
         await expect(call, role).rejects.toThrow(ForbiddenError);
       }

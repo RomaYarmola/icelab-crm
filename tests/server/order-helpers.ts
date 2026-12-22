@@ -77,3 +77,11 @@ export async function setupOrderTests() {
 }
 
 export type OrderTestContext = Awaited<ReturnType<typeof setupOrderTests>>;
+
+/**
+ * Дані текстом для перевірки «сум тут немає». Ідентифікатори прибрано: у випадковому UUID цифри
+ * суми зрідка трапляються самі (`…e0951225077b` містить 2250), і тест падав би без причини.
+ */
+export function textWithoutIds(value: unknown): string {
+  return JSON.stringify(value).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "id");
+}
