@@ -209,3 +209,12 @@ describe("«Чекають на пошті» (B17)", () => {
     expect(tabs).toContain("production");
   });
 });
+
+describe("формат наклейки в картці бокса (D378)", () => {
+  it("та сама форма, що й після створення: обидва формати, спершу 100×100", () => {
+    const card = read("src/components/boxesPage/BoxCardContent.tsx");
+    expect(card).toContain("<LabelsPdfForm");
+    expect(card).toContain('defaultFormat="single_100"');
+    expect(card).not.toContain("/api/boxes/labels");
+  });
+});

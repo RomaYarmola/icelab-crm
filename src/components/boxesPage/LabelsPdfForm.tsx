@@ -1,4 +1,4 @@
-import { LABEL_FORMAT_NAMES, LABEL_FORMATS } from "@/constants/boxes";
+import { LABEL_FORMAT_NAMES, LABEL_FORMATS, type LabelFormat } from "@/constants/boxes";
 import MainButton from "../shared/buttons/MainButton";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
@@ -9,6 +9,8 @@ interface LabelsPdfFormProps {
   codes?: string;
   /** Пробний аркуш: рамки й напис TEST, щоб підібрати зсув принтера. */
   test?: boolean;
+  /** Який формат вибрано спершу: аркуш для партії, одна наклейка для одного бокса (D378). */
+  defaultFormat?: LabelFormat;
   label: string;
 }
 
@@ -16,7 +18,12 @@ interface LabelsPdfFormProps {
  * Завантажує PDF з наклейками файлом, без нової вкладки (D320). Звичайна форма GET без скриптів: формат наклейок і
  * зсув друку в міліметрах (кожен принтер зсуває друк по-своєму, тому є пробний аркуш).
  */
-export default function LabelsPdfForm({ codes = "", test = false, label }: LabelsPdfFormProps) {
+export default function LabelsPdfForm({
+  codes = "",
+  test = false,
+  defaultFormat = "sheet_3x8",
+  label,
+}: LabelsPdfFormProps) {
   return (
     <form action="/api/boxes/labels" method="get" className="flex flex-col gap-4">
       {test ? (
@@ -28,7 +35,7 @@ export default function LabelsPdfForm({ codes = "", test = false, label }: Label
         name="format"
         label="Формат наклейок"
         options={LABEL_FORMATS.map((value) => ({ value, label: LABEL_FORMAT_NAMES[value] }))}
-        defaultValue="sheet_3x8"
+        defaultValue={defaultFormat}
       />
       <Disclosure variant="plain" summary="Зсув друку, якщо наклейки вирівняно не по центру">
         <div className="grid grid-cols-2 gap-4">

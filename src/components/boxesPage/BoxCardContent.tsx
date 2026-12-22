@@ -1,5 +1,6 @@
 import Link from "next/link";
 import BoxStatusForm, { type BoxStatusChange } from "./BoxStatusForm";
+import LabelsPdfForm from "./LabelsPdfForm";
 import TransferBoxForm from "./TransferBoxForm";
 import Disclosure from "../shared/disclosure/Disclosure";
 import type { FormAction } from "../clientsPage/clientActions";
@@ -8,7 +9,6 @@ import type { BoxCard } from "@/server/boxes";
 import { formatDateTime } from "@/utils/formatDate";
 import { formatIsoDate } from "@/utils/isoDate";
 import BackLink from "../shared/links/BackLink";
-import ButtonLink from "../shared/buttons/ButtonLink";
 import Tag from "../shared/chips/Tag";
 import DetailList from "../shared/detailList/DetailList";
 import Text from "../shared/texts/Text";
@@ -77,15 +77,9 @@ export default function BoxCardContent({
         ]}
       />
       {canPrint ? (
-        <ButtonLink
-          href={`/api/boxes/labels?codes=${box.code}`}
-          variant="outline"
-          size="sm"
-          isExternal
-          className="self-start"
-        >
-          Наклейка в PDF
-        </ButtonLink>
+        <Disclosure summary="Надрукувати наклейку">
+          <LabelsPdfForm codes={box.code} defaultFormat="single_100" label="Наклейка в PDF" />
+        </Disclosure>
       ) : null}
 
       {transfer && box.status === "in_stock" ? (
