@@ -22,6 +22,7 @@ import ProductionRow from "./ProductionRow";
 import { rowListClassName } from "../shared/rowList/RowList";
 import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
 import ProductionSignalButton from "./ProductionSignalButton";
+import ProductionWallTable from "./ProductionWallTable";
 import type { ProductionActions } from "./productionTypes";
 import { useProductionLive } from "./useProductionLive";
 import { useWakeLock } from "./useWakeLock";
@@ -75,9 +76,11 @@ export default function ProductionBoard({
   // Сервер віддає порядок за ТЗ (нові зверху); вибраний на пристрої порядок застосовуємо тут.
   const orderedCards = useMemo(() => sortProductionQueue(cards, sortMode), [cards, sortMode]);
   const wake = useWakeLock(wall);
-  // Вигляд «список» лише на комп'ютері й не на стіні (D318): планшет у цеху завжди з картками.
+  // Звичайний екран: «список / картки» (D318). На стіні свій вибір: «таблиця / картки» (D383).
   const [view, setView] = useListView("production", "cards");
+  const [wallView, setWallView] = useListView("production-wall", "cards");
   const isList = view === "list" && !wall;
+  const isWallTable = wall && wallView === "table";
 
   // Підсвічені «нові»: усе, що було новим при будь-якому показі, поки екран відкритий.
   const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(
@@ -181,7 +184,16 @@ export default function ProductionBoard({
           ) : null}
           <ProductionSignalButton sortMode={sortMode} onSortChange={setSortMode} />
           {wall ? null : <div className="flex gap-2 max-md:hidden">{toolbarExtra}</div>}
-          {wall ? null : (
+          {wall ? (
+            // Таблиці цеху тісно вужче за 1024 px: там лише картки, перемикача немає.
+            <div className="max-lg:hidden">
+              <ViewSwitch
+                views={["table", "cards"]}
+                value={isWallTable ? "table" : "cards"}
+                onChange={setWallView}
+              />
+            </div>
+          ) : (
             <ViewSwitch
               views={["list", "cards"]}
               value={view === "list" ? "list" : "cards"}
@@ -217,10 +229,19 @@ export default function ProductionBoard({
               ))}
             </ul>
           ) : null}
+          {isWallTable ? (
+            <div className="hidden lg:block">
+              <ProductionWallTable
+                cards={orderedCards}
+                isHighlighted={isHighlighted}
+                showLocation={showLocation}
+              />
+            </div>
+          ) : null}
           <ul
             className={
               wall
-                ? "grid gap-4 lg:grid-cols-2 2xl:grid-cols-3"
+                ? cn("grid gap-4 lg:grid-cols-2 2xl:grid-cols-3", isWallTable && "lg:hidden")
                 : // У вигляді «список» картки лишаються лише на телефоні.
                   isList
                   ? "flex flex-col gap-3 md:hidden"
