@@ -6,19 +6,11 @@ import { ForbiddenError } from "@/server/guards";
 import { transitionOrder } from "@/server/order-status";
 import { updateOrder } from "@/server/orders";
 import { USER_ROLES } from "@/server/permissions";
-import {
-  AUTO_START_NOTE,
-  autoStartProduction,
-  countProductionQueue,
-  listProductionQueue,
-  markOrdersSeen,
-} from "@/server/production";
+import { countProductionQueue, listProductionQueue, markOrdersSeen } from "@/server/production";
 import { addDays } from "@/utils/isoDate";
 import { ORDER_DATE, type OrderTestContext, setupOrderTests } from "./order-helpers";
 
-const TOMORROW = "2026-11-14";
-
-describe("екран виробництва: черга, «Нове», автозапуск, «Повернути в роботу» (B6, D63–D65, D72, D73)", () => {
+describe("екран виробництва: черга, «Нове», «Запаковано», «Повернути в роботу» (B6, D63–D65, D73, D384)", () => {
   let t: OrderTestContext;
 
   beforeAll(async () => {
@@ -45,8 +37,11 @@ describe("екран виробництва: черга, «Нове», авто�
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "confirmed") return id;
     const lead = overrides.locationId === t.otherLocation ? t.otherLead : t.users.location_lead;
-    await transitionOrder(t.db, lead, id, "in_production");
-    if (until === "in_production") return id;
+    if (until === "in_production") {
+      // Старі замовлення (до D384): перейти в цей статус уже не можна, лише лишитись у ньому.
+      await t.db.update(orders).set({ status: "in_production" }).where(eq(orders.id, id));
+      return id;
+    }
     await transitionOrder(t.db, lead, id, "packed");
     return id;
   };
@@ -136,7 +131,7 @@ describe("екран виробництва: черга, «Нове», авто�
       const queue = await listProductionQueue(t.db, t.users.production, { date });
       expect(queue.cards.map((c) => c.id)).toEqual([fresh, early, late, done]);
       expect(queue.newCount).toBe(1);
-      expect(queue.summary).toMatchObject({ notStarted: 1, notPacked: 3 });
+      expect(queue.summary).toMatchObject({ notPacked: 3 });
       expect(queue.summary.byIce[0]).toMatchObject({
         iceTypeName: "16 мм",
         kgPlanned: 75,
@@ -294,13 +289,6 @@ describe("екран виробництва: черга, «Нове», авто�
       expect((await row(here)).seenByProductionAt).not.toBeNull();
     });
 
-    it("власник відкриттям екрана день не запускає: у нього немає своєї локації", async () => {
-      const today = freshDate();
-      const id = await order("confirmed", { orderDate: today });
-      expect(await autoStartProduction(t.db, t.users.owner, today)).toEqual({ started: 0 });
-      expect((await row(id)).status).toBe("confirmed");
-    });
-
     it("менеджер, бухгалтер і водій «Нове» не знімають", async () => {
       const date = freshDate();
       const id = await order("confirmed", { orderDate: date });
@@ -313,79 +301,66 @@ describe("екран виробництва: черга, «Нове», авто�
     });
   });
 
-  describe("автоматичне «У виробництві» (ТЗ 5.1, D72)", () => {
-    it("цех запускає підтверджені на сьогодні своєї локації; завтрашні, чужі й чернетки ні", async () => {
-      const today = freshDate();
-      const mine = await order("confirmed", { orderDate: today });
-      const tomorrow = await order("confirmed", { orderDate: TOMORROW });
-      const foreign = await order("confirmed", { orderDate: today, locationId: t.otherLocation });
-      const draft = await order("draft", { orderDate: today });
-      const working = await order("in_production", { orderDate: today });
+  describe("«Нове» після зміни в офісі (D384)", () => {
+    const seenOrder = async (overrides: Parameters<typeof t.create>[0] = {}) => {
+      const date = freshDate();
+      const id = await order("confirmed", { orderDate: date, kgSold: 30, ...overrides });
+      await markOrdersSeen(t.db, t.users.production, { date });
+      expect((await row(id)).seenByProductionAt).toBeInstanceOf(Date);
+      return id;
+    };
 
-      const result = await autoStartProduction(t.db, t.users.production, today);
-      expect(result.started).toBe(1);
-      expect((await row(mine)).status).toBe("in_production");
-      expect((await row(tomorrow)).status).toBe("confirmed");
-      expect((await row(foreign)).status).toBe("confirmed");
-      expect((await row(draft)).status).toBe("draft");
-      expect((await row(working)).status).toBe("in_production");
-    });
-
-    it("в історії лишається автор і примітка про автозапуск", async () => {
-      const today = freshDate();
-      const id = await order("confirmed", { orderDate: today });
-      await autoStartProduction(t.db, t.users.location_lead, today);
-      const last = (await history(id)).at(-1)!;
-      expect(last).toMatchObject({
-        fromStatus: "confirmed",
-        toStatus: "in_production",
-        changedBy: t.users.location_lead.id,
-        note: AUTO_START_NOTE,
-      });
-    });
-
-    it("повторне відкриття нічого не запускає вдруге", async () => {
-      const today = freshDate();
-      await order("confirmed", { orderDate: today });
-      expect((await autoStartProduction(t.db, t.users.production, today)).started).toBe(1);
-      expect((await autoStartProduction(t.db, t.users.production, today)).started).toBe(0);
-    });
-
-    it("двоє відкривають екран одночасно: кожне замовлення запускається один раз", async () => {
-      const today = freshDate();
-      await order("confirmed", { orderDate: today });
-      await order("confirmed", { orderDate: today });
-      const [a, b] = await Promise.all([
-        autoStartProduction(t.db, t.users.production, today),
-        autoStartProduction(t.db, t.users.location_lead, today),
-      ]);
-      expect(a.started + b.started).toBe(2);
-    });
-
-    it("менеджер, бухгалтер і водій екран не запускають", async () => {
-      const today = freshDate();
-      const id = await order("confirmed", { orderDate: today });
-      for (const role of ["manager", "accountant", "driver"] as const) {
-        await expect(autoStartProduction(t.db, t.users[role], today), role).rejects.toBeInstanceOf(
-          ForbiddenError,
-        );
+    it("менеджер змінив кг, тару, дату чи товари: цех бачить замовлення як «Нове»", async () => {
+      const patches = [
+        { kgSold: 45 },
+        { boxCount: 3 },
+        { orderDate: freshDate() },
+        { iceTypeId: null },
+      ];
+      for (const patch of patches) {
+        const id = await seenOrder();
+        await updateOrder(t.db, t.users.manager, id, patch);
+        expect((await row(id)).seenByProductionAt, JSON.stringify(patch)).toBeNull();
       }
-      expect((await row(id)).status).toBe("confirmed");
     });
 
-    it("ручне «Розпочати» працює для завтрашнього замовлення", async () => {
-      const id = await order("confirmed", { orderDate: TOMORROW });
-      await transitionOrder(t.db, t.users.production, id, "in_production");
-      expect((await row(id)).status).toBe("in_production");
+    it("та сама форма без змін, адреса, час чи коментар «Нове» не повертають", async () => {
+      const id = await seenOrder();
+      const before = await row(id);
+      await updateOrder(t.db, t.users.manager, id, {
+        kgSold: Number(before.kgSold),
+        iceTypeId: before.iceTypeId,
+        orderDate: before.orderDate,
+        boxCount: before.boxCount,
+        timeWindow: "12:00",
+        comment: "Подзвонити заздалегідь",
+      });
+      expect((await row(id)).seenByProductionAt).toBeInstanceOf(Date);
+    });
+
+    it("старший локації править кг сам у цеху: «Нове» не повертається", async () => {
+      const id = await seenOrder();
+      await updateOrder(t.db, t.users.location_lead, id, { kgToProduce: 36 });
+      expect((await row(id)).seenByProductionAt).toBeInstanceOf(Date);
+    });
+
+    it("запаковане менеджер не міняє, а зміна власника його «Новим» не робить", async () => {
+      const id = await seenOrder();
+      await transitionOrder(t.db, t.users.production, id, "packed");
+      await expect(updateOrder(t.db, t.users.manager, id, { kgSold: 20 })).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
+      await updateOrder(t.db, t.users.owner, id, { kgSold: 20 }, { note: "Клієнт зменшив" });
+      expect((await row(id)).seenByProductionAt).toBeInstanceOf(Date);
     });
   });
 
-  describe("«Готово» і «Повернути в роботу» (ТЗ 6.4, D73)", () => {
+  describe("«Запаковано» і «Повернути в роботу» (ТЗ 6.4, D73)", () => {
     it("виробництво й старший локації позначають «Запаковано» у своїй локації", async () => {
-      const a = await order("in_production", { orderDate: freshDate() });
+      const a = await order("confirmed", { orderDate: freshDate() });
       await transitionOrder(t.db, t.users.production, a, "packed");
       expect((await row(a)).status).toBe("packed");
-      const foreign = await order("in_production", {
+      const foreign = await order("confirmed", {
         orderDate: freshDate(),
         locationId: t.otherLocation,
       });
@@ -396,21 +371,27 @@ describe("екран виробництва: черга, «Нове», авто�
 
     it("старший локації повертає запаковане в роботу з приміткою; без примітки ні", async () => {
       const id = await order("packed", { orderDate: freshDate() });
-      await expect(
-        transitionOrder(t.db, t.users.location_lead, id, "in_production"),
-      ).rejects.toThrow("Вкажіть, чому");
-      await transitionOrder(t.db, t.users.location_lead, id, "in_production", {
-        note: "Натиснули «Готово» помилково",
+      await expect(transitionOrder(t.db, t.users.location_lead, id, "confirmed")).rejects.toThrow(
+        "Вкажіть, чому",
+      );
+      await transitionOrder(t.db, t.users.location_lead, id, "confirmed", {
+        note: "Натиснули «Запаковано» помилково",
       });
       const order_ = await row(id);
-      expect(order_.status).toBe("in_production");
+      expect(order_.status).toBe("confirmed");
       expect(order_.packedAt).toBeNull();
       expect((await history(id)).at(-1)).toMatchObject({
         fromStatus: "packed",
-        toStatus: "in_production",
+        toStatus: "confirmed",
         changedBy: t.users.location_lead.id,
-        note: "Натиснули «Готово» помилково",
+        note: "Натиснули «Запаковано» помилково",
       });
+    });
+
+    it("старе «У виробництві» одразу стає запакованим (D384)", async () => {
+      const id = await order("in_production", { orderDate: freshDate() });
+      await transitionOrder(t.db, t.users.production, id, "packed");
+      expect((await row(id)).status).toBe("packed");
     });
 
     it("виробництво, менеджер, бухгалтер, водій і старший чужої локації повернути не можуть", async () => {
@@ -423,7 +404,7 @@ describe("екран виробництва: черга, «Нове», авто�
         t.otherLead,
       ]) {
         await expect(
-          transitionOrder(t.db, actor, id, "in_production", { note: "Спроба" }),
+          transitionOrder(t.db, actor, id, "confirmed", { note: "Спроба" }),
           actor.role,
         ).rejects.toBeInstanceOf(ForbiddenError);
       }
@@ -431,9 +412,9 @@ describe("екран виробництва: черга, «Нове», авто�
     });
 
     it("інші кроки назад старшому локації недоступні", async () => {
-      const id = await order("in_production", { orderDate: freshDate() });
+      const id = await order("confirmed", { orderDate: freshDate() });
       await expect(
-        transitionOrder(t.db, t.users.location_lead, id, "confirmed", { note: "Спроба" }),
+        transitionOrder(t.db, t.users.location_lead, id, "draft", { note: "Спроба" }),
       ).rejects.toBeInstanceOf(ForbiddenError);
     });
   });
@@ -442,10 +423,9 @@ describe("екран виробництва: черга, «Нове», авто�
     const owner = t.users.owner;
     for (const locationId of [t.location, t.otherLocation]) {
       const id = await order("confirmed", { orderDate: freshDate(), locationId });
-      await transitionOrder(t.db, owner, id, "in_production");
       await updateOrder(t.db, owner, id, { kgToProduce: "35", comment: "Від власника" });
       await transitionOrder(t.db, owner, id, "packed");
-      await transitionOrder(t.db, owner, id, "in_production", { note: "Помилково «Готово»" });
+      await transitionOrder(t.db, owner, id, "confirmed", { note: "Помилково «Запаковано»" });
       await transitionOrder(t.db, owner, id, "packed");
       const saved = await row(id);
       expect(saved).toMatchObject({ status: "packed", comment: "Від власника" });

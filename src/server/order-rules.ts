@@ -11,11 +11,14 @@ import type { UserRole } from "./permissions";
 /** Хто виконує перехід: роль користувача або система (автозакриття). */
 export type Performer = UserRole | "system";
 
-/** Основний ланцюжок статусів. Скасування стоїть поза ним. */
+/**
+ * Основний ланцюжок статусів. Скасування стоїть поза ним. «У виробництві» (`in_production`) з
+ * 22.12.2026 у ланцюжку немає (D384): цех одразу ставить «Запаковано». Статус лишився в базі заради
+ * історії, а замовлення, що вже в ньому, поводяться як підтверджені.
+ */
 export const STATUS_FLOW = [
   "draft",
   "confirmed",
-  "in_production",
   "packed",
   "shipped",
   "paid",
@@ -26,17 +29,24 @@ export type FlowStatus = (typeof STATUS_FLOW)[number];
 
 export type TransitionKind = "forward" | "back" | "cancel";
 
+/** Місце статусу в ланцюжку: старе «У виробництві» стоїть там, де «Підтверджено» (D384). */
+const flowPosition = (status: OrderStatus): OrderStatus =>
+  status === "in_production" ? "confirmed" : status;
+
 const isFlowStatus = (status: OrderStatus): status is FlowStatus =>
   (STATUS_FLOW as readonly string[]).includes(status);
 
 /** Наступний статус у ланцюжку (`null` для останнього, скасованого й невідомого). */
 export function nextStatus(status: OrderStatus): FlowStatus | null {
-  if (!isFlowStatus(status)) return null;
-  return STATUS_FLOW[STATUS_FLOW.indexOf(status) + 1] ?? null;
+  const position = flowPosition(status);
+  if (!isFlowStatus(position)) return null;
+  return STATUS_FLOW[STATUS_FLOW.indexOf(position) + 1] ?? null;
 }
 
 /** Попередній статус у ланцюжку (`null` для чернетки, скасованого й невідомого). */
 export function previousStatus(status: OrderStatus): FlowStatus | null {
+  // Старе «У виробництві» спершу повертають у «Підтверджено», а не одразу в чернетку.
+  if (status === "in_production") return "confirmed";
   if (!isFlowStatus(status)) return null;
   return STATUS_FLOW[STATUS_FLOW.indexOf(status) - 1] ?? null;
 }
@@ -47,7 +57,6 @@ export function previousStatus(status: OrderStatus): FlowStatus | null {
  */
 const FORWARD_PERFORMERS: Record<Exclude<FlowStatus, "draft">, readonly Performer[]> = {
   confirmed: ["owner", "manager"],
-  in_production: ["owner", "location_lead", "production"],
   packed: ["owner", "location_lead", "production"],
   shipped: ["owner", "manager", "location_lead"],
   paid: ["owner"],
@@ -68,7 +77,7 @@ const CANCELLABLE_AFTER_SHIPPED: readonly OrderStatus[] = ["shipped", "paid"];
 /** Крок назад лише власник (з приміткою). */
 const BACK_PERFORMERS: readonly Performer[] = ["owner"];
 /**
- * «Повернути в роботу» (з «Запаковано» в «У виробництві», ТЗ 5.1 і 6.4, D73): ще й старший локації.
+ * «Повернути в роботу» (з «Запаковано» в «Підтверджено», ТЗ 5.1 і 6.4, D73, D384): ще й старший локації.
  * Виробництву цієї кнопки немає.
  */
 const BACK_FROM_PACKED_PERFORMERS: readonly Performer[] = ["owner", "location_lead"];
@@ -118,7 +127,7 @@ export function checkTransition(
     return { ok: false, reason: NOT_ALLOWED, code: "invalid" };
   }
 
-  if (!isFlowStatus(from) || !isFlowStatus(to))
+  if (!isFlowStatus(flowPosition(from)) || !isFlowStatus(to))
     return { ok: false, reason: NOT_ALLOWED, code: "invalid" };
 
   if (nextStatus(from) === to) {
@@ -147,12 +156,11 @@ export function checkTransition(
 
 /**
  * Групова зміна статусу (D299): лише крок вперед, що не потребує примітки, тобто «Підтверджено»,
- * «У виробництві», «Запаковано», «Відправлено». Скасування, крок назад і ручне «Оплачено» вимагають
+ * «Запаковано», «Відправлено». Скасування, крок назад і ручне «Оплачено» вимагають
  * причини, тож їх роблять на картці.
  */
 export const BULK_TARGETS = [
   "confirmed",
-  "in_production",
   "packed",
   "shipped",
 ] as const satisfies readonly FlowStatus[];
@@ -170,7 +178,7 @@ export function bulkTarget(from: OrderStatus, performer: Performer): BulkTarget 
 /** Для списку: з якого статусу куди роль може перевести замовлення групою (решти статусів немає). */
 export function bulkTargetsFor(performer: Performer): Partial<Record<OrderStatus, BulkTarget>> {
   const targets: Partial<Record<OrderStatus, BulkTarget>> = {};
-  for (const status of STATUS_FLOW) {
+  for (const status of [...STATUS_FLOW, "in_production"] as const) {
     const target = bulkTarget(status, performer);
     if (target) targets[status] = target;
   }
@@ -213,8 +221,7 @@ export function transitionOptions(from: OrderStatus, performer: Performer): Tran
 
 /**
  * Які мітки часу ставить перехід у статус (`orders.confirmed_at` тощо). Назад ці мітки знімаємо
- * зі статусу, який залишили. `in_production` міток не має: старий `seen_by_production_at` веде
- * екран виробництва (B6).
+ * зі статусу, який залишили. `seen_by_production_at` веде екран виробництва (B6).
  */
 export const STATUS_TIMESTAMP_COLUMN = {
   confirmed: "confirmedAt",
@@ -233,7 +240,7 @@ export type CoreEdit = "free" | "owner_note" | "none";
 export type EditPolicy = {
   /**
    * Основні поля (клієнт, дата, тип льоду, кг, доставка, адреса, тара, оплата, позиції):
-   * `free` у чернетці й підтвердженому для власника та менеджера, `owner_note` у виробництві й
+   * `free` для власника та менеджера, доки замовлення не запаковане (D384), `owner_note` у
    * запакованому (лише власник із приміткою), `none` далі.
    */
   core: CoreEdit;
@@ -273,9 +280,9 @@ export function editPolicy(status: OrderStatus, role: UserRole): EditPolicy {
 
   const afterShipping = status === "shipped" || status === "paid";
   const core: CoreEdit =
-    status === "draft" || status === "confirmed"
+    status === "draft" || status === "confirmed" || status === "in_production"
       ? "free"
-      : status === "in_production" || status === "packed"
+      : status === "packed"
         ? role === "owner"
           ? "owner_note"
           : "none"

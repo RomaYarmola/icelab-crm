@@ -59,7 +59,7 @@ describe("посилання на оплату IBAN oplata (D239)", () => {
     t = await setupOrderTests();
     for (let index = 0; index < 2; index += 1) {
       const { id } = await t.create({ paymentKind: "fop", kgSold: 10 });
-      for (const status of ["confirmed", "in_production", "packed", "shipped"] as const) {
+      for (const status of ["confirmed", "packed", "shipped"] as const) {
         await transitionOrder(t.db, t.users.owner, id, status);
       }
       await t.db

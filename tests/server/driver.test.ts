@@ -63,7 +63,6 @@ describe("водій: доставки дня, «Доставив», готів�
     });
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "packed") {
-      await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
     }
     return id;
@@ -260,7 +259,6 @@ describe("водій: доставки дня, «Доставив», готів�
     const owner = { ...t.users.owner, locationId: null };
     const here = await delivery();
     const there = await delivery("confirmed", { locationId: t.otherLocation });
-    await transitionOrder(t.db, t.otherLead, there, "in_production");
     await transitionOrder(t.db, t.otherLead, there, "packed");
     const list = (await listDriverOrders(t.db, owner)).map((order) => order.id);
     expect(list).toEqual(expect.arrayContaining([here, there]));

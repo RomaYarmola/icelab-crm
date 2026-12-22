@@ -23,7 +23,6 @@ const WEB_ROLES = USER_ROLES.filter((role) => role !== "driver");
 
 const forwardWho: Record<string, UserRole[]> = {
   confirmed: ["owner", "manager"],
-  in_production: ["owner", "location_lead", "production"],
   packed: ["owner", "location_lead", "production"],
   shipped: ["owner", "manager", "location_lead"],
   paid: ["owner"],
@@ -31,21 +30,28 @@ const forwardWho: Record<string, UserRole[]> = {
 
 describe("ланцюжок статусів (D51)", () => {
   it("порядок і сусіди", () => {
-    expect(STATUS_FLOW).toEqual([
-      "draft",
-      "confirmed",
-      "in_production",
-      "packed",
-      "shipped",
-      "paid",
-      "closed",
-    ]);
+    expect(STATUS_FLOW).toEqual(["draft", "confirmed", "packed", "shipped", "paid", "closed"]);
     expect(nextStatus("draft")).toBe("confirmed");
     expect(nextStatus("closed")).toBeNull();
     expect(nextStatus("cancelled")).toBeNull();
     expect(previousStatus("confirmed")).toBe("draft");
     expect(previousStatus("draft")).toBeNull();
     expect(previousStatus("cancelled")).toBeNull();
+  });
+
+  it("«У виробництві» більше не ставлять, а старе поводиться як підтверджене (D384)", () => {
+    for (const from of ALL_STATUSES) {
+      for (const role of USER_ROLES) {
+        expect(checkTransition(from, "in_production", role).ok, `${from} ${role}`).toBe(false);
+      }
+    }
+    expect(nextStatus("in_production")).toBe("packed");
+    expect(previousStatus("in_production")).toBe("confirmed");
+    for (const role of USER_ROLES) {
+      expect(checkTransition("in_production", "packed", role).ok, role).toBe(
+        checkTransition("confirmed", "packed", role).ok,
+      );
+    }
   });
 });
 
@@ -84,8 +90,8 @@ describe("кроки вперед: хто що може", () => {
   });
 
   it("пропускати статуси не можна, навіть власнику", () => {
-    expect(checkTransition("draft", "in_production", "owner").ok).toBe(false);
-    expect(checkTransition("confirmed", "packed", "owner").ok).toBe(false);
+    expect(checkTransition("draft", "packed", "owner").ok).toBe(false);
+    expect(checkTransition("confirmed", "shipped", "owner").ok).toBe(false);
     expect(checkTransition("draft", "closed", "system").ok).toBe(false);
   });
 
@@ -148,13 +154,13 @@ describe("крок назад", () => {
 
   it("«Повернути в роботу» з «Запаковано»: власник і старший локації, виробництво ні (D73)", () => {
     for (const role of USER_ROLES) {
-      const check = checkTransition("packed", "in_production", role);
+      const check = checkTransition("packed", "confirmed", role);
       expect(check.ok, role).toBe(role === "owner" || role === "location_lead");
       if (!check.ok) expect(check.reason).toContain("власник або старший локації");
     }
     expect(
       allowedTransitions("packed", "location_lead").map((transition) => transition.to),
-    ).toEqual(["shipped", "in_production"]);
+    ).toEqual(["shipped", "confirmed"]);
     // Інші кроки назад старшому локації недоступні.
     expect(checkTransition("in_production", "confirmed", "location_lead").ok).toBe(false);
     expect(checkTransition("shipped", "packed", "location_lead").ok).toBe(false);
@@ -177,7 +183,7 @@ describe("кнопки переходів на картці", () => {
     ]);
   });
 
-  it("власник у виробництві: далі, назад чи скасувати", () => {
+  it("власник зі старого «У виробництві»: далі, назад чи скасувати", () => {
     expect(allowedTransitions("in_production", "owner").map((t) => t.to)).toEqual([
       "packed",
       "confirmed",
@@ -186,9 +192,7 @@ describe("кнопки переходів на картці", () => {
   });
 
   it("виробництво бачить лише свої кроки", () => {
-    expect(allowedTransitions("confirmed", "production").map((t) => t.to)).toEqual([
-      "in_production",
-    ]);
+    expect(allowedTransitions("confirmed", "production").map((t) => t.to)).toEqual(["packed"]);
     expect(allowedTransitions("in_production", "production").map((t) => t.to)).toEqual(["packed"]);
     expect(allowedTransitions("draft", "production")).toEqual([]);
     expect(allowedTransitions("packed", "accountant")).toEqual([]);
@@ -206,19 +210,17 @@ describe("кнопки переходів на картці", () => {
 });
 
 describe("що можна змінювати (D58)", () => {
-  it("власник і менеджер вільно міняють чернетку й підтверджене", () => {
-    for (const status of ["draft", "confirmed"] as const) {
+  it("власник і менеджер вільно міняють замовлення, доки воно не запаковане (D384)", () => {
+    for (const status of ["draft", "confirmed", "in_production"] as const) {
       for (const role of ["owner", "manager"] as const) {
         expect(editPolicy(status, role).core, `${status} ${role}`).toBe("free");
       }
     }
   });
 
-  it("у виробництві й запакованому основні поля лише власник із приміткою", () => {
-    for (const status of ["in_production", "packed"] as const) {
-      expect(editPolicy(status, "owner").core).toBe("owner_note");
-      expect(editPolicy(status, "manager").core).toBe("none");
-    }
+  it("у запакованому основні поля лише власник із приміткою", () => {
+    expect(editPolicy("packed", "owner").core).toBe("owner_note");
+    expect(editPolicy("packed", "manager").core).toBe("none");
   });
 
   it("після відправлення, у закритих і скасованих основне не міняється ніким", () => {
@@ -353,27 +355,27 @@ describe("кнопки переходів із приміткою", () => {
 
 describe("групова зміна статусу (D299)", () => {
   it("групою йдуть лише кроки вперед без примітки", () => {
-    expect(BULK_TARGETS).toEqual(["confirmed", "in_production", "packed", "shipped"]);
+    expect(BULK_TARGETS).toEqual(["confirmed", "packed", "shipped"]);
   });
 
   it("куди роль може перевести замовлення групою: той самий дозвіл, що на картці", () => {
     const table: Record<string, Partial<Record<OrderStatus, string | null>>> = {
       owner: {
         draft: "confirmed",
-        confirmed: "in_production",
+        confirmed: "packed",
         in_production: "packed",
         packed: "shipped",
       },
       manager: { draft: "confirmed", confirmed: null, in_production: null, packed: "shipped" },
       location_lead: {
         draft: null,
-        confirmed: "in_production",
+        confirmed: "packed",
         in_production: "packed",
         packed: "shipped",
       },
       production: {
         draft: null,
-        confirmed: "in_production",
+        confirmed: "packed",
         in_production: "packed",
         packed: null,
       },

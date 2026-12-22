@@ -76,11 +76,10 @@ export const PAYMENT_KIND_INLINE_LABELS = {
   unknown: "не вказано",
 } as const;
 
-/** Статуси в порядку ланцюжка (D51) для списку вибору й підписів. */
+/** Статуси для вибору у фільтрі (D51). «У виробництві» більше не ставлять (D384), тут його немає. */
 export const ORDER_STATUS_ORDER: OrderStatus[] = [
   "draft",
   "confirmed",
-  "in_production",
   "packed",
   "shipped",
   "paid",
@@ -93,16 +92,14 @@ export { ORDER_STATUS_LABELS };
 /** Напис на кнопці кроку вперед: до якого статусу переводить. */
 export const FORWARD_BUTTON_LABELS: Partial<Record<OrderStatus, string>> = {
   confirmed: "Підтвердити замовлення",
-  in_production: "Передати у виробництво",
   packed: "Позначити запакованим",
   shipped: "Позначити відправленим",
   paid: "Позначити оплаченим",
 };
 
-/** Що сказати після групової зміни (D299): «Передано у виробництво: 3». */
+/** Що сказати після групової зміни (D299): «Позначено запакованими: 3». */
 export const BULK_DONE_LABELS: Partial<Record<OrderStatus, string>> = {
   confirmed: "Підтверджено",
-  in_production: "Передано у виробництво",
   packed: "Позначено запакованими",
   shipped: "Позначено відправленими",
 };

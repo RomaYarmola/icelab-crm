@@ -47,7 +47,6 @@ describe("зведення за місяць (B13, ТЗ 6.10)", () => {
     if (until === "draft") return id;
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "shipped") {
-      await transitionOrder(t.db, t.users.owner, id, "in_production");
       await transitionOrder(t.db, t.users.owner, id, "packed");
       await transitionOrder(t.db, t.users.owner, id, "shipped");
     }

@@ -14,7 +14,7 @@ interface ProductionCardActionsProps {
 }
 
 /**
- * Головна кнопка картки цеху: «Розпочати» (підтверджене), «Готово» (у виробництві) на всю ширину.
+ * Головна кнопка картки цеху: «Запаковано» на всю ширину, один дотик (D384).
  * «Повернути в роботу» запакованого лежить у меню «⋯» (`ProductionMenu`, D73, D343). Це звичайний
  * перехід статусу, права й правила перевіряє сервер.
  */
@@ -24,21 +24,8 @@ export default function ProductionCardActions({
   action,
   compact = false,
 }: ProductionCardActionsProps) {
-  if (status === "confirmed") {
-    return (
-      <OrderTransitionForm
-        orderId={orderId}
-        to="in_production"
-        action={action}
-        label={PRODUCTION_BUTTON_LABELS.start}
-        needsNote={false}
-        variant="fill"
-        size={compact ? "sm" : "lg"}
-        fullWidth={!compact}
-      />
-    );
-  }
-  if (status === "in_production") {
+  // «У виробництві» лишилось лише в замовлень, що отримали його до D384.
+  if (status === "confirmed" || status === "in_production") {
     return (
       <OrderTransitionForm
         orderId={orderId}

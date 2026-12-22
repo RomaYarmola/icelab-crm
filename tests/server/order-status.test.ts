@@ -74,7 +74,7 @@ describe("замовлення: переходи статусів і зміна 
   describe("крок назад на «Оплачено» (D69)", () => {
     it("повернення з «Закрито» на «Оплачено» не закриває замовлення знову", async () => {
       const id = await draft();
-      for (const to of ["confirmed", "in_production", "packed", "shipped"] as const) {
+      for (const to of ["confirmed", "packed", "shipped"] as const) {
         await transitionOrder(t.db, t.users.owner, id, to);
       }
       await transitionOrder(t.db, t.users.owner, id, "paid", { note: "Оплата" });
@@ -200,10 +200,9 @@ describe("замовлення: переходи статусів і зміна 
   });
 
   describe("увесь шлях до закриття", () => {
-    it("підтверджено → виробництво → запаковано → відправлено → оплачено → закрито", async () => {
+    it("підтверджено → запаковано → відправлено → оплачено → закрито", async () => {
       const id = await draft();
       await transitionOrder(t.db, t.users.manager, id, "confirmed");
-      await transitionOrder(t.db, t.users.production, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       await transitionOrder(t.db, t.users.manager, id, "shipped");
       const paid = await transitionOrder(t.db, t.users.owner, id, "paid", {
@@ -225,8 +224,7 @@ describe("замовлення: переходи статусів і зміна 
       expect(await history(id)).toEqual([
         "∅>draft",
         "draft>confirmed",
-        "confirmed>in_production",
-        "in_production>packed",
+        "confirmed>packed",
         "packed>shipped",
         "shipped>paid",
         "paid>closed",
@@ -250,7 +248,7 @@ describe("замовлення: переходи статусів і зміна 
 
     it("пропустити статус не можна ніким, у тому числі власником", async () => {
       const id = await draft();
-      await expect(transitionOrder(t.db, t.users.owner, id, "in_production")).rejects.toThrow(
+      await expect(transitionOrder(t.db, t.users.owner, id, "packed")).rejects.toThrow(
         ValidationError,
       );
       await expect(transitionOrder(t.db, t.users.owner, id, "shipped")).rejects.toThrow(
@@ -276,27 +274,23 @@ describe("замовлення: переходи статусів і зміна 
       }
     });
 
-    it("«У виробництві» й «Запаковано»: власник, старший локації й виробництво своєї локації", async () => {
+    it("«Запаковано» одразу з підтвердженого (D384): власник, старший локації й виробництво своєї локації", async () => {
       for (const role of USER_ROLES) {
         const id = await draft();
         await transitionOrder(t.db, t.users.manager, id, "confirmed");
-        const attempt = transitionOrder(t.db, t.users[role], id, "in_production");
+        const attempt = transitionOrder(t.db, t.users[role], id, "packed");
         if (role === "owner" || role === "location_lead" || role === "production")
           await expect(attempt, role).resolves.toBeDefined();
         else await expect(attempt, role).rejects.toThrow(ForbiddenError);
       }
     });
 
-    it("чужа локація не може ні виробляти, ні пакувати", async () => {
+    it("чужа локація не може пакувати", async () => {
       const id = await draft();
       await transitionOrder(t.db, t.users.manager, id, "confirmed");
-      await expect(transitionOrder(t.db, t.otherProduction, id, "in_production")).rejects.toThrow(
+      await expect(transitionOrder(t.db, t.otherLead, id, "packed")).rejects.toThrow(
         ForbiddenError,
       );
-      await expect(transitionOrder(t.db, t.otherLead, id, "in_production")).rejects.toThrow(
-        ForbiddenError,
-      );
-      await transitionOrder(t.db, t.users.production, id, "in_production");
       await expect(transitionOrder(t.db, t.otherProduction, id, "packed")).rejects.toThrow(
         ForbiddenError,
       );
@@ -306,7 +300,6 @@ describe("замовлення: переходи статусів і зміна 
       for (const role of USER_ROLES) {
         const id = await draft();
         await transitionOrder(t.db, t.users.manager, id, "confirmed");
-        await transitionOrder(t.db, t.users.production, id, "in_production");
         await transitionOrder(t.db, t.users.production, id, "packed");
         const attempt = transitionOrder(t.db, t.users[role], id, "shipped");
         if (role === "owner" || role === "manager" || role === "location_lead")
@@ -318,7 +311,6 @@ describe("замовлення: переходи статусів і зміна 
     it("«Оплачено» вручну лише власник і лише з приміткою", async () => {
       const id = await draft();
       await transitionOrder(t.db, t.users.manager, id, "confirmed");
-      await transitionOrder(t.db, t.users.production, id, "in_production");
       await transitionOrder(t.db, t.users.production, id, "packed");
       await transitionOrder(t.db, t.users.manager, id, "shipped");
       await expect(
@@ -371,7 +363,6 @@ describe("замовлення: переходи статусів і зміна 
       await expect(
         transitionOrder(t.db, t.users.location_lead, id, "cancelled", { note: "х" }),
       ).rejects.toThrow(ForbiddenError);
-      await transitionOrder(t.db, t.users.production, id, "in_production");
       await transitionOrder(t.db, t.users.production, id, "packed");
       await transitionOrder(t.db, t.users.manager, id, "shipped");
       await expect(
@@ -415,18 +406,20 @@ describe("замовлення: переходи статусів і зміна 
       expect(await row(id)).toMatchObject({ pricePerKgSnapshot: "75.00", total: "1500.00" });
     });
 
-    it("з запакованого у виробництво: знімаються час пакування й виготовлення", async () => {
+    it("з запакованого в підтверджене (ціна й підтвердження лишаються): знімаються час пакування й виготовлення", async () => {
       const id = await draft();
       await transitionOrder(t.db, t.users.manager, id, "confirmed");
-      await transitionOrder(t.db, t.users.production, id, "in_production");
       await transitionOrder(t.db, t.users.production, id, "packed");
       expect((await row(id)).packedAt).toBeInstanceOf(Date);
-      await transitionOrder(t.db, t.users.owner, id, "in_production", { note: "Ще не запаковано" });
+      await transitionOrder(t.db, t.users.owner, id, "confirmed", { note: "Ще не запаковано" });
       expect(await row(id)).toMatchObject({
-        status: "in_production",
+        status: "confirmed",
         packedAt: null,
         producedAt: null,
+        pricePerKgSnapshot: "75.00",
+        confirmedBy: t.users.manager.id,
       });
+      expect((await row(id)).confirmedAt).toBeInstanceOf(Date);
     });
   });
 

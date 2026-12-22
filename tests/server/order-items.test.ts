@@ -134,7 +134,7 @@ describe("позиції замовлення (D55)", () => {
     }
   });
 
-  it("у підтвердженому позиції ще вільні, у виробництві лише власник із приміткою", async () => {
+  it("у підтвердженому позиції ще вільні, у запакованому лише власник із приміткою", async () => {
     const { id } = await t.create();
     await transitionOrder(t.db, t.users.manager, id, "confirmed");
     await addOrderItem(t.db, t.users.manager, id, {
@@ -143,7 +143,7 @@ describe("позиції замовлення (D55)", () => {
       qty: 1,
       price: 100,
     });
-    await transitionOrder(t.db, t.users.production, id, "in_production");
+    await transitionOrder(t.db, t.users.production, id, "packed");
     const attempt = { kind: "other" as const, title: "Додатково", qty: 1, price: 50 };
     await expect(addOrderItem(t.db, t.users.manager, id, attempt)).rejects.toThrow(ForbiddenError);
     await expect(addOrderItem(t.db, t.users.owner, id, attempt)).rejects.toThrow("вкажіть причину");
@@ -151,8 +151,8 @@ describe("позиції замовлення (D55)", () => {
     expect(await total(id)).toBe("2400.00");
     const { history } = (await getOrder(t.db, t.users.owner, id))!;
     expect(history.at(-1)).toMatchObject({
-      fromStatus: "in_production",
-      toStatus: "in_production",
+      fromStatus: "packed",
+      toStatus: "packed",
       note: "Клієнт замовив ще",
     });
   });

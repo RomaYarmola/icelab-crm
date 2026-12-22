@@ -179,9 +179,9 @@ async function previewNpSenderDetails() {
 }
 
 /** Заглушка «екран виробництва відкрито»: у каталозі нічого не запускає й не позначає. */
-async function previewOpenScreen(): Promise<{ status: "ok"; started: number; marked: number }> {
+async function previewOpenScreen(): Promise<{ status: "ok"; marked: number }> {
   "use server";
-  return { status: "ok", started: 0, marked: 0 };
+  return { status: "ok", marked: 0 };
 }
 
 /** Заглушка «Показати ще» у журналі змін: нічого не довантажує. */

@@ -26,7 +26,7 @@ describe("кнопка «Готівка» на картці замовлення
     expect(cashLinkFor("owner", { ...order, paymentKind: undefined })).toBeNull();
     expect(cashLinkFor("owner", { ...order, status: "draft" })).toBeNull();
     expect(cashLinkFor("owner", { ...order, status: "cancelled" })).toBeNull();
-    for (const status of ["confirmed", "in_production", "packed", "shipped", "paid", "closed"]) {
+    for (const status of ["confirmed", "packed", "shipped", "paid", "closed"]) {
       expect(cashLinkFor("owner", { ...order, status }), status).not.toBeNull();
     }
   });

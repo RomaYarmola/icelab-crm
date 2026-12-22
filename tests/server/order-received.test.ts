@@ -132,7 +132,7 @@ describe("гроші вже є, а замовлення ще не «Оплаче
 
     const id = await confirmed();
     await bankPay(id, "2250");
-    for (const step of ["in_production", "packed"] as const) {
+    for (const step of ["packed"] as const) {
       await transitionOrder(t.db, t.users.location_lead, id, step);
     }
     await transitionOrder(t.db, t.users.owner, id, "shipped");

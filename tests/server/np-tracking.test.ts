@@ -46,7 +46,6 @@ describe("трекінг накладних Нової Пошти (B10, PR 5)", 
     const created = await t.create({ orderDate: "2034-04-01" });
     await transitionOrder(t.db, owner(), created.id, "confirmed");
     if (status === "packed") {
-      await transitionOrder(t.db, t.users.location_lead, created.id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, created.id, "packed");
     }
     const ttn = `2045${String(counter).padStart(10, "0")}`;

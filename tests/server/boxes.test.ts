@@ -46,7 +46,6 @@ describe("бокси: створення, події, закриття замо�
   const orderInProduction = async (overrides: Parameters<typeof t.create>[0] = {}) => {
     const created = await t.create({ orderDate: "2034-01-10", ...overrides });
     await transitionOrder(t.db, t.users.owner, created.id, "confirmed");
-    await transitionOrder(t.db, lead(), created.id, "in_production");
     return created.id;
   };
   const batch = async (count = 3, actor = owner(), locationId = kyiv()) =>
@@ -155,12 +154,12 @@ describe("бокси: створення, події, закриття замо�
       expect(r.code).toBe(code);
     });
 
-    it("видають лише до «У виробництві» чи «Запаковано», і лише у своїй локації", async () => {
+    it("видають лише до «Підтверджено» чи «Запаковано», і лише у своїй локації", async () => {
       const [code] = await batch(1);
       const draft = (await t.create({ orderDate: "2034-01-11" })).id;
       await expect(
         recordBoxEvent(t.db, owner(), { code: code!, action: "issue", orderId: draft }),
-      ).rejects.toThrow(/У виробництві/);
+      ).rejects.toThrow(/Підтверджено/);
       const orderId = await orderInProduction();
       await expect(
         recordBoxEvent(t.db, otherLocationLead, { code: code!, action: "issue", orderId }),

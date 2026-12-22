@@ -127,7 +127,7 @@ export default function OrdersList({
   const selectable = items.filter((order) => targetOf(order) !== null);
   const chosen = items.filter((order) => selected.includes(order.id) && targetOf(order) !== null);
   // По кнопці на кожен крок, що є серед обраних: власник може одним рухом і підтвердити чернетки,
-  // і передати у виробництво вже підтверджені.
+  // і позначити запакованими вже підтверджені.
   const actions = (Object.keys(FORWARD_BUTTON_LABELS) as OrderStatus[])
     .map((to) => {
       const orders = chosen.filter((order) => targetOf(order) === to);

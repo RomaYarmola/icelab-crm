@@ -49,7 +49,6 @@ describe("серверні дії готівки і екрана виробни�
   const shippedCashOrder = async (orderDate: string = todayIso()) => {
     const { id } = await t.create({ paymentKind: "cash", orderDate });
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
-    await transitionOrder(t.db, t.users.location_lead, id, "in_production");
     await transitionOrder(t.db, t.users.location_lead, id, "packed");
     await transitionOrder(t.db, t.users.location_lead, id, "shipped");
     return id;
@@ -139,14 +138,14 @@ describe("серверні дії готівки і екрана виробни�
   });
 
   describe("відкриття екрана виробництва", () => {
-    it("цех запускає замовлення на сьогодні й позначає показані як побачені", async () => {
+    it("цех позначає показані як побачені, статусу екран не міняє (D384)", async () => {
       const today = todayIso();
       const { id } = await t.create({ orderDate: today });
       await transitionOrder(t.db, t.users.owner, id, "confirmed");
       as("production");
       const result = await openProductionScreenAction({ date: today, seenOrderIds: [id] });
-      expect(result).toEqual({ status: "ok", started: 1, marked: 1 });
-      expect(await row(id)).toMatchObject({ status: "in_production" });
+      expect(result).toEqual({ status: "ok", marked: 1 });
+      expect(await row(id)).toMatchObject({ status: "confirmed" });
       expect((await row(id)).seenByProductionAt).toBeInstanceOf(Date);
     });
 
@@ -169,14 +168,13 @@ describe("серверні дії готівки і екрана виробни�
         as(role);
         expect(await openProductionScreenAction({ date: today, seenOrderIds: [id] })).toEqual({
           status: "ok",
-          started: 0,
           marked: 0,
         });
       }
       expect((await row(id)).status).toBe("confirmed");
     });
 
-    it("власник (D363): день не запускає, «Нове ×» знімає лише з указаних замовлень", async () => {
+    it("власник (D363): «Нове ×» знімає лише з указаних замовлень", async () => {
       const today = todayIso();
       const { id } = await t.create({ orderDate: today });
       const { id: other } = await t.create({ orderDate: today });
@@ -185,12 +183,10 @@ describe("серверні дії готівки і екрана виробни�
       as("owner");
       expect(await openProductionScreenAction({ date: today, seenOrderIds: [] })).toEqual({
         status: "ok",
-        started: 0,
         marked: 0,
       });
       expect(await openProductionScreenAction({ date: today, seenOrderIds: [id] })).toEqual({
         status: "ok",
-        started: 0,
         marked: 1,
       });
       expect(await row(id)).toMatchObject({ status: "confirmed" });
@@ -198,11 +194,11 @@ describe("серверні дії готівки і екрана виробни�
       expect((await row(other)).seenByProductionAt).toBeNull();
     });
 
-    it("не сьогоднішній день нічого не запускає, але «нове» знімає", async () => {
+    it("на інший день «нове» теж знімається", async () => {
       const { id } = await t.create({ orderDate: "2031-05-05" });
       await transitionOrder(t.db, t.users.owner, id, "confirmed");
       const result = await openProductionScreenAction({ date: "2031-05-05", seenOrderIds: [id] });
-      expect(result).toEqual({ status: "ok", started: 0, marked: 1 });
+      expect(result).toEqual({ status: "ok", marked: 1 });
       expect((await row(id)).status).toBe("confirmed");
     });
 

@@ -259,12 +259,12 @@ describe("екран виробництва: живе оновлення і ре
 });
 
 describe("екран виробництва: підсумок дня", () => {
-  it("день лише із замовленнями без льоду: плиток немає, а «не розпочато» видно", () => {
-    const summary = { byIce: [], notStarted: 1, notPacked: 1 };
+  it("день лише із замовленнями без льоду: плиток немає, а «не запаковано» видно", () => {
+    const summary = { byIce: [], notPacked: 1 };
     const html = renderToStaticMarkup(createElement(ProductionSummary, { summary }));
-    expect(html).toContain("Ще не розпочато: 1");
+    expect(html).toContain("Ще не запаковано: 1");
     expect(html).not.toContain(" кг");
-    const empty = { byIce: [], notStarted: 0, notPacked: 0 };
+    const empty = { byIce: [], notPacked: 0 };
     expect(renderToStaticMarkup(createElement(ProductionSummary, { summary: empty }))).toBe("");
   });
 });

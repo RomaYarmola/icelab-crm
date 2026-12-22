@@ -307,11 +307,11 @@ describe("серверні дії розділу «Замовлення»", () =
       expect(await row(id)).toMatchObject({ priceManual: false, total: "3000.00" });
     });
 
-    it("зміна у виробництві без примітки: повідомлення, з приміткою проходить", async () => {
+    it("зміна запакованого без примітки: повідомлення, з приміткою проходить", async () => {
       const { id } = await t.create();
       await run(transitionOrderAction, { id, to: "confirmed" });
       as("production");
-      await run(transitionOrderAction, { id, to: "in_production" });
+      await run(transitionOrderAction, { id, to: "packed" });
       as("owner");
       expect((await save({ id, kgSold: "20" })).message).toContain("вкажіть причину");
       expect(await save({ id, kgSold: "20", note: "Клієнт зменшив" })).toMatchObject({
