@@ -659,6 +659,8 @@ export type BoxIssueOrder = {
   /** Скільки вже відскановано в це замовлення. */
   issued: number;
   boxTypeName: string | null;
+  /** Місто замовлення: сканер показує його, коли в шапці вибрано «Усі локації» (D380). */
+  locationName: string;
 };
 
 /** Скільки боксів «У клієнта» числиться в кожному із замовлень. */
@@ -677,16 +679,19 @@ export async function countIssuedBoxes(
 
 /**
  * Замовлення, до яких зараз видають бокси (ТЗ 6.7): сьогоднішні «У виробництві» і «Запаковано».
- * Старший локації й виробництво бачать свою локацію, власник усі.
+ * Старший локації й виробництво бачать лише свою локацію; власник вибрану в шапці (`locationId`,
+ * D380) або всі.
  */
 export async function listBoxIssueOrders(
   db: AnyPgDatabase,
   actor: AppUser,
   today: string,
+  locationId: string | null = null,
 ): Promise<BoxIssueOrder[]> {
   assertCanScan(actor);
   const own = locationScope(actor);
   if (actor.role !== "owner" && !own) return [];
+  const scope = own ?? locationId;
   const rows = await db
     .select({
       id: orders.id,
@@ -695,16 +700,18 @@ export async function listBoxIssueOrders(
       boxCount: orders.boxCount,
       boxOwnership: orders.boxOwnership,
       boxTypeName: boxTypes.name,
+      locationName: locations.name,
     })
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
+    .innerJoin(locations, eq(locations.id, orders.locationId))
     .leftJoin(boxTypes, eq(boxTypes.id, orders.boxTypeId))
     .where(
       and(
         isNull(orders.deletedAt),
         eq(orders.orderDate, today),
         inArray(orders.status, ["in_production", "packed"]),
-        own ? eq(orders.locationId, own) : undefined,
+        scope ? eq(orders.locationId, scope) : undefined,
       ),
     )
     .orderBy(asc(orders.number));
@@ -726,6 +733,7 @@ export async function listBoxIssueOrders(
       issued: issued.get(row.id) ?? 0,
       // Кілька видів тари в замовленні: «2 × Міні 9 л, 1 × Довгий 46 л».
       boxTypeName: lines.length > 0 ? describeBoxLines(lines) : row.boxTypeName,
+      locationName: row.locationName,
     };
   });
 }
