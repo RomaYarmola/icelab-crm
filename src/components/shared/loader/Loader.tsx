@@ -1,5 +1,5 @@
 import { cn } from "@/utils/cn";
-import LoaderIcon from "../icons/LoaderIcon";
+import CrystalLoaderIcon from "../icons/CrystalLoaderIcon";
 
 interface LoaderProps {
   className?: string;
@@ -8,7 +8,7 @@ interface LoaderProps {
 }
 
 /**
- * Індикатор завантаження по центру області. Використовується в loading.tsx розділів і у вікнах
+ * Екран завантаження: кристал із логотипа по центру області. Використовується в loading.tsx розділів і у вікнах
  * (`RouteModal`). З'являється плавно, щоб на швидких переходах не блимати (D382).
  */
 export default function Loader({ className = "", label = "Завантаження" }: LoaderProps) {
@@ -21,7 +21,7 @@ export default function Loader({ className = "", label = "Завантаженн
         className,
       )}
     >
-      <LoaderIcon className="size-8" />
+      <CrystalLoaderIcon />
       <span className="sr-only">{label}</span>
     </div>
   );

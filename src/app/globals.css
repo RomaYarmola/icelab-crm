@@ -582,6 +582,55 @@
   animation: popup-in-top var(--transition-duration) var(--transition-easing);
 }
 
+/*
+  Кристал екрана завантаження (D382): шість граней спалахують по черзі, рівномірно за коло, тож
+  кілька з них світяться завжди. Від'ємні затримки, щоб так було вже з першого кадру, навіть коли
+  сторінка відкривається миттєво.
+*/
+@keyframes crystal-facet {
+  0%,
+  60%,
+  100% {
+    opacity: 0.2;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+
+@utility animate-crystal {
+  --crystal-duration: 1800ms;
+
+  & > path {
+    animation: crystal-facet var(--crystal-duration) ease-in-out infinite both;
+    animation-delay: calc(var(--crystal-duration) * (var(--facet, 0) / 6 - 1.25));
+  }
+
+  & > path:nth-child(2) {
+    --facet: 1;
+  }
+
+  & > path:nth-child(3) {
+    --facet: 2;
+  }
+
+  & > path:nth-child(4) {
+    --facet: 3;
+  }
+
+  & > path:nth-child(5) {
+    --facet: 4;
+  }
+
+  & > path:nth-child(6) {
+    --facet: 5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    --crystal-duration: 4000ms;
+  }
+}
+
 @layer utilities {
   @keyframes rotation {
     0% {
