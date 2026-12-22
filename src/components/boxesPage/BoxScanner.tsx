@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { parseBoxCode } from "@/server/box-rules";
 import type { BoxIssueOrder } from "@/server/boxes";
@@ -20,6 +21,7 @@ import {
   counterLabel,
   entryFromOutcome,
   isRepeatScan,
+  nextStepHint,
   pushEntry,
   type ScanEntry,
   type ScanMode,
@@ -27,6 +29,8 @@ import {
 import MainButton from "../shared/buttons/MainButton";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import CustomizedSelect from "../shared/customizedSelect/CustomizedSelect";
+import { useIsInRouteModal } from "../shared/modal/modalContext";
+import { useRouteModalApi } from "../shared/modal/RouteModalProvider";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import Tag from "@/components/shared/chips/Tag";
@@ -93,11 +97,34 @@ const MODE_LABELS: Record<ScanMode, string> = {
 /** Відповідь сервера на код, якого немає в реєстрі (`recordBoxEvent`). */
 const BOX_NOT_FOUND = "Бокс не знайдено.";
 
+/** Рядок про один скан: код і відповідь сервера. */
+function ScanEntryRow({ entry, canCreateBoxes }: { entry: ScanEntry; canCreateBoxes: boolean }) {
+  return (
+    <Notification
+      variant={entry.result === "ok" ? "success" : entry.result === "warning" ? "warning" : "error"}
+    >
+      <strong>{entry.code}</strong>: {entry.message}
+      {canCreateBoxes && entry.message === BOX_NOT_FOUND ? (
+        <>
+          {" "}
+          <Link
+            href="/boxes/new"
+            className="inline-flex min-h-11 items-center font-semibold text-blue underline"
+          >
+            Створити нові бокси
+          </Link>
+        </>
+      ) : null}
+    </Notification>
+  );
+}
+
 /**
  * Сканер боксів (B9, ТЗ 6.7, §9, D107, D110, D112): режим «Видача» чи «Повернення», камера (дозвіл
  * питається за натисканням), ручний ввід коду, рядок про кожен скан і лічильник «3 з 4». Кожен
  * скан спершу пишеться в чергу на телефоні, потім летить на сервер: без зв'язку він лишається в
- * черзі й відправляється сам, коли зв'язок з'явиться.
+ * черзі й відправляється сам, коли зв'язок з'явиться. Останній скан, підказка «що далі» і
+ * «Завершити» стоять одразу під камерою (D379), попередні скани внизу.
  */
 export default function BoxScanner() {
   const [mode, setMode] = useState<ScanMode>("issue");
@@ -116,7 +143,12 @@ export default function BoxScanner() {
   const [storageWarning, setStorageWarning] = useState(false);
   const [canCreateBoxes, setCanCreateBoxes] = useState(false);
 
+  const router = useRouter();
+  const routeModal = useRouteModalApi();
+  const isInRouteModal = useIsInRouteModal();
+
   const videoRef = useRef<HTMLVideoElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
   const stopRef = useRef<(() => void) | null>(null);
   const lastRef = useRef<{ code: string; at: number } | null>(null);
   const storeRef = useRef<{ queue: QueueStore; meta: ScanMetaStore | null } | null>(null);
@@ -330,6 +362,20 @@ export default function BoxScanner() {
     setCamera("off");
   }
 
+  /** Скани вже записано: лишається вимкнути камеру й закрити вікно (на окремій сторінці на головну). */
+  function finish() {
+    stopCamera();
+    if (isInRouteModal && routeModal) routeModal.close();
+    else router.push("/");
+  }
+
+  const [lastEntry, ...previousEntries] = entries;
+  const lastEntryId = lastEntry?.id;
+  // На телефоні місце під камерою нижче краю екрана: новий скан підтягує результат у видиму частину.
+  useEffect(() => {
+    if (lastEntryId) resultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [lastEntryId]);
+
   const attention = queueItems.filter((item) => item.state === "attention");
 
   return (
@@ -436,16 +482,19 @@ export default function BoxScanner() {
       )}
 
       {mode === "issue" && order ? (
-        <Text
-          variant="kpi"
-          className={cn(
-            order.needed > 0 &&
-              (issued[order.id] ?? 0) >= order.needed &&
-              "text-status-packed-text",
-          )}
-        >
-          {counterLabel(issued[order.id] ?? 0, order.needed)}
-        </Text>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <Text variant="label">Видано боксів:</Text>
+          <Text
+            variant="kpi"
+            className={cn(
+              order.needed > 0 &&
+                (issued[order.id] ?? 0) >= order.needed &&
+                "text-status-packed-text",
+            )}
+          >
+            {counterLabel(issued[order.id] ?? 0, order.needed)}
+          </Text>
+        </div>
       ) : null}
 
       <div
@@ -474,6 +523,33 @@ export default function BoxScanner() {
           </div>
         ) : null}
       </div>
+      <section
+        ref={resultRef}
+        aria-label="Останній скан"
+        aria-live="polite"
+        className={cn("flex scroll-my-4 flex-col gap-3", !lastEntry && "hidden")}
+      >
+        {lastEntry ? (
+          <>
+            <ScanEntryRow entry={lastEntry} canCreateBoxes={canCreateBoxes} />
+            {summary.pending === 0 && lastEntry.result !== "error" ? (
+              <Text variant="muted">
+                {nextStepHint(
+                  mode === "issue" && order
+                    ? { issued: issued[order.id] ?? 0, needed: order.needed }
+                    : null,
+                )}
+              </Text>
+            ) : null}
+            {/* Окрема сторінка без мережі нікуди не перейде: там лишається «Вимкнути камеру». */}
+            {isInRouteModal || online ? (
+              <MainButton onClick={finish} disabled={summary.pending > 0}>
+                Завершити
+              </MainButton>
+            ) : null}
+          </>
+        ) : null}
+      </section>
       <MainButton
         variant={camera === "on" ? "outline" : "fill"}
         onClick={camera === "on" ? stopCamera : startCamera}
@@ -547,29 +623,14 @@ export default function BoxScanner() {
         </section>
       ) : null}
 
-      <section aria-label="Скани" aria-live="polite" className="flex flex-col gap-2">
-        {entries.map((entry) => (
-          <Notification
-            key={entry.id}
-            variant={
-              entry.result === "ok" ? "success" : entry.result === "warning" ? "warning" : "error"
-            }
-          >
-            <strong>{entry.code}</strong>: {entry.message}
-            {canCreateBoxes && entry.message === BOX_NOT_FOUND ? (
-              <>
-                {" "}
-                <Link
-                  href="/boxes/new"
-                  className="inline-flex min-h-11 items-center font-semibold text-blue underline"
-                >
-                  Створити нові бокси
-                </Link>
-              </>
-            ) : null}
-          </Notification>
-        ))}
-      </section>
+      {previousEntries.length > 0 ? (
+        <section aria-label="Попередні скани" className="flex flex-col gap-2">
+          <Text variant="label">Попередні скани</Text>
+          {previousEntries.map((entry) => (
+            <ScanEntryRow key={entry.id} entry={entry} canCreateBoxes={canCreateBoxes} />
+          ))}
+        </section>
+      ) : null}
     </div>
   );
 }
