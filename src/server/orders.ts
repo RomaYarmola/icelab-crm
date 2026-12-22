@@ -102,6 +102,7 @@ import {
 import { isOwnLocationOnly, can } from "./permissions";
 import { parsePricePerKg } from "./price-rules";
 import { resolvePrice } from "./prices";
+import { markNewIfWorkshopChanged, workshopFingerprint } from "./workshop-seen";
 
 /**
  * Замовлення (B5): список із фільтрами, картка, створення чернетки, зміна за правилами D58 і
@@ -802,8 +803,8 @@ export async function createOrder(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Змінює поля замовлення за правилами D58: у чернетці й підтвердженому основні поля вільно (власник,
- * менеджер), у виробництві й запакованому лише власник із приміткою (`options.note`), далі не міняються.
+ * Змінює поля замовлення за правилами D58: доки не запаковане, основні поля вільно (власник,
+ * менеджер, D384), у запакованому лише власник із приміткою (`options.note`), далі не міняються.
  * «Виготовити» і коментарі мають окремі права (старший локації своєї локації). Ціна в чернетці
  * вільно, після підтвердження лише через `changeOrderPrice`.
  */
@@ -853,7 +854,7 @@ export async function updateOrder(
   if (touches(...CORE_KEYS)) {
     if (policy.core === "none") throw new ForbiddenError("Ці поля вже не можна змінювати.");
     if (policy.core === "owner_note" && !options.note?.trim()) {
-      throw new ValidationError("Замовлення вже у виробництві: вкажіть причину зміни.");
+      throw new ValidationError("Замовлення вже запаковане: вкажіть причину зміни.");
     }
   }
   const touchesPrice =
@@ -1251,6 +1252,7 @@ export async function updateOrder(
       if (!current || current.status !== order.status) {
         throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
       }
+      const workshopBefore = await workshopFingerprint(tx, order.id);
       if (Object.keys(set).length > 0) {
         await tx.update(orders).set(set).where(eq(orders.id, order.id));
       }
@@ -1270,6 +1272,11 @@ export async function updateOrder(
       });
       if (severalIce) {
         if (iceLines) await saveIceLines(tx, order.id, iceLines, iceProductId);
+        await markNewIfWorkshopChanged(tx, {
+          orderId: order.id,
+          before: workshopBefore,
+          role: actor.role,
+        });
         return;
       }
       // Позиція «Лід» іде за полями замовлення (D55).
@@ -1283,6 +1290,11 @@ export async function updateOrder(
           .set(itemSet)
           .where(and(eq(orderItems.orderId, order.id), eq(orderItems.kind, "ice")));
       }
+      await markNewIfWorkshopChanged(tx, {
+        orderId: order.id,
+        before: workshopBefore,
+        role: actor.role,
+      });
     },
     { note: options.note },
   );
@@ -1444,6 +1456,8 @@ function orderListConditions(actor: AppUser, query: OrderListQuery): (SQL | unde
     const statuses = query.statuses.map((status) =>
       parseInput(z.enum(orderStatus.enumValues, "Невідомий статус."), status),
     );
+    // Старе «У виробництві» (до D384) окремого пункту у фільтрі не має: воно йде з підтвердженими.
+    if (statuses.includes("confirmed")) statuses.push("in_production");
     conditions.push(inArray(orders.status, statuses));
   }
   if (query.clientId) conditions.push(eq(orders.clientId, parseInput(uuid, query.clientId)));

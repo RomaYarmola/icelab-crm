@@ -8,20 +8,19 @@ import { ValidationError } from "@/server/errors";
 import { readOptionalText, readText, runFormAction } from "@/server/form-state";
 import { updateOrder } from "@/server/orders";
 import { getLocationFilter } from "@/server/location-filter";
-import { autoStartProduction, markOrdersSeen } from "@/server/production";
+import { markOrdersSeen } from "@/server/production";
 import { notifyOrderChange, notifyProductionChange } from "@/server/production-signal";
 import type { FormState } from "@/utils/formState";
-import { todayIso } from "@/utils/isoDate";
 
 /**
- * Дії екрана виробництва (B6). Кнопки «Розпочати», «Готово» і «Повернути в роботу» це звичайний
+ * Дії екрана виробництва (B6). Кнопки «Запаковано» і «Повернути в роботу» це звичайний
  * перехід статусу (`transitionOrderAction` з розділу замовлень). Тут лише те, що робить сам екран:
  * автозапуск замовлень на сьогодні (D72), «Нове» → побачене (D65) і правка «виготовити» та
  * коментаря старшим локації.
  */
 
 export type ProductionOpenResult =
-  { status: "ok"; started: number; marked: number } | { status: "error"; message: string };
+  { status: "ok"; marked: number } | { status: "error"; message: string };
 
 const idList = z.array(z.uuid()).max(500);
 
@@ -30,11 +29,10 @@ function refresh() {
 }
 
 /**
- * Екран відкрито: замовлення на сьогодні переходять у «У виробництві» (D72), а показані «нові»
- * позначаються побаченими (D65). Робить лише цех чи старший локації; для інших ролей дія нічого не
- * змінює. Повертає, скільки замовлень запущено й позначено. Екран викликає її після першого показу.
- * Власник (D363) кличе її лише хрестиком «Нове ×» на картці: знімає «Нове» з цих замовлень, день не
- * запускає, бо екран у нього відкритий не в цеху.
+ * Екран відкрито: показані «нові» позначаються побаченими (D65), статусів відкриття не міняє (D384).
+ * Робить лише цех чи старший локації; для інших ролей дія нічого не змінює. Повертає, скільки
+ * замовлень позначено. Екран викликає її після показу нових. Власник (D363) кличе її лише хрестиком
+ * «Нове ×» на картці, бо екран у нього відкритий не в цеху.
  */
 export async function openProductionScreenAction(input: {
   date: string;
@@ -43,31 +41,26 @@ export async function openProductionScreenAction(input: {
   const actor = await requireUser();
   if (actor.role === "owner") {
     const ids = idList.safeParse(input.seenOrderIds);
-    if (!ids.success || ids.data.length === 0) return { status: "ok", started: 0, marked: 0 };
+    if (!ids.success || ids.data.length === 0) return { status: "ok", marked: 0 };
     const marked = await markOrdersSeen(getDb(), actor, { date: input.date, orderIds: ids.data });
     if (marked.marked > 0) {
       refresh();
       for (const id of ids.data) notifyOrderChange(getDb(), id);
     }
-    return { status: "ok", started: 0, marked: marked.marked };
+    return { status: "ok", marked: marked.marked };
   }
   if (actor.role !== "production" && actor.role !== "location_lead") {
-    return { status: "ok", started: 0, marked: 0 };
+    return { status: "ok", marked: 0 };
   }
   try {
     const ids = idList.safeParse(input.seenOrderIds);
     if (!ids.success) throw new ValidationError("Не вдалося прочитати список замовлень.");
-    const today = todayIso();
-    const started =
-      input.date === today ? await autoStartProduction(getDb(), actor, today) : { started: 0 };
     const marked = await markOrdersSeen(getDb(), actor, {
       date: input.date,
       orderIds: ids.data,
     });
-    if (started.started > 0 || marked.marked > 0) refresh();
-    // Інші відкриті екрани цієї локації мають побачити, що замовлення вже розпочато.
-    if (started.started > 0 && actor.locationId) notifyProductionChange([actor.locationId]);
-    return { status: "ok", started: started.started, marked: marked.marked };
+    if (marked.marked > 0) refresh();
+    return { status: "ok", marked: marked.marked };
   } catch (error) {
     if (error instanceof ValidationError) return { status: "error", message: error.message };
     throw error;

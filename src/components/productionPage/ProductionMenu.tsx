@@ -83,7 +83,7 @@ export default function ProductionMenu({
           content: (
             <OrderTransitionForm
               orderId={card.id}
-              to="in_production"
+              to="confirmed"
               action={actions.transition}
               label={PRODUCTION_BUTTON_LABELS.back}
               needsNote

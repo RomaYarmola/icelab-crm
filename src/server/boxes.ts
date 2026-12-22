@@ -23,6 +23,7 @@ import {
   type BoxEventKind,
   type BoxStatus,
   canDoBoxAction,
+  BOX_ISSUE_ORDER_STATUSES,
   canIssueBoxesToOrder,
   formatBoxCode,
   parseBoxCode,
@@ -297,7 +298,7 @@ export async function recordBoxEvent(
       if (!order || order.deletedAt) throw new ValidationError("Замовлення не знайдено.");
       if (input.action === "issue") {
         if (!canIssueBoxesToOrder(order.status)) {
-          throw new ValidationError("Бокси видають до замовлень «У виробництві» чи «Запаковано».");
+          throw new ValidationError("Бокси видають до замовлень «Підтверджено» чи «Запаковано».");
         }
         // Старший локації й виробництво працюють лише зі своєю локацією (матриця, «св.»).
         requirePermission(actor, "box_scan", "write", { recordLocationId: order.locationId });
@@ -678,7 +679,7 @@ export async function countIssuedBoxes(
 }
 
 /**
- * Замовлення, до яких зараз видають бокси (ТЗ 6.7): сьогоднішні «У виробництві» і «Запаковано».
+ * Замовлення, до яких зараз видають бокси (ТЗ 6.7): сьогоднішні підтверджені й запаковані.
  * Старший локації й виробництво бачать лише свою локацію; власник вибрану в шапці (`locationId`,
  * D380) або всі.
  */
@@ -710,7 +711,7 @@ export async function listBoxIssueOrders(
       and(
         isNull(orders.deletedAt),
         eq(orders.orderDate, today),
-        inArray(orders.status, ["in_production", "packed"]),
+        inArray(orders.status, [...BOX_ISSUE_ORDER_STATUSES]),
         scope ? eq(orders.locationId, scope) : undefined,
       ),
     )

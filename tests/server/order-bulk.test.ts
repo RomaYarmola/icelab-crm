@@ -28,20 +28,20 @@ describe("групова зміна статусу (D299)", () => {
     for (const id of ids) expect(await statusOf(id)).toBe("confirmed");
   });
 
-  it("власник передає підтверджені у виробництво; одне замовлення не з того статусу не заважає", async () => {
+  it("власник позначає підтверджені запакованими; одне замовлення не з того статусу не заважає", async () => {
     const confirmed = [await draft(), await draft()];
     await transitionOrders(t.db, t.users.manager, { ids: confirmed, to: "confirmed" });
     const stillDraft = await draft();
 
     const result = await transitionOrders(t.db, t.users.owner, {
       ids: [confirmed[0]!, stillDraft, confirmed[1]!],
-      to: "in_production",
+      to: "packed",
     });
 
     expect(result.done.map((item) => item.id)).toEqual(confirmed);
     expect(result.failed).toEqual([{ id: stillDraft, message: "Цей перехід недоступний." }]);
     expect(await statusOf(stillDraft)).toBe("draft");
-    for (const id of confirmed) expect(await statusOf(id)).toBe("in_production");
+    for (const id of confirmed) expect(await statusOf(id)).toBe("packed");
   });
 
   it("помилка одного замовлення (немає способу оплати) не зупиняє решту й пояснена", async () => {
@@ -64,10 +64,10 @@ describe("групова зміна статусу (D299)", () => {
   it("роль без права на цей крок отримує відмову по кожному замовленню, а не помилку виклику", async () => {
     const id = await draft();
     await transitionOrders(t.db, t.users.manager, { ids: [id], to: "confirmed" });
-    // За ТЗ 5.1 менеджер у виробництво не передає.
+    // За ТЗ 5.1 менеджер «Запаковано» не ставить.
     const result = await transitionOrders(t.db, t.users.manager, {
       ids: [id],
-      to: "in_production",
+      to: "packed",
     });
     expect(result.done).toEqual([]);
     expect(result.failed).toEqual([{ id, message: "Ця роль не може виконати цей перехід." }]);
@@ -81,7 +81,7 @@ describe("групова зміна статусу (D299)", () => {
 
     const result = await transitionOrders(t.db, t.users.location_lead, {
       ids: [own, foreign],
-      to: "in_production",
+      to: "packed",
     });
 
     expect(result.done.map((item) => item.id)).toEqual([own]);

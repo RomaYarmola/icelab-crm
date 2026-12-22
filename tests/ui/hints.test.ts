@@ -70,9 +70,14 @@ describe("тексти підказок", () => {
 });
 
 describe("підказки збігаються з кодом", () => {
-  it("«Що означають статуси» описує кожен статус замовлення, і лише їх", () => {
+  it("«Що означають статуси» описує кожен статус замовлення, який ще ставлять (D384)", () => {
     const terms = SCREEN_HINTS.orderStatuses.items.map((item) => item.term).sort();
-    expect(terms).toEqual(Object.values(ORDER_STATUS_LABELS).sort());
+    expect(terms).toEqual(
+      Object.entries(ORDER_STATUS_LABELS)
+        .filter(([status]) => status !== "in_production")
+        .map(([, label]) => label)
+        .sort(),
+    );
   });
 
   it("підказка екрана виробництва називає кнопки так, як вони підписані на екрані", () => {
@@ -80,7 +85,7 @@ describe("підказки збігаються з кодом", () => {
       .map((file) => read(file))
       .join("\n");
     const terms = SCREEN_HINTS.production.items.map((item) => item.term);
-    for (const term of ["Нове", "Розпочати", "Готово", "На стіну", "Повернути в роботу"]) {
+    for (const term of ["Нове", "Запаковано", "На стіну", "Повернути в роботу"]) {
       expect(terms, term).toContain(term);
       expect(source, term).toContain(term);
     }
@@ -134,8 +139,8 @@ describe("які пункти бачить користувач", () => {
     expect(terms({})).toEqual(["Нове", "Оновлення і звук"]);
   });
 
-  it("виробництво бачить «Розпочати» й «Готово», але не правки старшого локації", () => {
-    expect(terms({ work: true })).toEqual(["Нове", "Розпочати", "Готово", "Оновлення і звук"]);
+  it("виробництво бачить «Запаковано», але не правки старшого локації", () => {
+    expect(terms({ work: true })).toEqual(["Нове", "Запаковано", "Оновлення і звук"]);
   });
 
   it("старший локації й власник (D363) бачать усе", () => {

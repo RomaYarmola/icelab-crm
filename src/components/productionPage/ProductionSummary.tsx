@@ -17,8 +17,8 @@ interface ProductionSummaryProps {
 export default function ProductionSummary({ summary }: ProductionSummaryProps) {
   // Замовлення без виду льоду не мають кг: лишається сам лічильник (D63).
   if (summary.byIce.length === 0) {
-    return summary.notStarted > 0 ? (
-      <Text variant="muted">Ще не розпочато: {summary.notStarted}</Text>
+    return summary.notPacked > 0 ? (
+      <Text variant="muted">Ще не запаковано: {summary.notPacked}</Text>
     ) : null;
   }
   const planned = summary.byIce.reduce((sum, ice) => sum + ice.kgPlanned, 0);
@@ -32,7 +32,7 @@ export default function ProductionSummary({ summary }: ProductionSummaryProps) {
         label="Разом за день"
         value={formatKgPlain(planned)}
         unit="кг"
-        sub={`запаковано ${formatKgPlain(packed)} кг · ${percent}%${summary.notStarted > 0 ? ` · ще не розпочато: ${summary.notStarted}` : ""}`}
+        sub={`запаковано ${formatKgPlain(packed)} кг · ${percent}%${summary.notPacked > 0 ? ` · лишилось: ${summary.notPacked}` : ""}`}
       >
         <span className="w-full">
           <ProgressBar value={packed} max={planned} tone="onDark" />

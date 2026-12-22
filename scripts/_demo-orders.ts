@@ -44,7 +44,7 @@ export const DEMO_ORDERS: DemoOrder[] = [
     kg: 30,
     price: 75,
     delivery: "np",
-    until: "in_production",
+    until: "confirmed",
     comment: "Пакувати в два бокси, привезти до 10:00.",
   },
   {
@@ -224,7 +224,7 @@ export const DEMO_ORDERS: DemoOrder[] = [
   },
 ];
 
-const FLOW: OrderStatus[] = ["confirmed", "in_production", "packed", "shipped", "paid"];
+const FLOW: OrderStatus[] = ["confirmed", "packed", "shipped", "paid"];
 
 export type AddDemoOrdersResult = { added: number; skipped: boolean };
 
@@ -414,7 +414,7 @@ export const DEMO_CASH_ORDERS: DemoCashOrder[] = [
   },
 ];
 
-const CASH_FLOW = ["confirmed", "in_production", "packed", "shipped"] as const;
+const CASH_FLOW = ["confirmed", "packed", "shipped"] as const;
 
 export type AddDemoCashResult = { added: number; entries: number; skipped: boolean };
 

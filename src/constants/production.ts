@@ -5,8 +5,7 @@
  */
 
 export const PRODUCTION_BUTTON_LABELS = {
-  start: "Розпочати",
-  done: "Готово",
+  done: "Запаковано",
   back: "Повернути в роботу",
 } as const;
 

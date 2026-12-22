@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PRODUCTION_REFRESH } from "@/constants/production";
 import type { ProductionCard as ProductionCardData } from "@/server/production";
@@ -68,7 +67,6 @@ export default function ProductionBoard({
   actions,
   toolbarExtra,
 }: ProductionBoardProps) {
-  const router = useRouter();
   const { status, refresh } = useProductionLive(realtime);
   const [sound] = useDeviceFlag("sound");
   const [vibration] = useDeviceFlag("vibration");
@@ -82,6 +80,9 @@ export default function ProductionBoard({
   const isList = view === "list" && !wall;
   const isWallTable = wall && wallView === "table";
 
+  // «Нове ×» на одній картці (D347).
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+
   // Підсвічені «нові»: усе, що було новим при будь-якому показі, поки екран відкритий.
   const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(
     () => new Set(cards.filter((card) => card.isNew).map((card) => card.id)),
@@ -93,12 +94,21 @@ export default function ProductionBoard({
     const next = new Set([...highlighted].filter((id) => current.has(id)));
     for (const card of cards) if (card.isNew) next.add(card.id);
     setHighlighted(next);
+    // Побачене замовлення змінили в офісі (D384): воно знову «Нове», навіть якщо мітку тут знімали.
+    const seenBefore = new Set(shownCards.filter((card) => !card.isNew).map((card) => card.id));
+    const changed = cards.filter((card) => card.isNew && seenBefore.has(card.id));
+    if (changed.some((card) => dismissed.has(card.id))) {
+      const rest = new Set(dismissed);
+      for (const card of changed) rest.delete(card.id);
+      setDismissed(rest);
+    }
   }
 
-  // Звук і вібрація, коли під час роботи екрана з'явилось нове замовлення (не при першому показі).
+  // Звук і вібрація, коли під час роботи екрана з'явилось нове замовлення чи змінили вже
+  // побачене (D384); не при першому показі.
   const known = useRef<{ date: string; ids: Set<string> } | null>(null);
   useEffect(() => {
-    const ids = new Set(cards.map((card) => card.id));
+    const ids = new Set(cards.filter((card) => card.isNew).map((card) => card.id));
     const previous = known.current;
     known.current = { date, ids };
     if (!previous || previous.date !== date) return;
@@ -108,33 +118,30 @@ export default function ProductionBoard({
     }
   }, [cards, date, sound, vibration]);
 
-  // Після показу екрана: автозапуск на сьогодні (D72) і «нові» стають побаченими (D65).
+  // Після показу екрана: «нові» стають побаченими (D65).
   const reported = useRef(new Set<string>());
-  const openedFor = useRef<string | null>(null);
   useEffect(() => {
+    // Побачене, яке знову стане «Новим» після зміни (D384), треба буде позначити ще раз.
+    for (const card of cards) if (!card.isNew) reported.current.delete(card.id);
     if (!isCell) return;
     const pending = cards
       .filter((card) => card.isNew && !reported.current.has(card.id))
       .map((card) => card.id);
-    if (pending.length === 0 && openedFor.current === date) return;
+    if (pending.length === 0) return;
     const timer = setTimeout(() => {
-      openedFor.current = date;
       for (const id of pending) reported.current.add(id);
-      void actions.openScreen({ date, seenOrderIds: pending }).then((result) => {
-        if (result.status === "ok" && result.started > 0) router.refresh();
-      });
+      void actions.openScreen({ date, seenOrderIds: pending });
     }, PRODUCTION_REFRESH.seenDelayMs);
     return () => clearTimeout(timer);
-  }, [cards, date, isCell, actions, router]);
+  }, [cards, date, isCell, actions]);
 
   // Режим «на стіні» пам'ятає пристрій: після перезапуску планшет відкриє його знову.
   useEffect(() => {
     if (wall) writeDeviceFlag("wall", true);
   }, [wall]);
 
-  // «Нове ×» на одній картці (D347): позначка зникає одразу, сервер дізнається, що замовлення
+  // «Нове ×»: позначка зникає одразу, сервер дізнається, що замовлення
   // побачене, тим самим кроком, що й після показу екрана.
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const isHighlighted = (card: ProductionCardData) =>
     (card.isNew || highlighted.has(card.id)) && !dismissed.has(card.id);
   function dismissNew(card: ProductionCardData) {

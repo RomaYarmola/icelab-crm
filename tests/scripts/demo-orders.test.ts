@@ -58,7 +58,6 @@ describe("демонстраційні замовлення (D59)", () => {
     for (const status of [
       "draft",
       "confirmed",
-      "in_production",
       "packed",
       "shipped",
       "closed",
@@ -86,7 +85,6 @@ describe("демонстраційні замовлення (D59)", () => {
     expect(history.map((h) => h.toStatus)).toEqual([
       "draft",
       "confirmed",
-      "in_production",
       "packed",
       "shipped",
       "paid",

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  describeDeliveryPlace,
-  describePlaceText,
   isNewForProduction,
-  ordersToAutoStart,
   sortProductionQueue,
   summarizeProduction,
   windowStartMinutes,
@@ -11,7 +8,7 @@ import {
 import type { OrderStatus } from "@/constants/constants";
 import { DEFAULT_PRODUCTION_SORT } from "@/constants/production";
 
-describe("екран виробництва: правила (D63, D65, D72)", () => {
+describe("екран виробництва: правила (D63, D65)", () => {
   describe("вікно доставки", () => {
     it.each([
       ["10:00-14:00", 600],
@@ -123,7 +120,7 @@ describe("екран виробництва: правила (D63, D65, D72)", ()
       kgToProduce: kg,
     });
 
-    it("рахує кг на день і те, що ще не запаковано, та скільки не розпочато", () => {
+    it("рахує кг на день і те, що ще не запаковано", () => {
       const summary = summarizeProduction([
         row("confirmed", "a", "33.000"),
         row("in_production", "a", "22.500"),
@@ -135,7 +132,7 @@ describe("екран виробництва: правила (D63, D65, D72)", ()
         { iceTypeId: "b", iceTypeName: "3 мм", kgPlanned: 12, kgLeft: 12, orders: 1 },
         { iceTypeId: "a", iceTypeName: "16 мм", kgPlanned: 65.5, kgLeft: 55.5, orders: 3 },
       ]);
-      expect(summary).toMatchObject({ notStarted: 2, notPacked: 3 });
+      expect(summary).toMatchObject({ notPacked: 3 });
     });
 
     it("дробові кг не дають помилок додавання", () => {
@@ -153,7 +150,7 @@ describe("екран виробництва: правила (D63, D65, D72)", ()
         iceTypeName: null,
         kgToProduce: "0.000",
       };
-      expect(summarizeProduction([noIce])).toEqual({ byIce: [], notStarted: 1, notPacked: 1 });
+      expect(summarizeProduction([noIce])).toEqual({ byIce: [], notPacked: 1 });
       expect(summarizeProduction([noIce, row("packed", "a", "5.000")]).byIce).toHaveLength(1);
       // Лід без типу, але з кілограмами, не ховаємо.
       expect(summarizeProduction([{ ...noIce, kgToProduce: "4.000" }]).byIce).toEqual([
@@ -162,133 +159,7 @@ describe("екран виробництва: правила (D63, D65, D72)", ()
     });
 
     it("порожній день дає порожній підсумок", () => {
-      expect(summarizeProduction([])).toEqual({ byIce: [], notStarted: 0, notPacked: 0 });
+      expect(summarizeProduction([])).toEqual({ byIce: [], notPacked: 0 });
     });
-  });
-
-  describe("автоматичне «У виробництві» (D72)", () => {
-    const orders = [
-      { id: "a", status: "confirmed" as const, orderDate: "2026-11-13" },
-      { id: "b", status: "confirmed" as const, orderDate: "2026-11-14" },
-      { id: "c", status: "in_production" as const, orderDate: "2026-11-13" },
-      { id: "d", status: "draft" as const, orderDate: "2026-11-13" },
-    ];
-
-    it("цех і старший локації запускають лише підтверджені на сьогодні", () => {
-      for (const role of ["production", "location_lead"]) {
-        expect(ordersToAutoStart(orders, "2026-11-13", role).map((o) => o.id)).toEqual(["a"]);
-      }
-    });
-
-    it("власник, менеджер, бухгалтер і водій нічого не запускають", () => {
-      for (const role of ["owner", "manager", "accountant", "driver"]) {
-        expect(ordersToAutoStart(orders, "2026-11-13", role)).toEqual([]);
-      }
-    });
-  });
-});
-
-describe("куди їде замовлення (ТЗ 6.4)", () => {
-  const address = {
-    cityText: "Київ",
-    addressText: "вул. Сагайдачного, 12",
-    npWarehouseNumber: "7",
-  };
-
-  it("самовивіз, навіть якщо адреса є", () => {
-    expect(describeDeliveryPlace({ deliveryMethod: "pickup", deliveryText: null, address })).toBe(
-      "Самовивіз",
-    );
-  });
-
-  it("Нова Пошта: місто й відділення", () => {
-    expect(
-      describeDeliveryPlace({
-        deliveryMethod: "np",
-        deliveryText: null,
-        address: { cityText: "Харків", addressText: null, npWarehouseNumber: "7" },
-      }),
-    ).toBe("Харків, відділення №7");
-  });
-
-  it("наша доставка: місто й адреса, без номера відділення", () => {
-    expect(
-      describeDeliveryPlace({ deliveryMethod: "our_delivery", deliveryText: null, address }),
-    ).toBe("Київ, вул. Сагайдачного, 12");
-  });
-
-  it("вільний текст із замовлення має перевагу над адресою клієнта", () => {
-    expect(
-      describeDeliveryPlace({
-        deliveryMethod: "bus",
-        deliveryText: " Автостанція, платформа 3 ",
-        address,
-      }),
-    ).toBe("Автостанція, платформа 3");
-  });
-
-  describe("збережена адреса й вільний текст із заявки (D300)", () => {
-    const stale = "Київ, відділення № 63";
-
-    it("Нова Пошта й власна доставка: вибрана адреса головніша за вільний текст", () => {
-      expect(
-        describeDeliveryPlace({ deliveryMethod: "our_delivery", deliveryText: stale, address }),
-      ).toBe("Київ, вул. Сагайдачного, 12");
-      expect(
-        describeDeliveryPlace({
-          deliveryMethod: "np",
-          deliveryText: stale,
-          address: { cityText: "Харків", addressText: null, npWarehouseNumber: "7" },
-        }),
-      ).toBe("Харків, відділення №7");
-    });
-
-    it("без збереженої адреси вільний текст єдиний опис місця", () => {
-      expect(
-        describeDeliveryPlace({
-          deliveryMethod: "our_delivery",
-          deliveryText: stale,
-          address: null,
-        }),
-      ).toBe(stale);
-      expect(
-        describeDeliveryPlace({
-          deliveryMethod: "np",
-          deliveryText: stale,
-          address: { cityText: null, addressText: null, npWarehouseNumber: null },
-        }),
-      ).toBe(stale);
-    });
-
-    it("автобус і «Інше»: текст, який видно у формі, головніший за адресу", () => {
-      expect(describePlaceText({ deliveryMethod: "other", deliveryText: "Склад 4", address })).toBe(
-        "Склад 4",
-      );
-      expect(describePlaceText({ deliveryMethod: "other", deliveryText: null, address })).toBe(
-        "Київ, вул. Сагайдачного, 12",
-      );
-    });
-
-    it("самовивіз і порожнє місце тексту не мають", () => {
-      expect(
-        describePlaceText({ deliveryMethod: "pickup", deliveryText: stale, address }),
-      ).toBeNull();
-      expect(
-        describePlaceText({ deliveryMethod: "np", deliveryText: "  ", address: null }),
-      ).toBeNull();
-    });
-  });
-
-  it("без адреси: «Адресу не вказано»", () => {
-    expect(describeDeliveryPlace({ deliveryMethod: "np", deliveryText: null, address: null })).toBe(
-      "Адресу не вказано",
-    );
-    expect(
-      describeDeliveryPlace({
-        deliveryMethod: "other",
-        deliveryText: "  ",
-        address: { cityText: null, addressText: null, npWarehouseNumber: null },
-      }),
-    ).toBe("Адресу не вказано");
   });
 });

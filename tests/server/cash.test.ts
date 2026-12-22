@@ -34,7 +34,7 @@ describe("готівка: запис, оплата, сторно, підсумо
     overrides: Parameters<typeof t.create>[0] = {},
   ) => {
     const { id } = await t.create({ paymentKind: "cash", ...overrides });
-    const steps = ["confirmed", "in_production", "packed", "shipped"] as const;
+    const steps = ["confirmed", "packed", "shipped"] as const;
     if (until === "draft") return id;
     for (const step of steps) {
       const actor =
@@ -76,8 +76,7 @@ describe("готівка: запис, оплата, сторно, підсумо
       expect(await history(id)).toEqual([
         "∅>draft",
         "draft>confirmed",
-        "confirmed>in_production",
-        "in_production>packed",
+        "confirmed>packed",
         "packed>shipped",
         "shipped>paid",
         "paid>closed",
@@ -191,7 +190,6 @@ describe("готівка: запис, оплата, сторно, підсумо
       const id = await cashOrder("confirmed");
       const result = await recordCashEntry(t.db, t.users.owner, { orderId: id, amount: "2250" });
       expect(result).toMatchObject({ settled: false, status: "confirmed" });
-      await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       expect((await row(id)).status).toBe("packed");
       await transitionOrder(t.db, t.users.location_lead, id, "shipped");
@@ -370,7 +368,6 @@ describe("готівка: запис, оплата, сторно, підсумо
       });
       for (const id of [a.id, b.id]) {
         await transitionOrder(t.db, t.users.owner, id, "confirmed");
-        await transitionOrder(t.db, lead, id, "in_production");
         await transitionOrder(t.db, lead, id, "packed");
         await transitionOrder(t.db, lead, id, "shipped");
       }
@@ -414,7 +411,6 @@ describe("готівка: запис, оплата, сторно, підсумо
           orderDate,
         });
         await transitionOrder(t.db, t.users.owner, id, "confirmed");
-        await transitionOrder(t.db, lead, id, "in_production");
         await transitionOrder(t.db, lead, id, "packed");
         await transitionOrder(t.db, lead, id, "shipped");
         return id;
@@ -449,7 +445,6 @@ describe("готівка: запис, оплата, сторно, підсумо
           ...(kgSold ? { kgSold } : {}),
         });
         await transitionOrder(t.db, t.users.owner, order.id, "confirmed");
-        await transitionOrder(t.db, lead, order.id, "in_production");
         await transitionOrder(t.db, lead, order.id, "packed");
         await transitionOrder(t.db, lead, order.id, "shipped");
         return order.id;

@@ -36,7 +36,7 @@ function assertCanEditItems(
   const { core } = editPolicy(order.status, actor.role);
   if (core === "none") throw new ForbiddenError("Позиції цього замовлення вже не можна змінювати.");
   if (core === "owner_note" && !note?.trim()) {
-    throw new ValidationError("Замовлення вже у виробництві: вкажіть причину зміни.");
+    throw new ValidationError("Замовлення вже запаковане: вкажіть причину зміни.");
   }
 }
 

@@ -37,7 +37,6 @@ describe("борги, старі борги, склад (B9, D113, D114)", () =>
   const issue = async (count: number) => {
     const created = await t.create({ orderDate: "2034-01-10" });
     await transitionOrder(t.db, owner(), created.id, "confirmed");
-    await transitionOrder(t.db, lead(), created.id, "in_production");
     const { codes } = await createBoxes(t.db, owner(), {
       boxTypeId: typeId,
       locationId: t.location,

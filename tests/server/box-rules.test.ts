@@ -193,10 +193,11 @@ describe("коди й замовлення", () => {
     expect(parseBoxCode("")).toBeNull();
   });
 
-  it("до замовлення видають лише у виробництві й запаковане", () => {
+  it("до замовлення видають лише підтвердженого чи запакованого (D384)", () => {
+    expect(canIssueBoxesToOrder("confirmed")).toBe(true);
     expect(canIssueBoxesToOrder("in_production")).toBe(true);
     expect(canIssueBoxesToOrder("packed")).toBe(true);
-    for (const s of ["draft", "confirmed", "shipped", "paid", "closed", "cancelled"]) {
+    for (const s of ["draft", "shipped", "paid", "closed", "cancelled"]) {
       expect(canIssueBoxesToOrder(s), s).toBe(false);
     }
   });

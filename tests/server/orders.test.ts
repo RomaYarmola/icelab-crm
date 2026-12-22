@@ -454,9 +454,9 @@ describe("замовлення: створення, зміна, список, к
       await transitionOrder(t.db, t.users.manager, id, "confirmed");
       return id;
     };
-    const inProduction = async () => {
+    const packed = async () => {
       const id = await confirmed();
-      await transitionOrder(t.db, t.users.production, id, "in_production");
+      await transitionOrder(t.db, t.users.production, id, "packed");
       return id;
     };
 
@@ -597,8 +597,8 @@ describe("замовлення: створення, зміна, список, к
       });
     });
 
-    it("у виробництві основні поля лише власник із приміткою, менеджер не може", async () => {
-      const id = await inProduction();
+    it("у запакованому основні поля лише власник із приміткою, менеджер не може", async () => {
+      const id = await packed();
       await expect(updateOrder(t.db, t.users.manager, id, { kgSold: 20 })).rejects.toThrow(
         ForbiddenError,
       );
@@ -616,8 +616,8 @@ describe("замовлення: створення, зміна, список, к
       // №1: причина, автор і статус лишаються в історії замовлення.
       const { history } = (await getOrder(t.db, t.users.owner, id))!;
       expect(history.at(-1)).toMatchObject({
-        fromStatus: "in_production",
-        toStatus: "in_production",
+        fromStatus: "packed",
+        toStatus: "packed",
         note: "Клієнт зменшив обсяг",
         changedByName: expect.any(String),
       });

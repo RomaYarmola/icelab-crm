@@ -92,7 +92,7 @@ describe("платна доставка в замовленні (D235)", () => {
       deliveryPrice: 300,
       paymentKind: "cash",
     });
-    for (const status of ["confirmed", "in_production", "packed"] as const) {
+    for (const status of ["confirmed", "packed"] as const) {
       await transitionOrder(t.db, t.users.owner, id, status);
     }
     const list = await listDriverOrders(t.db, driver, ORDER_DATE);

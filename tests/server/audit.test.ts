@@ -59,7 +59,6 @@ describe("журнал змін: читання, фільтри, права (B8,
     // Готівка: запис, сторно, автозакриття системою.
     cashOrderId = (await t.create({ orderDate: "2031-03-05", paymentKind: "cash" })).id;
     await transitionOrder(t.db, t.users.owner, cashOrderId, "confirmed");
-    await transitionOrder(t.db, t.users.location_lead, cashOrderId, "in_production");
     await transitionOrder(t.db, t.users.location_lead, cashOrderId, "packed");
     await transitionOrder(t.db, t.users.location_lead, cashOrderId, "shipped");
     const wrong = await recordCashEntry(t.db, t.users.location_lead, {

@@ -73,7 +73,6 @@ describe("борги, вибір замовлень, реквізити, поя�
     });
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "shipped") {
-      await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       await transitionOrder(t.db, t.users.owner, id, "shipped");
     }

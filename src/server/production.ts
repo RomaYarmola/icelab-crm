@@ -11,12 +11,10 @@ import { isIsoDate } from "@/utils/isoDate";
 import { countIssuedBoxes } from "./boxes";
 import { ValidationError } from "./errors";
 import { type AppUser, locationScope, requirePermission } from "./guards";
-import { transitionOrder } from "./order-status";
 import {
   describeDeliveryPlace,
   describeMapQuery,
   isNewForProduction,
-  ordersToAutoStart,
   PRODUCTION_STATUSES,
   type ProductionSummary,
   sortProductionQueue,
@@ -29,9 +27,6 @@ import {
  * спосіб оплати, телефони й внутрішній коментар сюди не потрапляють: вибираємо конкретні колонки й
  * збираємо подання вручну (тест перевіряє це для всіх ролей).
  */
-
-/** Примітка в історії, коли відкриття екрана перевело замовлення у виробництво (D72). */
-export const AUTO_START_NOTE = "Автоматично: екран виробництва відкрито";
 
 export type ProductionCard = {
   id: string;
@@ -316,46 +311,4 @@ export async function markOrdersSeen(
       .returning({ id: orders.id }),
   );
   return { marked: marked.length };
-}
-
-/**
- * Відкриття екрана виробництва на сьогодні переводить підтверджені замовлення своєї локації у
- * «У виробництві» (ТЗ 5.1, D72). Робить лише цех чи старший локації; власник і менеджер нічого не
- * запускають. Кожен перехід іде за звичайними правилами й пише історію з примітками. Повертає, скільки
- * замовлень запущено.
- */
-export async function autoStartProduction(
-  db: AnyPgDatabase,
-  actor: AppUser,
-  today: string,
-): Promise<{ started: number }> {
-  requirePermission(actor, "production_screen", "write", { anyLocation: true });
-  checkDate(today);
-  const locationId = locationScope(actor);
-  if (!locationId) return { started: 0 };
-
-  const candidates = await db
-    .select({ id: orders.id, status: orders.status, orderDate: orders.orderDate })
-    .from(orders)
-    .where(
-      and(
-        eq(orders.locationId, locationId),
-        eq(orders.orderDate, today),
-        eq(orders.status, "confirmed"),
-        isNull(orders.deletedAt),
-      ),
-    )
-    .orderBy(asc(orders.number));
-
-  let started = 0;
-  for (const order of ordersToAutoStart(candidates, today, actor.role)) {
-    try {
-      await transitionOrder(db, actor, order.id, "in_production", { note: AUTO_START_NOTE });
-      started += 1;
-    } catch (error) {
-      // Хтось встиг раніше (статус уже змінився): це не помилка, пропускаємо.
-      if (!(error instanceof ValidationError)) throw error;
-    }
-  }
-  return { started };
 }

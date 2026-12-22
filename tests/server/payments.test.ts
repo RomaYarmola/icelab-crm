@@ -77,7 +77,6 @@ describe("платежі: автозіставлення, ручне, ігнор
     });
     await transitionOrder(t.db, t.users.owner, id, "confirmed");
     if (until === "shipped") {
-      await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       await transitionOrder(t.db, t.users.owner, id, "shipped");
     }
@@ -147,7 +146,6 @@ describe("платежі: автозіставлення, ручне, ігнор
       const p = await pay();
       expect((await tryAutoMatch(t.db, p)).matched).toBe(true);
       expect(await row(id)).toMatchObject({ status: "confirmed" });
-      await transitionOrder(t.db, t.users.location_lead, id, "in_production");
       await transitionOrder(t.db, t.users.location_lead, id, "packed");
       await transitionOrder(t.db, t.users.owner, id, "shipped");
       expect(await row(id)).toMatchObject({ status: "closed" });

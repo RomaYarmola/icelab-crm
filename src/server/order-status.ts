@@ -37,7 +37,7 @@ const NOTE_MESSAGES = {
 
 /**
  * Переводить замовлення в новий статус. Правила: `order-rules.ts` (хто, куди, чи потрібна
- * примітка); права за матрицею: «У виробництві» і «Запаковано» через `order_ready_status`, решта
+ * примітка); права за матрицею: «Запаковано» через `order_ready_status`, решта
  * через `orders`, обидва з урахуванням локації. Підтвердження фіксує ціну (D52). Повертає новий статус.
  */
 export async function transitionOrder(
@@ -55,9 +55,9 @@ export async function transitionOrder(
       : new ValidationError(check.reason);
   }
 
-  // «У виробництві», «Запаковано» і «Повернути в роботу» (з «Запаковано») це кроки цеху (D73).
+  // «Запаковано» і «Повернути в роботу» (з «Запаковано») це кроки цеху (D73).
   const isProductionStep =
-    (check.kind === "forward" && (to === "in_production" || to === "packed")) ||
+    (check.kind === "forward" && to === "packed") ||
     (check.kind === "back" && order.status === "packed");
   requirePermission(actor, isProductionStep ? "order_ready_status" : "orders", "write", {
     recordLocationId: order.locationId,

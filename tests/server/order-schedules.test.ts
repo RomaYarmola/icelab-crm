@@ -184,10 +184,10 @@ describe("графіки замовлень (D292)", () => {
     expect((await ofClient()).some((row) => row.orderDate === MONDAY)).toBe(true);
   });
 
-  it("пауза прибирає майбутні (крім узятих у роботу), відновлення створює знову", async () => {
+  it("пауза прибирає майбутні (крім запакованих), відновлення створює знову", async () => {
     const { scheduleId, order } = await make();
     const [first] = await scheduled();
-    await transitionOrder(t.db, t.users.owner, first!.id, "in_production");
+    await transitionOrder(t.db, t.users.owner, first!.id, "packed");
     await setSchedulePaused(t.db, t.users.manager, scheduleId, true, NOW);
     expect((await ofClient()).map((row) => row.id)).toEqual([order.id, first!.id]);
     expect(await runSchedules(t.db, NOW)).toMatchObject({ created: 0 });

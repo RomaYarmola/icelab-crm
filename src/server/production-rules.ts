@@ -3,11 +3,14 @@ import { DEFAULT_PRODUCTION_SORT, type ProductionSortMode } from "@/constants/pr
 import { parseDecimal } from "@/utils/orderMath";
 
 /**
- * Правила екрана виробництва (D63, D65, D72): що входить у чергу, порядок карток, підсумок за типами
- * льоду, що відкриття екрана переводить у «У виробництві». Чисті функції без бази.
+ * Правила екрана виробництва (D63, D65): що входить у чергу, порядок карток, підсумок за типами
+ * льоду. Чисті функції без бази.
  */
 
-/** Статуси, які бачить цех: підтверджені (чекають), у роботі, запаковані (готові до відправки). */
+/**
+ * Статуси, які бачить цех: підтверджені (робити) й запаковані (готові до відправки). «У виробництві»
+ * лише в замовлень, що отримали цей статус до D384: для цеху це те саме, що підтверджене.
+ */
 export const PRODUCTION_STATUSES = [
   "confirmed",
   "in_production",
@@ -18,15 +21,6 @@ export type ProductionStatus = (typeof PRODUCTION_STATUSES)[number];
 
 export const isProductionStatus = (status: OrderStatus): status is ProductionStatus =>
   (PRODUCTION_STATUSES as readonly string[]).includes(status);
-
-/**
- * Відкриття екрана виробництва на сьогодні переводить підтверджені замовлення в «У виробництві»
- * (ТЗ 5.1, D72). Один перемикач: `false` лишає лише ручне «Розпочати».
- */
-export const AUTO_START_IN_PRODUCTION = true;
-
-/** Хто відкриттям екрана запускає виробництво: цех і старший локації. Власник і менеджер лише дивляться. */
-export const AUTO_START_ROLES = ["production", "location_lead"] as const;
 
 /** Початок вікна доставки в хвилинах від півночі: «10:00-14:00» дає 600, «9-11» дає 540, без часу `null`. */
 export function windowStartMinutes(timeWindow: string | null | undefined): number | null {
@@ -109,8 +103,6 @@ export type IceSummary = {
 
 export type ProductionSummary = {
   byIce: IceSummary[];
-  /** Скільки замовлень ще не розпочато («Підтверджено»). */
-  notStarted: number;
   /** Скільки замовлень не запаковано. */
   notPacked: number;
 };
@@ -128,12 +120,10 @@ export function summarizeProduction(cards: readonly SummarySource[]): Production
       n: number;
     }
   >();
-  let notStarted = 0;
   let notPacked = 0;
   for (const card of cards) {
     if (!isProductionStatus(card.status)) continue;
     if (card.status !== "packed") notPacked += 1;
-    if (card.status === "confirmed") notStarted += 1;
     const lines = card.iceLines && card.iceLines.length > 1 ? card.iceLines : [card];
     for (const line of lines) {
       const grams = Math.round(parseDecimal(line.kgToProduce) * GRAMS);
@@ -156,21 +146,7 @@ export function summarizeProduction(cards: readonly SummarySource[]): Production
       orders: group.n,
     }))
     .sort((a, b) => a.iceTypeName.localeCompare(b.iceTypeName, "uk", { numeric: true }));
-  return { byIce, notStarted, notPacked };
-}
-
-/**
- * Які замовлення відкриття екрана переводить у «У виробництві» (D72): підтверджені, на сьогодні, і
- * лише коли екран відкрив цех чи старший локації.
- */
-export function ordersToAutoStart<T extends { id: string; status: OrderStatus; orderDate: string }>(
-  orders: readonly T[],
-  today: string,
-  role: string,
-): T[] {
-  if (!AUTO_START_IN_PRODUCTION) return [];
-  if (!(AUTO_START_ROLES as readonly string[]).includes(role)) return [];
-  return orders.filter((order) => order.status === "confirmed" && order.orderDate === today);
+  return { byIce, notPacked };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -215,8 +215,9 @@ export function applyBoxAction(
   }
 }
 
-/** Статуси замовлення, у яких до нього видають бокси (ТЗ 6.7: «У виробництві» й «Запаковано»). */
-export const BOX_ISSUE_ORDER_STATUSES = ["in_production", "packed"] as const;
+/** Статуси замовлення, у яких до нього видають бокси (ТЗ 6.7). «Підтверджено» додано з D384: «У виробництві»
+ * більше не ставлять, а сканують бокси ще до «Запаковано». */
+export const BOX_ISSUE_ORDER_STATUSES = ["confirmed", "in_production", "packed"] as const;
 
 export function canIssueBoxesToOrder(status: string): boolean {
   return (BOX_ISSUE_ORDER_STATUSES as readonly string[]).includes(status);

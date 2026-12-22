@@ -50,7 +50,6 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
     // Замовлення з готівкою й одним записом.
     cashOrderId = (await t.create({ orderDate: "2032-06-01", paymentKind: "cash" })).id;
     await transitionOrder(t.db, t.users.owner, cashOrderId, "confirmed");
-    await transitionOrder(t.db, t.users.location_lead, cashOrderId, "in_production");
     await transitionOrder(t.db, t.users.location_lead, cashOrderId, "packed");
     await transitionOrder(t.db, t.users.location_lead, cashOrderId, "shipped");
     await recordCashEntry(t.db, t.users.location_lead, { orderId: cashOrderId, amount: "500" });
