@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, Suspense, useEffect, useState } from "react";
+import Loader from "../loader/Loader";
 import Modal from "./Modal";
 import { RouteModalContext } from "./modalContext";
 import { useRouteModalApi } from "./RouteModalProvider";
@@ -20,7 +21,8 @@ interface RouteModalProps {
  * відкриває її звичайною сторінкою. Закриття повертає до списку. Заголовок бере сама сторінка, тож
  * у шапці вікна лише «Закрити». Перехід на іншу сторінку прибирає вікно: слот `modal` при
  * переході всередині застосунку зберігає попередній вміст, а «ловець усіх адрес» у слоті суворе
- * зіставлення маршрутів Next 16 не дозволяє (він забирав би `/login` і `/scan`).
+ * зіставлення маршрутів Next 16 не дозволяє (він забирав би `/login` і `/scan`). Вікно з'являється
+ * одразу після кліку, а поки сторінка вантажиться, у ньому індикатор (D382).
  */
 export default function RouteModal({ title, subtitle, size, variant, children }: RouteModalProps) {
   const api = useRouteModalApi();
@@ -41,7 +43,7 @@ export default function RouteModal({ title, subtitle, size, variant, children }:
         size={size}
         variant={variant}
       >
-        {children}
+        <Suspense fallback={<Loader />}>{children}</Suspense>
       </Modal>
     </RouteModalContext.Provider>
   );
