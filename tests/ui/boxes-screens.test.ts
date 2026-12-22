@@ -138,7 +138,8 @@ describe("сканер офлайн (B9, PR 4, D112)", () => {
     expect(api).toContain("requireUser()");
     expect(api).toContain("status: 403");
     expect(api).toContain("no-store");
-    expect(api).toContain("listBoxIssueOrders");
+    // Місто з шапки CRM, а не всі замовлення підряд (D380).
+    expect(api).toContain("listBoxIssueOrders(getDb(), user, date, location.selectedId)");
     expect(read("src/app/(app)/boxes/scan/page.tsx")).toContain('"/scan');
     expect(read("src/components/productionPage/ProductionCard.tsx")).toContain("/scan?order=");
   });

@@ -86,6 +86,15 @@ const sendBatch: SendBatch = async (items) => {
   return data.results;
 };
 
+/** Відповідь `/api/boxes/orders`; вона ж лежить у телефоні для роботи без мережі. */
+type OrdersResponse = {
+  date: string;
+  orders: BoxIssueOrder[];
+  canCreateBoxes?: boolean;
+  /** Місто з шапки CRM (D380). */
+  location?: { label: string; isAll: boolean };
+};
+
 type OrdersSource = "live" | "cached" | "none";
 
 const MODE_LABELS: Record<ScanMode, string> = {
@@ -142,6 +151,7 @@ export default function BoxScanner() {
   const [syncing, setSyncing] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
   const [canCreateBoxes, setCanCreateBoxes] = useState(false);
+  const [location, setLocation] = useState<OrdersResponse["location"]>();
 
   const router = useRouter();
   const routeModal = useRouteModalApi();
@@ -219,13 +229,10 @@ export default function BoxScanner() {
       try {
         const response = await fetch("/api/boxes/orders");
         if (response.ok) {
-          const data = (await response.json()) as {
-            date: string;
-            orders: BoxIssueOrder[];
-            canCreateBoxes?: boolean;
-          };
+          const data = (await response.json()) as OrdersResponse;
           fresh = data.orders;
           setCanCreateBoxes(data.canCreateBoxes === true);
+          setLocation(data.location);
           await storeRef.current.meta?.set("orders", data);
         }
       } catch {
@@ -235,13 +242,12 @@ export default function BoxScanner() {
       let list = fresh;
       let source: OrdersSource = fresh ? "live" : "none";
       if (!list) {
-        const cached = await storeRef.current.meta?.get<{ date: string; orders: BoxIssueOrder[] }>(
-          "orders",
-        );
+        const cached = await storeRef.current.meta?.get<OrdersResponse>("orders");
         if (cached) {
           list = cached.orders;
           source = "cached";
-          setCanCreateBoxes((cached as { canCreateBoxes?: boolean }).canCreateBoxes === true);
+          setCanCreateBoxes(cached.canCreateBoxes === true);
+          setLocation(cached.location);
         }
       }
       setOrders(list ?? []);
@@ -400,6 +406,7 @@ export default function BoxScanner() {
 
       <div className="flex flex-wrap items-center gap-3">
         <Tag variant={online ? "green" : "amber"}>{online ? "Є зв'язок" : "Немає зв'язку"}</Tag>
+        {mode === "issue" && location ? <Tag variant="blue">{location.label}</Tag> : null}
         {summary.pending > 0 ? (
           <>
             <Text variant="label">Не відправлено: {summary.pending}</Text>
@@ -467,7 +474,7 @@ export default function BoxScanner() {
                 { value: "", label: "Оберіть замовлення" },
                 ...orders.map((o) => ({
                   value: o.id,
-                  label: `№ ${o.number ?? "—"} · ${o.clientName}${o.needed ? ` · ${counterLabel(issued[o.id] ?? 0, o.needed)}` : ""}`,
+                  label: `№ ${o.number ?? "—"} · ${o.clientName}${location?.isAll && o.locationName ? ` · ${o.locationName}` : ""}${o.needed ? ` · ${counterLabel(issued[o.id] ?? 0, o.needed)}` : ""}`,
                 })),
               ]}
               value={orderId}

@@ -603,6 +603,13 @@ describe("бокси: створення, події, закриття замо�
       expect((await listBoxIssueOrders(t.db, owner(), "2034-02-02")).map((o) => o.id)).toContain(
         mine,
       );
+      // Власник бачить місто, вибране в шапці; роль з локацією чуже місто не отримає (D380).
+      const idsIn = async (actor: ReturnType<typeof owner>, locationId: string) =>
+        (await listBoxIssueOrders(t.db, actor, "2034-02-02", locationId)).map((o) => o.id);
+      expect(await idsIn(owner(), t.location)).toContain(mine);
+      expect(await idsIn(owner(), t.otherLocation)).not.toContain(mine);
+      expect(await idsIn(lead(), t.otherLocation)).toContain(mine);
+      expect(await idsIn(otherLocationLead, t.location)).not.toContain(mine);
       for (const role of ["manager", "accountant", "driver"] as const) {
         await expect(
           listBoxIssueOrders(t.db, t.users[role], "2034-02-02"),
