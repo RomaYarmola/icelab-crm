@@ -14,7 +14,7 @@ import {
 } from "@/server/payment-links";
 import { listDebts } from "@/server/payment-views";
 import { linkKey, splitPaymentGroups } from "@/utils/debtMessage";
-import { type OrderTestContext, setupOrderTests } from "./order-helpers";
+import { type OrderTestContext, setupOrderTests, textWithoutIds } from "./order-helpers";
 
 const account = (uid: string, isSuspended = false) => ({
   ibanAccountUid: uid,
@@ -107,7 +107,7 @@ describe("посилання на оплату IBAN oplata (D239)", () => {
       .from(integrationLogs)
       .where(eq(integrationLogs.service, "ibanoplata"));
     expect(rows.length).toBeGreaterThan(0);
-    expect(JSON.stringify(rows)).not.toMatch(/test-key|UA0000|1500|Отримувач/);
+    expect(textWithoutIds(rows)).not.toMatch(/test-key|UA0000|1500|Отримувач/);
   });
 
   it("кілька рахунків: поки не вибрано, не створює; вибраний використовує, призупинений ні", async () => {

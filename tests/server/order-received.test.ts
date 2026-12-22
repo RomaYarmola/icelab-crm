@@ -10,7 +10,7 @@ import { transitionOrder } from "@/server/order-status";
 import { getOrder, listOrders } from "@/server/orders";
 import { matchPaymentManually } from "@/server/payments";
 import { listProductionQueue } from "@/server/production";
-import { type OrderTestContext, setupOrderTests } from "./order-helpers";
+import { type OrderTestContext, setupOrderTests, textWithoutIds } from "./order-helpers";
 
 describe("гроші вже є, а замовлення ще не «Оплачено» (D295)", () => {
   let t: OrderTestContext;
@@ -203,7 +203,7 @@ describe("гроші вже є, а замовлення ще не «Оплаче
       "partial",
       null,
     ]);
-    expect(JSON.stringify(queue)).not.toMatch(/2250|1000|1250|price|amount|total|cash|payment/i);
+    expect(textWithoutIds(queue)).not.toMatch(/2250|1000|1250|price|amount|total|cash|payment/i);
   });
 
   it("кількість запитів списку не росте з кількістю замовлень із грошима", async () => {
