@@ -66,7 +66,7 @@ export default function OrderPaymentLink({ orderId, payment, action }: OrderPaym
         <Text className="font-semibold">
           До сплати {formatMoney(parseDecimal(payment.remaining))}
         </Text>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2">
           <MainButton
             type="button"
             variant="outline"
