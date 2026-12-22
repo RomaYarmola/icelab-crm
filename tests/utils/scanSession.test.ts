@@ -3,6 +3,7 @@ import {
   counterLabel,
   entryFromOutcome,
   isRepeatScan,
+  nextStepHint,
   pushEntry,
   REPEAT_WINDOW_MS,
 } from "@/utils/scanSession";
@@ -20,6 +21,14 @@ describe("сканер боксів: допоміжні функції (B9)", ()
     expect(counterLabel(3, 4)).toBe("3 з 4");
     expect(counterLabel(0, 2)).toBe("0 з 2");
     expect(counterLabel(5, 0)).toBe("5");
+  });
+
+  it("підказка після скану: ще бокси чи завершити (D379)", () => {
+    expect(nextStepHint({ issued: 1, needed: 4 })).toContain("Скануйте наступний бокс");
+    expect(nextStepHint({ issued: 4, needed: 4 })).toContain("Усі бокси замовлення");
+    // Кількість у замовленні не вказано або це повернення: скільки ще, не знаємо.
+    expect(nextStepHint({ issued: 1, needed: 0 })).toContain("Скануйте наступний бокс");
+    expect(nextStepHint(null)).toContain("«Завершити»");
   });
 
   it("список скану: новий угорі й не довший за ліміт", () => {

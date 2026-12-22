@@ -94,6 +94,18 @@ describe("сканер боксів (B9, PR 3)", () => {
     expect(source).toContain("Код вручну");
   });
 
+  it("останній скан і «Завершити» стоять під камерою, до «Код вручну»; лічильник підписано (D379)", () => {
+    const source = read("src/components/boxesPage/BoxScanner.tsx");
+    const at = (text: string) => source.indexOf(text);
+    expect(at("<video")).toBeLessThan(at('aria-label="Останній скан"'));
+    expect(at('aria-label="Останній скан"')).toBeLessThan(at('label="Код вручну"'));
+    expect(at('label="Код вручну"')).toBeLessThan(at('aria-label="Попередні скани"'));
+    expect(source).toContain("Видано боксів:");
+    // «Завершити» вимикає камеру й чекає, доки скани відправляться.
+    expect(source).toMatch(/function finish\(\) \{\s+stopCamera\(\);/);
+    expect(source).toContain("onClick={finish} disabled={summary.pending > 0}");
+  });
+
   it("адреса подій вимагає вхід, перевіряє тіло, віддає 400 і 403, не кешується", () => {
     const route = read("src/app/api/boxes/events/route.ts");
     expect(route).toContain("requireUser()");

@@ -31,6 +31,13 @@ export function counterLabel(issued: number, needed: number): string {
   return needed > 0 ? `${issued} з ${needed}` : String(issued);
 }
 
+/** Що робити після успішного скану (D379): решта боксів чи завершення. */
+export function nextStepHint(order: { issued: number; needed: number } | null): string {
+  return order && order.needed > 0 && order.issued >= order.needed
+    ? "Усі бокси замовлення відскановано. Натисніть «Завершити»."
+    : "Записано. Скануйте наступний бокс або натисніть «Завершити».";
+}
+
 /** Новий запис угорі, список не довший за ліміт. */
 export function pushEntry(entries: ScanEntry[], entry: ScanEntry, limit = 30): ScanEntry[] {
   return [entry, ...entries].slice(0, limit);
