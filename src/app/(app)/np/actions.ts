@@ -161,13 +161,13 @@ export async function autoResolveAction(): Promise<FormState> {
   return state.status === "error" ? state : { status: "success", message };
 }
 
-/** «Оновити статуси зараз»: трекінг усіх незавершених накладних без очікування розкладу. Лише власник. */
+/** «Оновити статуси зараз»: трекінг усіх незавершених накладних без очікування розкладу (D386). */
 export async function trackAllAction(): Promise<FormState> {
   const actor = await requireUser();
   let message = "";
   const state = await runFormAction(
     async () => {
-      requirePermission(actor, "migration_settings", "write");
+      requirePermission(actor, "np_settings", "write");
       try {
         const result = await trackShipments(getDb());
         message = result.message;

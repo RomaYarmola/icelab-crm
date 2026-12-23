@@ -8,7 +8,7 @@ import { type AppUser, requirePermission } from "../guards";
 import { callNp, getNpApiKey, NpError } from "./client";
 
 /**
- * Налаштування Нової Пошти для власника (B10, ТЗ 6.12): чи є ключ, перевірка з'єднання, відправник
+ * Налаштування Нової Пошти для власника й менеджера (D386; B10, ТЗ 6.12): чи є ключ, перевірка з'єднання, відправник
  * для кожної локації і вага порожніх боксів. Ключ у базі не зберігаємо (D122): тут лише те, чи він
  * є, та результат останньої перевірки.
  */
@@ -16,8 +16,8 @@ import { callNp, getNpApiKey, NpError } from "./client";
 const CHECK_KEY = "np.last_check";
 const senderLabelKey = (locationCode: string) => `np.sender_labels.${locationCode}`;
 
-function assertOwner(actor: AppUser): void {
-  requirePermission(actor, "migration_settings", "write");
+function assertCanManage(actor: AppUser): void {
+  requirePermission(actor, "np_settings", "write");
 }
 
 export type NpLastCheck = { ok: boolean; at: string; message: string };
@@ -52,7 +52,7 @@ async function readSetting<T>(db: AnyPgDatabase, key: string): Promise<T | null>
 
 /** Екран «Нова Пошта»: стан ключа, відправники локацій і вага тари. */
 export async function getNpSettings(db: AnyPgDatabase, actor: AppUser): Promise<NpSettingsView> {
-  assertOwner(actor);
+  assertCanManage(actor);
   const [lastCheck, locationRows, typeRows] = await Promise.all([
     readSetting<NpLastCheck>(db, CHECK_KEY),
     db.select().from(locations).where(eq(locations.isActive, true)).orderBy(asc(locations.name)),
@@ -101,7 +101,7 @@ async function writeSetting(
 
 /** «Перевірити з'єднання»: найдешевший виклик (список відправників). Результат зберігаємо. */
 export async function checkNpConnection(db: AnyPgDatabase, actor: AppUser): Promise<NpLastCheck> {
-  assertOwner(actor);
+  assertCanManage(actor);
   let result: NpLastCheck;
   try {
     const { data } = await callNp(db, {
@@ -141,7 +141,7 @@ const toOptions = (rows: RawRef[]): NpOption[] =>
 
 /** Відправники (контрагенти) з акаунта Нової Пошти. */
 export async function listNpSenders(db: AnyPgDatabase, actor: AppUser): Promise<NpOption[]> {
-  assertOwner(actor);
+  assertCanManage(actor);
   const { data } = await callNp<RawRef>(db, {
     modelName: "Counterparty",
     calledMethod: "getCounterparties",
@@ -156,7 +156,7 @@ export async function listNpSenderDetails(
   actor: AppUser,
   senderRef: string,
 ): Promise<{ contacts: NpOption[]; addresses: NpOption[] }> {
-  assertOwner(actor);
+  assertCanManage(actor);
   const ref = parseInput(z.string().min(1, "Оберіть відправника.").max(100), senderRef);
   const [contacts, addresses] = await Promise.all([
     callNp<RawRef>(db, {
@@ -190,13 +190,13 @@ const senderSchema = z.object({
 
 export type SaveLocationSenderInput = z.input<typeof senderSchema>;
 
-/** Зберігає відправника локації (контрагент, контактна особа, адреса, телефон). Лише власник. */
+/** Зберігає відправника локації (контрагент, контактна особа, адреса, телефон). Власник і менеджер (D386). */
 export async function saveLocationSender(
   db: AnyPgDatabase,
   actor: AppUser,
   input: SaveLocationSenderInput,
 ): Promise<void> {
-  assertOwner(actor);
+  assertCanManage(actor);
   const data = parseInput(senderSchema, input);
   await withActor(db, actor.id, async (tx) => {
     const [location] = await tx.select().from(locations).where(eq(locations.id, data.locationId));
@@ -261,7 +261,7 @@ function parseEmptyWeight(input: EmptyWeightInput): { boxTypeId: string; weight:
   return { boxTypeId, weight: value.toFixed(3) };
 }
 
-/** Вага порожнього бокса в кг (D127). Порожнє значення знімає вагу. Лише власник. */
+/** Вага порожнього бокса в кг (D127). Порожнє значення знімає вагу. Власник і менеджер (D386). */
 export async function setBoxTypeEmptyWeight(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -279,7 +279,7 @@ export async function setBoxTypeEmptyWeights(
   actor: AppUser,
   inputs: EmptyWeightInput[],
 ): Promise<void> {
-  assertOwner(actor);
+  assertCanManage(actor);
   const parsed = inputs.map(parseEmptyWeight);
   await withActor(db, actor.id, async (tx) => {
     for (const { boxTypeId, weight } of parsed) {

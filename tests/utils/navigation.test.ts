@@ -157,7 +157,7 @@ describe("заголовки сторінок у шапці", () => {
 describe("екрани всередині «Ще» («Готівка», «Прайс», «Журнал змін», «Експорт усього», «Користувачі»)", () => {
   const ids = (role: UserRole) => accountNavItemsFor(role).map((item) => item.id);
 
-  it("власник бачить «Прайс», «Журнал змін», «Експорт даних» і «Користувачі», бухгалтер «Прайс» і «Журнал змін», менеджер «Прайс»", () => {
+  it("власник бачить «Прайс», «Журнал змін», «Експорт даних» і «Користувачі», бухгалтер «Прайс» і «Журнал змін», менеджер «Прайс» і «Нову Пошту»", () => {
     expect(ids("owner")).toEqual([
       "analytics",
       "finance",
@@ -169,7 +169,7 @@ describe("екрани всередині «Ще» («Готівка», «Пра
       "np",
       "intake",
     ]);
-    expect(ids("manager")).toEqual(["analytics", "prices"]);
+    expect(ids("manager")).toEqual(["analytics", "prices", "np"]);
     expect(ids("accountant")).toEqual(["analytics", "prices", "audit"]);
   });
 
@@ -268,7 +268,7 @@ describe("екрани в бічній панелі комп'ютера післ
 
   it("менеджер і бухгалтер дивляться «Прайс» (D44), решта ролей нічого", () => {
     expect(ids("accountant")).toEqual(["analytics", "prices", "audit"]);
-    expect(ids("manager")).toEqual(["analytics", "prices"]);
+    expect(ids("manager")).toEqual(["analytics", "prices", "np"]);
     for (const role of ["location_lead", "production", "driver"] as const) {
       expect(ids(role), role).toEqual([]);
     }
@@ -298,10 +298,10 @@ describe("«Прийом заявок» у меню (B11)", () => {
   });
 });
 
-describe("«Нова Пошта» у меню (B10)", () => {
-  it("відкривається лише власнику", () => {
+describe("«Нова Пошта» у меню (B10, D386)", () => {
+  it("відкривається власнику й менеджеру", () => {
     for (const role of USER_ROLES) {
-      expect(canOpenPage(role, "np"), role).toBe(role === "owner");
+      expect(canOpenPage(role, "np"), role).toBe(role === "owner" || role === "manager");
     }
     expect(NAV_ITEMS.np.href).toBe("/np");
   });

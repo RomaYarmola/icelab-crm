@@ -54,6 +54,8 @@ const TZ_MATRIX: Record<Resource, readonly [string, string, string, string, stri
   box_debts_stock: ["R", "R", "R*", "R*", "R", "-"],
   // ТТН: створення, стікери
   shipments: ["W", "W", "W*", "-", "-", "-"],
+  // Не з ТЗ: екран «Нова Пошта», рішення D386 (власник і менеджер)
+  np_settings: ["W", "W", "-", "-", "-", "-"],
   // Чернетки з бота: підтвердження
   bot_drafts: ["W", "W", "-", "-", "-", "-"],
   // Аналітика

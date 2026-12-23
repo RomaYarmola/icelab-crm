@@ -314,7 +314,7 @@ describe("підбір адрес у довідниках Нової Пошти 
     for (const row of [ambiguousCity, noNumber, unknownCity, closed]) {
       expect((await reload(row.id)).isResolved).toBe(false);
     }
-    await expect(autoResolveAddresses(t.db, t.users.manager)).rejects.toThrow(ForbiddenError);
+    await expect(autoResolveAddresses(t.db, t.users.location_lead)).rejects.toThrow(ForbiddenError);
   });
 
   it("список «потребують уточнення»: клієнт, текст, лише не зіставлені адреси Нової Пошти", async () => {
@@ -328,7 +328,9 @@ describe("підбір адрес у довідниках Нової Пошти 
       kindLabel: "Склад Нової Пошти",
       text: "Київ, відділення № 99",
     });
-    await expect(listUnresolvedAddresses(t.db, t.users.manager)).rejects.toThrow(ForbiddenError);
+    await expect(listUnresolvedAddresses(t.db, t.users.location_lead)).rejects.toThrow(
+      ForbiddenError,
+    );
   });
 
   it("пошук вулиць: запит до Нової Пошти getStreet за містом, від двох літер, назва з типом", async () => {

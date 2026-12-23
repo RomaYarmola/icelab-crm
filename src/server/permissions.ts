@@ -44,6 +44,7 @@ export const RESOURCES = [
   "box_writeoff", // бокси: списання загубленого
   "box_debts_stock", // бокси: борги, склад
   "shipments", // ТТН: створення, стікери
+  "np_settings", // екран «Нова Пошта»: з'єднання, відправник, вага боксів (не з ТЗ, рішення D386)
   "bot_drafts", // чернетки з бота: підтвердження
   "analytics", // аналітика
   "finance", // фінансовий результат (B15)
@@ -110,6 +111,8 @@ const MATRIX: Record<Resource, Partial<Record<UserRole, Access>>> = {
     accountant: R,
   },
   shipments: { owner: W, manager: W, location_lead: W_OWN },
+  // D386: відправника, вагу боксів і довідники Нової Пошти веде й менеджер.
+  np_settings: { owner: W, manager: W },
   bot_drafts: { owner: W, manager: W },
   analytics: { owner: R, manager: R, accountant: R },
   // Роман (26.11.2026): фінансовий результат бачить лише власник.

@@ -97,9 +97,9 @@ describe("довідники Нової Пошти: порційне оновл�
     expect(again.status).toBe("fresh");
     const forced = await syncDirectoriesNow(t.db, t.users.owner, { api: api(pages) });
     expect(forced.status).toBe("done");
-    await expect(syncDirectoriesNow(t.db, t.users.manager, { api: api(pages) })).rejects.toThrow(
-      ForbiddenError,
-    );
+    await expect(
+      syncDirectoriesNow(t.db, t.users.location_lead, { api: api(pages) }),
+    ).rejects.toThrow(ForbiddenError);
   });
 
   it("збій посередині: помилка, стан лишається на тій сторінці, наступний виклик продовжує", async () => {
