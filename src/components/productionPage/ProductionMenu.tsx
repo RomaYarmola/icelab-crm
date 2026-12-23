@@ -9,6 +9,7 @@ import HistoryIcon from "../shared/icons/HistoryIcon";
 import OrdersIcon from "../shared/icons/OrdersIcon";
 import PencilIcon from "../shared/icons/PencilIcon";
 import PinIcon from "../shared/icons/PinIcon";
+import ScanIcon from "../shared/icons/ScanIcon";
 import RowMenu, { type RowMenuItem } from "../shared/rowList/RowMenu";
 import OrderTransitionForm from "../ordersPage/OrderTransitionForm";
 import ProductionEditForm from "./ProductionEditForm";
@@ -20,8 +21,10 @@ interface ProductionMenuProps {
   canWork: boolean;
   /** Старший локації: змінити кг і коментар, повернути в роботу. */
   canEdit: boolean;
-  /** Показати «Карта» (у картці; у рядку списку кнопок дзвінка й маршруту немає). */
+  /** Показати «Карта» (у картці й таблиці). */
   showMap?: boolean;
+  /** Показати «Сканувати бокси»: у таблиці, де окремої кнопки, як у картці, немає (D387). */
+  showScan?: boolean;
   actions: ProductionActions;
 }
 
@@ -35,6 +38,7 @@ export default function ProductionMenu({
   canWork,
   canEdit,
   showMap = false,
+  showScan = false,
   actions,
 }: ProductionMenuProps) {
   const several = card.iceLines.length > 1;
@@ -42,6 +46,9 @@ export default function ProductionMenu({
   // Роль «Виробництво» замовлень не відкриває (лише кнопки цеху); старший локації й власник можуть.
   if (canEdit || !canWork) {
     items.push({ label: "Відкрити замовлення", icon: <OrdersIcon />, href: `/orders/${card.id}` });
+  }
+  if (showScan && canWork && card.status !== "packed" && card.boxesNeeded > 0) {
+    items.push({ label: "Сканувати бокси", icon: <ScanIcon />, href: `/scan?order=${card.id}` });
   }
   if (showMap && card.mapQuery) {
     items.push({ label: "Карта", icon: <PinIcon />, href: mapSearchUrl(card.mapQuery) });

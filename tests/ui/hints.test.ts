@@ -162,7 +162,7 @@ describe("підказки стоять на своїх екранах", () => {
     expect(source.match(/<ScreenHint/g)).toHaveLength(1);
     const wallBranch = source.slice(
       source.indexOf("if (wall) {"),
-      source.indexOf('return (\n    <div className="flex flex-col gap-5">'),
+      source.indexOf('return (\n    <div className="flex flex-col gap-4">'),
     );
     expect(wallBranch).not.toContain("ScreenHint");
     expect(source).toContain("access={{ work: canWork, edit: canEdit, wall: canUseWall }}");

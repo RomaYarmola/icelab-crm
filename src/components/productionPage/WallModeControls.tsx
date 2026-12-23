@@ -45,7 +45,7 @@ export function WallModeExitButton() {
         router.push(PRODUCTION_PATH);
       }}
     >
-      Вийти з режиму
+      Закрити екран цеху
     </MainButton>
   );
 }

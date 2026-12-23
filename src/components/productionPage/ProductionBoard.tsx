@@ -17,11 +17,10 @@ import { useDeviceFlag, useProductionSort, writeDeviceFlag } from "./deviceSetti
 import MarkAllSeenForm from "./MarkAllSeenForm";
 import ProductionCard from "./ProductionCard";
 import { cn } from "@/utils/cn";
-import ProductionRow from "./ProductionRow";
-import { rowListClassName } from "../shared/rowList/RowList";
+import ProductionMobileTable from "./ProductionMobileTable";
 import ViewSwitch, { useListView } from "../shared/table/ViewSwitch";
 import ProductionSignalButton from "./ProductionSignalButton";
-import ProductionWallTable from "./ProductionWallTable";
+import ProductionTable from "./ProductionTable";
 import type { ProductionActions } from "./productionTypes";
 import { useProductionLive } from "./useProductionLive";
 import { useWakeLock } from "./useWakeLock";
@@ -74,11 +73,11 @@ export default function ProductionBoard({
   // Сервер віддає порядок за ТЗ (нові зверху); вибраний на пристрої порядок застосовуємо тут.
   const orderedCards = useMemo(() => sortProductionQueue(cards, sortMode), [cards, sortMode]);
   const wake = useWakeLock(wall);
-  // Звичайний екран: «список / картки» (D318). На стіні свій вибір: «таблиця / картки» (D383).
-  const [view, setView] = useListView("production", "cards");
+  // «Таблиця / картки» окремо для звичайного екрана (типово таблиця, D387) й для стіни (D383).
+  const [view, setView] = useListView("production", "table");
   const [wallView, setWallView] = useListView("production-wall", "cards");
-  const isList = view === "list" && !wall;
-  const isWallTable = wall && wallView === "table";
+  // Давній вибір «список» (D318) тепер теж таблиця.
+  const isTable = wall ? wallView === "table" : view !== "cards";
 
   // «Нове ×» на одній картці (D347).
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
@@ -153,6 +152,15 @@ export default function ProductionBoard({
   }
 
   const newCount = cards.filter(isHighlighted).length;
+  const tableProps = {
+    cards: orderedCards,
+    isHighlighted,
+    onDismissNew: wall ? undefined : dismissNew,
+    showLocation,
+    canWork,
+    canEdit,
+    actions,
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -191,22 +199,18 @@ export default function ProductionBoard({
           ) : null}
           <ProductionSignalButton sortMode={sortMode} onSortChange={setSortMode} />
           {wall ? null : <div className="flex gap-2 max-md:hidden">{toolbarExtra}</div>}
-          {wall ? (
-            // Таблиці цеху тісно вужче за 1024 px: там лише картки, перемикача немає.
-            <div className="max-lg:hidden">
+          {/* На стіні вужче за 1024 px лише картки, перемикача немає. */}
+          <div className={wall ? "max-lg:hidden" : undefined}>
+            {(wall ? [false] : [false, true]).map((isPhone) => (
               <ViewSwitch
+                key={String(isPhone)}
                 views={["table", "cards"]}
-                value={isWallTable ? "table" : "cards"}
-                onChange={setWallView}
+                value={isTable ? "table" : "cards"}
+                onChange={wall ? setWallView : setView}
+                isPhone={isPhone}
               />
-            </div>
-          ) : (
-            <ViewSwitch
-              views={["list", "cards"]}
-              value={view === "list" ? "list" : "cards"}
-              onChange={setView}
-            />
-          )}
+            ))}
+          </div>
         </div>
       </div>
 
@@ -216,18 +220,39 @@ export default function ProductionBoard({
         />
       ) : (
         <>
-          {isList ? (
+          {isTable && wall ? (
+            <div className="hidden lg:block">
+              <ProductionTable {...tableProps} wall />
+            </div>
+          ) : null}
+          {isTable && !wall ? (
+            // Вигляд залежить від місця для таблиці, а не від екрана: частину забирає бічне меню.
+            <div className="@container">
+              <div className="hidden @4xl:block">
+                <ProductionTable {...tableProps} wall={false} />
+              </div>
+              <div className="@4xl:hidden">
+                <ProductionMobileTable {...tableProps} />
+              </div>
+            </div>
+          ) : null}
+          {isTable && !wall ? null : (
             <ul
-              aria-label="Замовлення цеху"
-              data-view="list"
-              className={cn(rowListClassName, "hidden md:flex")}
+              className={cn(
+                wall
+                  ? "grid gap-4 lg:grid-cols-2 2xl:grid-cols-3"
+                  : "flex flex-col gap-3 md:grid md:grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))]",
+                // Таблиця на стіні вужче за 1024 px поступається карткам.
+                isTable && "lg:hidden",
+              )}
             >
               {orderedCards.map((card) => (
-                <ProductionRow
+                <ProductionCard
                   key={card.id}
                   card={card}
                   highlighted={isHighlighted(card)}
                   onDismissNew={wall ? undefined : () => dismissNew(card)}
+                  wall={wall}
                   canWork={canWork}
                   canEdit={canEdit}
                   showLocation={showLocation}
@@ -235,40 +260,7 @@ export default function ProductionBoard({
                 />
               ))}
             </ul>
-          ) : null}
-          {isWallTable ? (
-            <div className="hidden lg:block">
-              <ProductionWallTable
-                cards={orderedCards}
-                isHighlighted={isHighlighted}
-                showLocation={showLocation}
-              />
-            </div>
-          ) : null}
-          <ul
-            className={
-              wall
-                ? cn("grid gap-4 lg:grid-cols-2 2xl:grid-cols-3", isWallTable && "lg:hidden")
-                : // У вигляді «список» картки лишаються лише на телефоні.
-                  isList
-                  ? "flex flex-col gap-3 md:hidden"
-                  : "flex flex-col gap-3 md:grid md:grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))]"
-            }
-          >
-            {orderedCards.map((card) => (
-              <ProductionCard
-                key={card.id}
-                card={card}
-                highlighted={isHighlighted(card)}
-                onDismissNew={wall ? undefined : () => dismissNew(card)}
-                wall={wall}
-                canWork={canWork}
-                canEdit={canEdit}
-                showLocation={showLocation}
-                actions={actions}
-              />
-            ))}
-          </ul>
+          )}
         </>
       )}
     </div>

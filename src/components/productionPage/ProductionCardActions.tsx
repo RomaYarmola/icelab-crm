@@ -15,7 +15,7 @@ interface ProductionCardActionsProps {
 }
 
 /** Чи чекає замовлення видачі з цього екрана: запакований самовивіз (D385). */
-export function canHandOver(
+function canHandOver(
   card: Pick<ProductionCard, "status" | "deliveryMethod">,
   canEdit: boolean,
 ): boolean {
