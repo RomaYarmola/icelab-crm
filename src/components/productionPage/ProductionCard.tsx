@@ -33,7 +33,7 @@ interface ProductionCardProps {
   highlighted: boolean;
   /** Хрестик «×» у мітці «Нове» (D347): знімає позначку з цього замовлення. */
   onDismissNew?: () => void;
-  /** Режим «планшет на стіні»: крупніше, лише перегляд (D66). */
+  /** Режим «планшет на стіні»: крупніше, зі змін лише кнопка кроку (D66, D388). */
   wall: boolean;
   /** Цех і старший локації: кнопка «Запаковано». Власник і менеджер лише дивляться. */
   canWork: boolean;
@@ -270,7 +270,7 @@ export default function ProductionCard({
         <SettledTag settled={card.settled} />
       </div>
 
-      {!wall && canWork ? (
+      {canWork ? (
         <ProductionCardActions card={card} canEdit={canEdit} action={actions.transition} />
       ) : null}
     </li>
