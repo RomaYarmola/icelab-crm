@@ -3,7 +3,7 @@ import type { FormAction } from "../clientsPage/clientActions";
 
 /** Усі дії екрана виробництва. Збираються на сторінці (у каталозі `/ui-kit` це заглушки). */
 export interface ProductionActions {
-  /** Перехід статусу: «Запаковано», «Повернути в роботу». */
+  /** Перехід статусу: «Запаковано», «Видано», «Повернути в роботу». */
   transition: FormAction;
   /** Старший локації міняє «виготовити» і коментар. */
   updateOrder: FormAction;

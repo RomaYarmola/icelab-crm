@@ -3,8 +3,11 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import ProductionCardView from "@/components/productionPage/ProductionCard";
+import ProductionRow from "@/components/productionPage/ProductionRow";
 import ProductionSummary from "@/components/productionPage/ProductionSummary";
 import ProductionWallTable from "@/components/productionPage/ProductionWallTable";
+import { checkTransition } from "@/server/order-rules";
 import type { ProductionCard } from "@/server/production";
 
 /**
@@ -123,39 +126,40 @@ describe("екран виробництва: жодних цін і сум", () 
   });
 });
 
+const card: ProductionCard = {
+  id: "o1",
+  number: 100123,
+  locationId: "kyiv",
+  locationName: "Київ",
+  status: "packed",
+  orderDate: "2026-12-22",
+  clientCode: "АА19",
+  clientName: "ТОВ Пекарня",
+  iceTypeId: "ice-16",
+  iceTypeName: "16 мм",
+  kgSold: "20.000",
+  kgToProduce: "22.000",
+  iceLines: [],
+  boxTypeName: null,
+  boxCount: 2,
+  boxLines: [{ name: "Довгий 46 л", count: 2 }],
+  boxSales: [{ name: "Міні 9 л", count: 3 }],
+  workshopProducts: [{ name: "Рідкий азот", qty: 10, unit: "кг" }],
+  boxOwnership: "ours",
+  deliveryMethod: "our_delivery",
+  deliveryPlace: "вул. Садова, 4",
+  timeWindow: "09:30-10:30",
+  comment: "Подзвонити за годину",
+  isNew: false,
+  recipientName: "Марія",
+  recipientPhone: "+380501234567",
+  mapQuery: null,
+  boxesNeeded: 2,
+  boxesIssued: 1,
+  settled: "full",
+};
+
 describe("екран виробництва: таблиця «на стіні» (D383)", () => {
-  const card: ProductionCard = {
-    id: "o1",
-    number: 100123,
-    locationId: "kyiv",
-    locationName: "Київ",
-    status: "packed",
-    orderDate: "2026-12-22",
-    clientCode: "АА19",
-    clientName: "ТОВ Пекарня",
-    iceTypeId: "ice-16",
-    iceTypeName: "16 мм",
-    kgSold: "20.000",
-    kgToProduce: "22.000",
-    iceLines: [],
-    boxTypeName: null,
-    boxCount: 2,
-    boxLines: [{ name: "Довгий 46 л", count: 2 }],
-    boxSales: [{ name: "Міні 9 л", count: 3 }],
-    workshopProducts: [{ name: "Рідкий азот", qty: 10, unit: "кг" }],
-    boxOwnership: "ours",
-    deliveryMethod: "our_delivery",
-    deliveryPlace: "вул. Садова, 4",
-    timeWindow: "09:30-10:30",
-    comment: "Подзвонити за годину",
-    isNew: false,
-    recipientName: "Марія",
-    recipientPhone: "+380501234567",
-    mapQuery: null,
-    boxesNeeded: 2,
-    boxesIssued: 1,
-    settled: "full",
-  };
   const render = (item: ProductionCard, highlighted = false) =>
     renderToStaticMarkup(
       createElement(ProductionWallTable, {
@@ -212,6 +216,61 @@ describe("екран виробництва: таблиця «на стіні» 
     const board = read("src/components/productionPage/ProductionBoard.tsx");
     expect(board).toContain('useListView("production-wall", "cards")');
     expect(board).toContain('views={["table", "cards"]}');
+  });
+});
+
+describe("екран виробництва: «Видано» для самовивозу (D385)", () => {
+  const pickup: ProductionCard = { ...card, deliveryMethod: "pickup" };
+  const noop = async () => ({ status: "idle" as const });
+  const render = (
+    item: ProductionCard,
+    { canWork = true, canEdit = true, wall = false } = {},
+  ): string[] => {
+    const props = {
+      card: item,
+      highlighted: false,
+      canWork,
+      canEdit,
+      showLocation: false,
+      actions: {
+        transition: noop,
+        updateOrder: noop,
+        markAllSeen: noop,
+        openScreen: async () => ({ status: "ok" as const, marked: 0 }),
+      },
+    };
+    const views = [renderToStaticMarkup(createElement(ProductionCardView, { ...props, wall }))];
+    if (!wall) views.push(renderToStaticMarkup(createElement(ProductionRow, props)));
+    return views;
+  };
+
+  it("запакований самовивіз видають одним дотиком у рядку й у картці", () => {
+    for (const html of render(pickup)) {
+      expect(html).toContain("Видано");
+      expect(html).toContain('name="to" value="shipped"');
+      expect(html).not.toContain("opacity-60");
+    }
+  });
+
+  it("немає для доставки, Нової Пошти, незапакованого, цеху, менеджера й на стіні", () => {
+    const hidden = [
+      ...render(card),
+      ...render({ ...card, deliveryMethod: "np" }),
+      ...render({ ...pickup, status: "confirmed" }),
+      ...render(pickup, { canEdit: false }),
+      ...render(pickup, { canWork: false, canEdit: false }),
+      ...render(pickup, { wall: true }),
+    ];
+    for (const html of hidden) expect(html).not.toContain('value="shipped"');
+  });
+
+  it("кнопку бачать саме ті ролі, яким сервер дозволяє цей крок", () => {
+    for (const role of ["owner", "location_lead"] as const)
+      expect(checkTransition("packed", "shipped", role)).toMatchObject({
+        ok: true,
+        needsNote: false,
+      });
+    expect(checkTransition("packed", "shipped", "production").ok).toBe(false);
   });
 });
 

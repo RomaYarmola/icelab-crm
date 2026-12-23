@@ -6,7 +6,7 @@ import { describeBoxes, formatKgPlain } from "@/utils/productionView";
 import StatusChip from "../shared/chips/StatusChip";
 import Tag from "../shared/chips/Tag";
 import RowItem from "../shared/rowList/RowItem";
-import ProductionCardActions from "./ProductionCardActions";
+import ProductionCardActions, { canHandOver } from "./ProductionCardActions";
 import ProductionMenu from "./ProductionMenu";
 import SettledTag from "./SettledTag";
 import type { ProductionActions } from "./productionTypes";
@@ -37,6 +37,7 @@ export default function ProductionRow({
   actions,
 }: ProductionRowProps) {
   const packed = card.status === "packed";
+  const handOver = canWork && canHandOver(card, canEdit);
   const toProduce = parseDecimal(card.kgToProduce);
   const several = card.iceLines.length > 1;
   const method = DELIVERY_METHOD_LABELS[card.deliveryMethod];
@@ -62,7 +63,8 @@ export default function ProductionRow({
 
   return (
     <RowItem
-      isMuted={packed}
+      // Самовивіз, який ще треба видати, не блідий: інакше кнопка схожа на вимкнену.
+      isMuted={packed && !handOver}
       isPicked={highlighted}
       lead={
         <>
@@ -97,10 +99,10 @@ export default function ProductionRow({
         </>
       }
       action={
-        canWork && (card.status === "confirmed" || card.status === "in_production") ? (
+        canWork && (!packed || handOver) ? (
           <ProductionCardActions
-            orderId={card.id}
-            status={card.status}
+            card={card}
+            canEdit={canEdit}
             action={actions.transition}
             compact
           />

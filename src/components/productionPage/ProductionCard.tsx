@@ -270,7 +270,7 @@ export default function ProductionCard({
       </div>
 
       {!wall && canWork ? (
-        <ProductionCardActions orderId={card.id} status={card.status} action={actions.transition} />
+        <ProductionCardActions card={card} canEdit={canEdit} action={actions.transition} />
       ) : null}
     </li>
   );
