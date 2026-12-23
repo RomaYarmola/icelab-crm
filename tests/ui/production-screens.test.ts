@@ -4,9 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ProductionCardView from "@/components/productionPage/ProductionCard";
-import ProductionRow from "@/components/productionPage/ProductionRow";
+import ProductionMobileTable from "@/components/productionPage/ProductionMobileTable";
 import ProductionSummary from "@/components/productionPage/ProductionSummary";
-import ProductionWallTable from "@/components/productionPage/ProductionWallTable";
+import ProductionTable from "@/components/productionPage/ProductionTable";
 import { checkTransition } from "@/server/order-rules";
 import type { ProductionCard } from "@/server/production";
 
@@ -159,15 +159,73 @@ const card: ProductionCard = {
   settled: "full",
 };
 
-describe("екран виробництва: таблиця «на стіні» (D383)", () => {
+const noop = async () => ({ status: "idle" as const });
+const actions = {
+  transition: noop,
+  updateOrder: noop,
+  markAllSeen: noop,
+  openScreen: async () => ({ status: "ok" as const, marked: 0 }),
+};
+const tableProps = (item: ProductionCard, highlighted = false) => ({
+  cards: [item],
+  isHighlighted: () => highlighted,
+  onDismissNew: () => {},
+  showLocation: false,
+  canWork: true,
+  canEdit: true,
+  actions,
+});
+
+describe("екран виробництва: таблиця (D383, D387)", () => {
   const render = (item: ProductionCard, highlighted = false) =>
     renderToStaticMarkup(
-      createElement(ProductionWallTable, {
-        cards: [item],
-        isHighlighted: () => highlighted,
-        showLocation: false,
+      createElement(ProductionTable, {
+        ...tableProps(item, highlighted),
+        onDismissNew: undefined,
+        wall: true,
       }),
     );
+
+  it("колонки: кілограми, клієнт, доставка, тара й коментар; кг вирівняні праворуч", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProductionTable, { ...tableProps(card), wall: false }),
+    );
+    const order = ["Виготовити", "Клієнт", "Доставка", "Тара й коментар", "Статус"];
+    const places = order.map((title) => html.indexOf(`>${title}<`));
+    expect(places.every((place) => place > 0)).toBe(true);
+    expect([...places].sort((a, b) => a - b)).toEqual(places);
+    expect(html).toMatch(/text-right[^"]*tabular-nums[^"]*min-w-18/);
+  });
+
+  it("телефон показує те саме, що й комп'ютер, з кнопкою й меню", () => {
+    const item = { ...card, status: "confirmed" as const };
+    for (const html of [
+      renderToStaticMarkup(
+        createElement(ProductionTable, { ...tableProps(item, true), wall: false }),
+      ),
+      renderToStaticMarkup(createElement(ProductionMobileTable, tableProps(item, true))),
+    ]) {
+      for (const text of [
+        "ТОВ Пекарня",
+        "АА19 · № 100123",
+        "16 мм",
+        "продано 20 кг",
+        "09:30-10:30",
+        "вул. Садова, 4",
+        "Марія",
+        'href="tel:',
+        "Довгий 46 л × 2",
+        "Рідкий азот: 10 кг",
+        "Подзвонити за годину",
+        "Гроші отримано",
+        "Прибрати «Нове»",
+        'name="to" value="packed"',
+        "Ще дії",
+        "Сканувати бокси",
+      ])
+        expect(html, text).toContain(text);
+    }
+  });
 
   it("показує все, що є на картці, і не має кнопок", () => {
     const html = render(card);
@@ -221,7 +279,6 @@ describe("екран виробництва: таблиця «на стіні» 
 
 describe("екран виробництва: «Видано» для самовивозу (D385)", () => {
   const pickup: ProductionCard = { ...card, deliveryMethod: "pickup" };
-  const noop = async () => ({ status: "idle" as const });
   const render = (
     item: ProductionCard,
     { canWork = true, canEdit = true, wall = false } = {},
@@ -232,23 +289,19 @@ describe("екран виробництва: «Видано» для самов�
       canWork,
       canEdit,
       showLocation: false,
-      actions: {
-        transition: noop,
-        updateOrder: noop,
-        markAllSeen: noop,
-        openScreen: async () => ({ status: "ok" as const, marked: 0 }),
-      },
+      actions,
     };
     const views = [renderToStaticMarkup(createElement(ProductionCardView, { ...props, wall }))];
-    if (!wall) views.push(renderToStaticMarkup(createElement(ProductionRow, props)));
+    const table = { ...tableProps(item), canWork, canEdit };
+    views.push(renderToStaticMarkup(createElement(ProductionTable, { ...table, wall })));
+    if (!wall) views.push(renderToStaticMarkup(createElement(ProductionMobileTable, table)));
     return views;
   };
 
-  it("запакований самовивіз видають одним дотиком у рядку й у картці", () => {
+  it("запакований самовивіз видають одним дотиком у таблиці й у картці", () => {
     for (const html of render(pickup)) {
       expect(html).toContain("Видано");
       expect(html).toContain('name="to" value="shipped"');
-      expect(html).not.toContain("opacity-60");
     }
   });
 

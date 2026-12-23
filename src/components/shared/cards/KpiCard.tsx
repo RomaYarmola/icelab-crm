@@ -31,6 +31,8 @@ interface KpiCardProps {
    * розтягується на всю ширину, «Історія» праворуч поруч, а у вузькій плитці під нею.
    */
   actionsLayout?: "wrap" | "price";
+  /** Невисока плитка (D387): число й пояснення в одному рядку, без значка в куті. */
+  isCompact?: boolean;
   className?: string;
   /** Дії картки (кнопки, що відкривають вікна): рядком під поясненням (D320). */
   children?: ReactNode;
@@ -52,6 +54,7 @@ export default function KpiCard({
   isOptional = false,
   tone = "default",
   actionsLayout = "wrap",
+  isCompact = false,
   className,
   children,
 }: KpiCardProps) {
@@ -59,10 +62,14 @@ export default function KpiCard({
     <div
       data-accent={accent || undefined}
       className={cn(
-        "relative isolate flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-card px-4.5 py-4",
+        "relative isolate flex min-w-0 overflow-hidden rounded-card",
+        isCompact ? "flex-wrap items-baseline gap-x-2.5 px-4 py-2" : "flex-col gap-1.5 px-4.5 py-4",
         isOptional && "max-wide:hidden",
         accent
-          ? "col-span-full bg-gradient-card text-white shadow-kpi sm:col-span-1"
+          ? cn(
+              "bg-gradient-card text-white shadow-kpi",
+              !isCompact && "col-span-full sm:col-span-1",
+            )
           : "border border-grey-border bg-white text-navy",
         className,
       )}
@@ -73,7 +80,7 @@ export default function KpiCard({
           className="absolute -top-45 -right-35 -z-10 size-90 rounded-full bg-glow-card"
         />
       ) : null}
-      {accent ? (
+      {accent && !isCompact ? (
         <span aria-hidden="true" className="absolute top-4 right-4 text-ice/60 *:size-5.5">
           {mark ?? <FlakeIcon />}
         </span>
@@ -81,7 +88,9 @@ export default function KpiCard({
       <p
         className={cn(
           "flex min-w-0 items-center gap-2.5 text-small font-medium",
-          accent ? "pr-8 text-ice/80" : "text-grey-text",
+          accent ? "text-ice/80" : "text-grey-text",
+          accent && !isCompact && "pr-8",
+          isCompact && "basis-full text-caption",
         )}
       >
         {icon ? (
@@ -94,7 +103,7 @@ export default function KpiCard({
       <p
         className={cn(
           "whitespace-nowrap tabular-nums",
-          accent ? "text-kpi-main" : "text-kpi",
+          isCompact ? "text-h2" : accent ? "text-kpi-main" : "text-kpi",
           tone === "danger" && !accent && "text-red-error",
         )}
       >
@@ -111,7 +120,13 @@ export default function KpiCard({
         ) : null}
       </p>
       {sub ? (
-        <p className={cn("text-small", accent ? "text-ice/80" : "truncate text-grey-muted")}>
+        <p
+          className={cn(
+            "text-small",
+            accent ? "text-ice/80" : "truncate text-grey-muted",
+            isCompact && "text-caption",
+          )}
+        >
           {sub}
         </p>
       ) : null}

@@ -30,7 +30,7 @@ interface ViewSwitchProps {
   views: readonly ListView[];
   value: ListView;
   onChange: (view: ListView) => void;
-  /** Показувати й на телефоні (замовлення з мобільною таблицею, D346); інакше лише від md. */
+  /** Показувати й на телефоні (мобільна таблиця: замовлення D346, цех D387); інакше лише від md. */
   isPhone?: boolean;
 }
 

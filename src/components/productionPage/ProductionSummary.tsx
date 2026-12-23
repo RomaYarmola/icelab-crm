@@ -2,7 +2,6 @@ import type { ProductionSummary as Summary } from "@/server/production-rules";
 import { formatKgPlain } from "@/utils/productionView";
 import KpiCard from "../shared/cards/KpiCard";
 import KpiGrid from "../shared/cards/KpiGrid";
-import ProgressBar from "../shared/charts/ProgressBar";
 import Text from "../shared/texts/Text";
 
 interface ProductionSummaryProps {
@@ -10,8 +9,7 @@ interface ProductionSummaryProps {
 }
 
 /**
- * Підсумок дня (D63), як у прототипі (D325): головна картка «Разом за день» зі смужкою, скільки
- * вже запаковано, і картка на кожен вид льоду «16 мм · план». Це додаток від нас, у ТЗ його немає;
+ * Підсумок дня (D63) невисокими плитками (D387): «Разом за день» з часткою запакованого і плитка на кожен вид льоду «16 мм · план». Це додаток від нас, у ТЗ його немає;
  * грошей тут немає.
  */
 export default function ProductionSummary({ summary }: ProductionSummaryProps) {
@@ -26,25 +24,23 @@ export default function ProductionSummary({ summary }: ProductionSummaryProps) {
   const packed = Math.max(planned - left, 0);
   const percent = planned > 0 ? Math.round((packed / planned) * 100) : 0;
   return (
-    <KpiGrid label="Підсумок дня">
+    <KpiGrid label="Підсумок дня" isCompact>
       <KpiCard
         accent
+        isCompact
         label="Разом за день"
         value={formatKgPlain(planned)}
         unit="кг"
-        sub={`запаковано ${formatKgPlain(packed)} кг · ${percent}%${summary.notPacked > 0 ? ` · лишилось: ${summary.notPacked}` : ""}`}
-      >
-        <span className="w-full">
-          <ProgressBar value={packed} max={planned} tone="onDark" />
-        </span>
-      </KpiCard>
+        sub={`запаковано ${percent}%`}
+      />
       {summary.byIce.map((ice) => (
         <KpiCard
           key={ice.iceTypeId ?? "none"}
-          label={`${ice.iceTypeName} · план`}
+          isCompact
+          label={`${ice.iceTypeName} · ${ice.orders} замовл.`}
           value={formatKgPlain(ice.kgPlanned)}
           unit="кг"
-          sub={`ще не запаковано ${formatKgPlain(ice.kgLeft)} кг · ${ice.orders} замовл.`}
+          sub={`лишилось ${formatKgPlain(ice.kgLeft)} кг`}
         />
       ))}
     </KpiGrid>

@@ -31,7 +31,7 @@ interface ProductionPageContentProps {
 }
 
 /**
- * Екран виробництва (B6, ТЗ 6.4): день, підсумок, черга карток з живим оновленням. У режимі «на
+ * Екран виробництва (B6, ТЗ 6.4): день, підсумок, черга таблицею чи картками з живим оновленням. У режимі «на
  * стіні» (лише старший локації) екран займає весь простір поверх шапки й меню: великі літери, без
  * кнопок змін, завжди сьогоднішній день. Цін і сум тут немає ні для кого.
  */
@@ -76,17 +76,20 @@ export default function ProductionPageContent({
   if (wall) {
     return (
       <div className="fixed inset-0 z-45 overflow-y-auto bg-white px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
-        <div className="mx-auto flex max-w-screen-2xl flex-col gap-6">
-          <div className="flex items-start justify-between gap-4">
+        <div className="mx-auto flex max-w-screen-2xl flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <div className="flex flex-col gap-1">
               <h1 className="text-wall-title text-navy">Виробництво, {locationLabel}</h1>
               <p className="text-lead text-grey-text">
                 {dayLabel(queue.date, today)}, {formatIsoDate(queue.date)}
               </p>
             </div>
+            {/* Підсумок у рядку заголовка (D387): більше місця для замовлень. */}
+            <div className="min-w-0 max-lg:order-last max-lg:basis-full lg:flex-1">
+              <ProductionSummary summary={queue.summary} />
+            </div>
             <WallModeExitButton />
           </div>
-          <ProductionSummary summary={queue.summary} />
           {board}
         </div>
       </div>
@@ -94,10 +97,17 @@ export default function ProductionPageContent({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {canUseWall ? <WallModeRestore /> : null}
-      <ProductionDayNav date={queue.date} today={today} />
-      <ProductionSummary summary={queue.summary} />
+      {/* День і підсумок одним рядком (D387), щоб замовлення починались вище. */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+        <div className="shrink-0">
+          <ProductionDayNav date={queue.date} today={today} />
+        </div>
+        <div className="min-w-0 lg:flex-1">
+          <ProductionSummary summary={queue.summary} />
+        </div>
+      </div>
       <ScreenHint
         placement="header"
         hint={SCREEN_HINTS.production}

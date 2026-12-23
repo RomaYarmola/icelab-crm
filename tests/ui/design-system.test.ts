@@ -419,15 +419,14 @@ describe("курсор і фокус", () => {
       "src/components/cashPage/CashOrderCard.tsx",
       "src/components/paymentsPage/PaymentCard.tsx",
       "src/components/boxesPage/DebtRows.tsx",
-      "src/components/productionPage/ProductionRow.tsx",
       "src/components/draftsPage/DraftsContent.tsx",
     ]) {
       expect(read(file), file).toContain("<RowItem");
     }
-    // Цех: вигляд «список» лише на комп'ютері й не на стіні.
+    // Цех: таблиця типово, і на телефоні теж (D387).
     const board = read("src/components/productionPage/ProductionBoard.tsx");
-    expect(board).toContain('useListView("production", "cards")');
-    expect(board).toContain('view === "list" && !wall');
+    expect(board).toContain('useListView("production", "table")');
+    expect(board).toContain("<ProductionMobileTable");
     // На телефоні завжди картки: вигляд «список» вмикається лише від md.
     expect(read("src/components/shared/rowList/RowList.tsx")).toContain("md:data-[view=list]:flex");
   });
@@ -629,9 +628,8 @@ describe("курсор і фокус", () => {
     expect(read("src/components/productionPage/ProductionCard.tsx")).toContain(
       "onDismiss={onDismissNew}",
     );
-    expect(read("src/components/productionPage/ProductionRow.tsx")).toContain(
-      "onDismiss={onDismissNew}",
-    );
+    expect(read("src/components/productionPage/ProductionTable.tsx")).toContain("<NewTag");
+    expect(read("src/components/productionPage/ProductionMobileTable.tsx")).toContain("<NewTag");
     // Картки не вужчі за 280 px, як `.cgrid` у прототипі.
     expect(board).toContain("minmax(17.5rem,1fr)");
   });
@@ -831,7 +829,8 @@ describe("курсор і фокус", () => {
   it("екран «Виробництво» як у прототипі (D325)", () => {
     const summary = read("src/components/productionPage/ProductionSummary.tsx");
     expect(summary).toContain('label="Разом за день"');
-    expect(summary).toContain('tone="onDark"');
+    // Невисокі плитки в рядку з днем (D387).
+    expect(summary).toContain("isCompact");
     const card = read("src/components/productionPage/ProductionCard.tsx");
     expect(card).toContain("<TruckIcon");
     expect(card).toContain('title="Коментар"');
