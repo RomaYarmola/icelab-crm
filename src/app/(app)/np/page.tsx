@@ -20,7 +20,7 @@ import {
 
 export const metadata: Metadata = { title: "Нова Пошта" };
 
-/** Налаштування Нової Пошти: ключ, відправник кожної локації, вага порожніх боксів. Лише власник. */
+/** Налаштування Нової Пошти: ключ, відправник кожної локації, вага порожніх боксів. Власник і менеджер (D386). */
 export default async function NpPage() {
   const user = await requirePageUser("np");
   const db = getDb();

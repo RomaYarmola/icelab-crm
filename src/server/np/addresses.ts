@@ -290,13 +290,13 @@ export type AutoResolveResult = { checked: number; resolved: number; needsReview
 /**
  * Проходить адреси Нової Пошти, які ще не зіставлені, і зіставляє ті, де збіг однозначний: одне
  * місто з такою назвою, а для складу ще й одне відділення з таким номером. Решта лишається для
- * ручного підбору. Лише власник.
+ * ручного підбору. Власник і менеджер (D386).
  */
 export async function autoResolveAddresses(
   db: AnyPgDatabase,
   actor: AppUser,
 ): Promise<AutoResolveResult> {
-  requirePermission(actor, "migration_settings", "write");
+  requirePermission(actor, "np_settings", "write");
   const pending = await db
     .select()
     .from(clientAddresses)
@@ -366,13 +366,13 @@ export type UnresolvedAddress = {
   text: string;
 };
 
-/** Адреси Нової Пошти без зіставлення («потребують уточнення»), найновіші зміни першими. Лише власник. */
+/** Адреси Нової Пошти без зіставлення («потребують уточнення»), найновіші зміни першими. Власник і менеджер (D386). */
 export async function listUnresolvedAddresses(
   db: AnyPgDatabase,
   actor: AppUser,
   limit = 50,
 ): Promise<{ total: number; items: UnresolvedAddress[] }> {
-  requirePermission(actor, "migration_settings", "write");
+  requirePermission(actor, "np_settings", "write");
   const where = and(
     eq(clientAddresses.isResolved, false),
     inArray(clientAddresses.kind, ["np_warehouse", "np_address"]),

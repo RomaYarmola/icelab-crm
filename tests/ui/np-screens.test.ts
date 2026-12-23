@@ -11,10 +11,10 @@ const screenFiles = readdirSync(join(ROOT, "src/components/npPage")).map(
 );
 
 describe("екран «Нова Пошта»", () => {
-  it("розділ закритий і в layout, і на сторінці, лише власник", () => {
+  it("розділ закритий і в layout, і на сторінці; своє право для власника й менеджера (D386)", () => {
     expect(read("src/app/(app)/np/layout.tsx")).toContain('requirePageUser("np")');
     expect(read("src/app/(app)/np/page.tsx")).toContain('requirePageUser("np")');
-    expect(read("src/server/np/settings.ts")).toContain('"migration_settings", "write"');
+    expect(read("src/server/np/settings.ts")).toContain('"np_settings", "write"');
   });
 
   it("значення ключа не читається ні в компонентах екрана, ні в діях: лише в клієнті API на сервері", () => {
@@ -51,9 +51,7 @@ describe("розклад і підбір адрес (B10, PR 2)", () => {
     const server = read("src/server/np/addresses.ts");
     // Пошук міст, відділень і вулиць (D249) та зіставлення адреси.
     expect(server.match(/requirePermission\(actor, "clients", "write"\)/g)).toHaveLength(4);
-    expect(server.match(/requirePermission\(actor, "migration_settings", "write"\)/g)).toHaveLength(
-      2,
-    );
+    expect(server.match(/requirePermission\(actor, "np_settings", "write"\)/g)).toHaveLength(2);
   });
 });
 

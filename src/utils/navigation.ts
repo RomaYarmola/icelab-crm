@@ -57,6 +57,7 @@ function canSeeSection(subject: Subject, id: NavItemId): boolean {
     case "users":
       return can(subject, "users", "read");
     case "np":
+      return can(subject, "np_settings", "write");
     case "intake":
       return can(subject, "migration_settings", "write");
     case "directories":

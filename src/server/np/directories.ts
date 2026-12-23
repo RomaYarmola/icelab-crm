@@ -320,12 +320,12 @@ export async function runDirectorySync(
   };
 }
 
-/** «Оновити зараз» для власника: один виклик, який продовжує або починає прогін без очікування доби. */
+/** «Оновити зараз» для власника й менеджера (D386): один виклик, який продовжує або починає прогін без очікування доби. */
 export async function syncDirectoriesNow(
   db: AnyPgDatabase,
   actor: AppUser,
   options: Omit<Options, "force"> = {},
 ): Promise<SyncResult> {
-  requirePermission(actor, "migration_settings", "write");
+  requirePermission(actor, "np_settings", "write");
   return runDirectorySync(db, { ...options, force: true });
 }

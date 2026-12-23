@@ -32,9 +32,9 @@ describe("налаштування Нової Пошти (B10, PR 1)", () => {
     vi.unstubAllEnvs();
   });
 
-  it("лише власник: інші ролі отримують відмову", async () => {
+  it("власник і менеджер (D386): інші ролі отримують відмову", async () => {
     for (const role of USER_ROLES) {
-      if (role === "owner") continue;
+      if (role === "owner" || role === "manager") continue;
       await expect(getNpSettings(t.db, t.users[role]), role).rejects.toThrow(ForbiddenError);
       await expect(checkNpConnection(t.db, t.users[role]), role).rejects.toThrow(ForbiddenError);
       await expect(
@@ -145,7 +145,14 @@ describe("налаштування Нової Пошти (B10, PR 1)", () => {
         locationId: "00000000-0000-4000-8000-000000000000",
       }),
     ).rejects.toThrow("Локацію не знайдено");
-    await expect(saveLocationSender(t.db, t.users.manager, base)).rejects.toThrow(ForbiddenError);
+    await expect(saveLocationSender(t.db, t.users.location_lead, base)).rejects.toThrow(
+      ForbiddenError,
+    );
+    // D386: менеджер міняє відправника так само, як власник.
+    await saveLocationSender(t.db, t.users.manager, { ...base, contactRef: "c2" });
+    const [changed] = await t.db.select().from(locations).where(eq(locations.id, t.location));
+    expect(changed!.npSenderContactRef).toBe("c2");
+    expect((await getNpSettings(t.db, t.users.manager)).locations.length).toBeGreaterThan(0);
   });
 
   it("вага порожнього бокса: кома, межі, очищення", async () => {
@@ -191,7 +198,7 @@ describe("налаштування Нової Пошти (B10, PR 1)", () => {
     ).rejects.toThrow(ValidationError);
     expect(Number(await weight(a!.id))).toBe(1.2);
     await expect(
-      setBoxTypeEmptyWeights(t.db, t.users.manager, [{ boxTypeId: a!.id, weightKg: "1" }]),
+      setBoxTypeEmptyWeights(t.db, t.users.accountant, [{ boxTypeId: a!.id, weightKg: "1" }]),
     ).rejects.toThrow(ForbiddenError);
   });
 });
