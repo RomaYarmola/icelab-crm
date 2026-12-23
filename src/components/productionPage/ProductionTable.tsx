@@ -35,8 +35,8 @@ export interface ProductionTableProps {
 
 /**
  * Черга цеху таблицею (D383, D387): кілограми рівно одна під одною, клієнт, доставка, тара й
- * коментар, статус. На звичайному екрані ще кнопка кроку й меню «⋯»; на стіні крупніше й лише
- * перегляд. Порядок задає кнопка порядку на екрані, тому колонки не сортуються. Коли місця менше за
+ * коментар, статус із кнопкою кроку. На звичайному екрані ще меню «⋯»; на стіні все крупніше й
+ * кнопка велика (D388). Порядок задає кнопка порядку на екрані, тому колонки не сортуються. Коли місця менше за
  * 896 px, на звичайному екрані стоїть `ProductionMobileTable`.
  */
 export default function ProductionTable({
@@ -53,7 +53,7 @@ export default function ProductionTable({
   const cell = (content: ReactNode) => (
     <div
       className={cn(
-        "flex flex-col items-start break-words whitespace-normal",
+        "flex min-w-0 flex-1 flex-col items-start break-words whitespace-normal",
         wall ? "gap-1 py-3 text-lead" : "gap-0.5 py-2 text-caption",
       )}
     >
@@ -125,13 +125,13 @@ export default function ProductionTable({
             <>
               <StatusChip status={card.status} />
               <SettledTag settled={card.settled} />
-              {canWork && !wall ? (
-                <div className="mt-1">
+              {canWork ? (
+                <div className={wall ? "mt-1 w-full" : "mt-1"}>
                   <ProductionCardActions
                     card={card}
                     canEdit={canEdit}
                     action={actions.transition}
-                    compact
+                    compact={!wall}
                   />
                 </div>
               ) : null}

@@ -119,11 +119,6 @@ describe("екран виробництва: жодних цін і сум", () 
     expect(board).toContain("if (!isCell) return;");
     expect(board).toContain("canWork && !wall && newCount > 0");
   });
-
-  it("у режимі «на стіні» картка без кнопок змін", () => {
-    const card = read("src/components/productionPage/ProductionCard.tsx");
-    expect(card).toMatch(/!wall && canWork/);
-  });
 });
 
 const card: ProductionCard = {
@@ -305,16 +300,26 @@ describe("екран виробництва: «Видано» для самов�
     }
   });
 
-  it("немає для доставки, Нової Пошти, незапакованого, цеху, менеджера й на стіні", () => {
+  it("немає для доставки, Нової Пошти, незапакованого, цеху й менеджера", () => {
     const hidden = [
       ...render(card),
       ...render({ ...card, deliveryMethod: "np" }),
       ...render({ ...pickup, status: "confirmed" }),
       ...render(pickup, { canEdit: false }),
       ...render(pickup, { canWork: false, canEdit: false }),
-      ...render(pickup, { wall: true }),
     ];
     for (const html of hidden) expect(html).not.toContain('value="shipped"');
+  });
+
+  it("на стіні є «Запаковано» й «Видано», у таблиці й у картках, але не меню «⋯» (D388)", () => {
+    for (const html of render({ ...pickup, status: "confirmed" }, { wall: true })) {
+      expect(html).toContain('name="to" value="packed"');
+      expect(html).not.toContain("Ще дії");
+    }
+    for (const html of render(pickup, { wall: true }))
+      expect(html).toContain('name="to" value="shipped"');
+    for (const html of render(pickup, { wall: true, canWork: false, canEdit: false }))
+      expect(html).not.toContain('name="to"');
   });
 
   it("кнопку бачать саме ті ролі, яким сервер дозволяє цей крок", () => {

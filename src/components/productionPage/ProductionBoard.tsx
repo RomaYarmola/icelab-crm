@@ -32,7 +32,7 @@ interface ProductionBoardProps {
   generatedAt: string;
   /** Чи це сьогоднішній день (для порожнього стану). */
   isToday: boolean;
-  /** Режим «планшет на стіні»: крупно, лише перегляд, екран не гасне. */
+  /** Режим «планшет на стіні»: крупно, зі змін лише кнопка кроку (D388), екран не гасне. */
   wall: boolean;
   canWork: boolean;
   canEdit: boolean;
