@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { cashEntries, orders, profiles, telegramSessions } from "@/db/schema";
+import { cashEntries, clientContacts, orders, profiles, telegramSessions } from "@/db/schema";
 import { recordCashEntry } from "@/server/cash";
 import { driverMarkDelivered, driverRecordCash, listDriverOrders } from "@/server/driver";
 import { ValidationError } from "@/server/errors";
@@ -10,11 +10,13 @@ import { clearSession, getSession, setSession } from "@/server/telegram/sessions
 import {
   driverByTelegram,
   cardButtons,
+  DRIVER_MENU,
   driverCardText,
+  driverDayText,
   handleDriverMessage,
 } from "@/server/telegram/driver-flow";
 import { handleUpdate } from "@/server/telegram/updates";
-import { todayIso } from "@/utils/isoDate";
+import { addDays, todayIso } from "@/utils/isoDate";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 const TG = 7001;
@@ -22,11 +24,26 @@ const CHAT = 7001;
 
 describe("водій: доставки дня, «Доставив», готівка через бота (B12)", () => {
   let t: OrderTestContext;
-  const sent: { chatId: number; text: string; buttons?: unknown }[] = [];
+  type Sent = {
+    chatId: number;
+    text: string;
+    buttons?: { text: string; callbackData?: string; url?: string }[][];
+    menu?: string[][];
+  };
+  const sent: Sent[] = [];
+  const edits: (Sent & { messageId: number })[] = [];
+  const menus: number[] = [];
   const answers: string[] = [];
   const deps = {
-    send: async (p: (typeof sent)[number]) => {
-      sent.push(p);
+    send: async (p: unknown) => {
+      sent.push(p as Sent);
+      return { message_id: 100 + sent.length };
+    },
+    edit: async (p: unknown) => {
+      edits.push(p as (typeof edits)[number]);
+    },
+    setCommands: async (chatId: number) => {
+      menus.push(chatId);
     },
     answer: async (p: { text?: string }) => {
       answers.push(p.text ?? "");
@@ -46,6 +63,8 @@ describe("водій: доставки дня, «Доставив», готів�
   beforeEach(async () => {
     sent.length = 0;
     answers.length = 0;
+    edits.length = 0;
+    menus.length = 0;
     await t.db.delete(telegramSessions);
   });
 
@@ -85,19 +104,63 @@ describe("водій: доставки дня, «Доставив», готів�
     });
     expect(list.every((o) => o.status !== undefined)).toBe(true);
     expect(JSON.stringify(list)).not.toContain("pricePerKg");
-    expect(driverCardText(order)).toContain("очікується");
+    const text = driverCardText(order);
+    expect(text.split("\n")[0]).toContain("10-12 · ");
+    expect(text).toContain("Взяти готівкою: <b>2");
     // Карта кнопкою під карткою, а не довгим посиланням у тексті (18.12.2026).
-    expect(driverCardText(order)).not.toContain("google.com");
-    expect(cardButtons(order)).toEqual([
-      [{ text: "Доставив", callbackData: `drv:${mine}:done` }],
-      [{ text: "Відкрити карту", url: expect.stringContaining("google.com/maps/search") }],
-    ]);
-    expect(cardButtons({ ...order, mapQuery: null })).toEqual([
-      [{ text: "Доставив", callbackData: `drv:${mine}:done` }],
-    ]);
+    expect(text).not.toContain("google.com");
+    const map = { text: "🗺 Карта", url: expect.stringContaining("google.com/maps/search") };
+    const done = { text: "✅ Доставив", callbackData: `drv:${mine}:done`, style: "success" };
+    expect(cardButtons(order)).toEqual([[map, done]]);
+    expect(cardButtons(order, "tomorrow")).toEqual([[map]]);
+    // «Ще готують» пояснює, чому немає «Доставив»; на завтра це зайве.
+    const waiting = { ...order, canDeliver: false };
+    expect(driverCardText(waiting)).toContain("Ще готують");
+    expect(driverCardText(waiting, "tomorrow")).not.toContain("Ще готують");
+    expect(cardButtons({ ...order, mapQuery: null })).toEqual([[done]]);
     expect(
       cardButtons({ ...order, canDeliver: false, status: "in_production", mapQuery: null }),
     ).toBeUndefined();
+  });
+
+  it("телефон: рядок «Подзвонити» з номером разом; без нього контакт клієнта, інакше пояснення (D395)", async () => {
+    const id = await delivery("packed", { recipientName: "Олена <1>", recipientPhone: "" });
+    const load = async () =>
+      (await listDriverOrders(t.db, t.users.driver)).find((o) => o.id === id)!;
+    await t.db.delete(clientContacts);
+    expect(driverCardText(await load())).toContain("📞 Телефон не вказано");
+
+    await t.db.insert(clientContacts).values([
+      { clientId: t.client.id, name: "Другий", phone: "+380670000002" },
+      { clientId: t.client.id, name: "Основний", phone: "+380670000001", isPrimary: true },
+    ]);
+    const fromClient = driverCardText(await load());
+    expect(fromClient.split("\n").at(-1)).toBe(
+      "📞 <b>Подзвонити:</b> +380670000001 (контакт клієнта)",
+    );
+    // Чужий текст у розмітці HTML екранується.
+    expect(fromClient).toContain("Олена &lt;1&gt;");
+
+    await t.db.update(orders).set({ recipientPhone: "+380500000000" }).where(eq(orders.id, id));
+    expect(
+      driverCardText(await load())
+        .split("\n")
+        .at(-1),
+    ).toBe("📞 <b>Подзвонити:</b> +380500000000");
+    await t.db.delete(clientContacts);
+  });
+
+  it("підсумок дня: скільки лишилось і скільки готівки; порожній день; завтра", async () => {
+    const id = await delivery();
+    const order = (await listDriverOrders(t.db, t.users.driver)).find((o) => o.id === id)!;
+    const done = { ...order, status: "closed" as const, isDelivered: true, cashDue: null };
+    const plain = (text: string) => text.replace(/\u00a0/g, " ");
+    expect(plain(driverDayText("today", "2026-12-24", [order, done]))).toBe(
+      "<b>Сьогодні, 24 грудня</b>\nЛишилось 1 з 2 · готівкою взяти 2 250 ₴",
+    );
+    expect(driverDayText("today", "2026-12-24", [done])).toContain("Усі доставки виконано");
+    expect(driverDayText("today", "2026-12-24", [])).toContain("Доставок немає");
+    expect(driverDayText("tomorrow", "2026-12-25", [order])).toContain("Доставок: 1");
   });
 
   it("не водій і водій без локації отримують відмову", async () => {
@@ -202,7 +265,10 @@ describe("водій: доставки дня, «Доставив», готів�
       sent.length = 0;
       await press(`drv:${id}:done`);
       expect(await status(id)).toBe("shipped");
-      expect(sent.at(-1)!.text).toContain("Напишіть суму");
+      expect(sent.at(-1)!.text).toContain("Скільки отримали?");
+      // Картка переписана: «Доставлено», кнопок уже немає.
+      expect(edits.at(-1)).toMatchObject({ messageId: 5, buttons: undefined });
+      expect(edits.at(-1)!.text).toContain("Доставлено");
 
       await say("abc");
       expect(sent.at(-1)!.text).toContain("числом");
@@ -212,6 +278,65 @@ describe("водій: доставки дня, «Доставив», готів�
       expect(sent.at(-1)!.text).toContain("оплачене");
       expect(await getSession(t.db, TG)).toBeNull();
       expect(await status(id)).toBe("closed");
+      // Під питанням про готівку кнопок більше немає.
+      expect(edits.at(-1)).toMatchObject({ messageId: 101 });
+      expect(edits.at(-1)!.text).toContain("Записано");
+    });
+
+    it("постійні кнопки «Сьогодні» й «Завтра» (D395): завтра без «Доставив»", async () => {
+      const tomorrow = await delivery("packed", {
+        orderDate: addDays(todayIso(), 1),
+        deliveryText: "вул. Завтрашня, 2",
+      });
+      await say("🚚 Сьогодні");
+      expect(sent[0]!.menu).toEqual(DRIVER_MENU);
+      expect(sent.some((m) => m.text.includes("Завтрашня"))).toBe(false);
+      for (const text of ["📅 Завтра", "/tomorrow"]) {
+        sent.length = 0;
+        await say(text);
+        expect(sent[0]).toMatchObject({ menu: DRIVER_MENU });
+        const card = sent.find((m) => m.text.includes("Завтрашня"))!;
+        expect(JSON.stringify(card.buttons ?? [])).not.toContain(tomorrow);
+      }
+    });
+
+    it("готівка однією кнопкою: сума з підпису, повторне натискання не пише вдруге", async () => {
+      const id = await delivery();
+      await press(`drv:${id}:done`);
+      const take = sent.at(-1)!.buttons![0]![0]!;
+      expect(take.callbackData).toBe(`drv:${id}:take:2250.00`);
+      expect(take.callbackData!.length).toBeLessThanOrEqual(64);
+      await press(take.callbackData!);
+      expect(edits.at(-1)!.text).toContain("Записано");
+      expect(await status(id)).toBe("closed");
+      expect(await getSession(t.db, TG)).toBeNull();
+      await press(take.callbackData!);
+      const entries = await t.db.select().from(cashEntries).where(eq(cashEntries.orderId, id));
+      expect(entries).toHaveLength(1);
+    });
+
+    it("«Отримав» до «Доставив» готівку не записує", async () => {
+      const id = await delivery();
+      await press(`drv:${id}:take:2250.00`);
+      expect(await t.db.select().from(cashEntries).where(eq(cashEntries.orderId, id))).toEqual([]);
+    });
+
+    it("«Інша сума»: часткова лишає борг і кнопку «Внести ще»", async () => {
+      const id = await delivery();
+      await press(`drv:${id}:done`);
+      await press(`drv:${id}:other`);
+      expect(sent.at(-1)!.text).toContain("Напишіть суму");
+      await say("250");
+      expect(sent.at(-1)!.text).toContain("Ще не внесено");
+      expect(sent.at(-1)!.buttons![0]![0]!.callbackData).toBe(`drv:${id}:cash`);
+      await press(`drv:${id}:cash`);
+      expect(sent.at(-1)!.buttons![0]![0]!.callbackData).toBe(`drv:${id}:take:2000.00`);
+    });
+
+    it("/start прив'язаному водієві дає кнопки й меню команд", async () => {
+      await say("/start");
+      expect(sent.at(-1)!.menu).toEqual(DRIVER_MENU);
+      expect(menus).toEqual([CHAT]);
     });
 
     it("повторне «Доставив» і «Готівку не брали» безпечні; чужий Telegram не має доступу", async () => {
@@ -290,7 +415,9 @@ describe("водій: доставки дня, «Доставив», готів�
 
     expect(await ownerSays("привіт")).toEqual({ kind: "ignored", reason: "особисте повідомлення" });
     expect(sent.at(-1)!.text).toContain("Заявки приймаю в групі");
-    expect(await ownerSays("/start")).toEqual({ kind: "ignored", reason: "/start без коду" });
+    // Прив'язаному власнику `/start` дає кнопки доставок (D395).
+    expect(await ownerSays("/start")).toEqual({ kind: "ignored", reason: "водій: /start" });
+    expect(sent.at(-1)!.menu).toEqual(DRIVER_MENU);
 
     sent.length = 0;
     await ownerSays("/today");
@@ -309,7 +436,7 @@ describe("водій: доставки дня, «Доставив», готів�
       },
       deps,
     );
-    expect(sent.at(-1)!.text).toContain("Напишіть суму");
+    expect(sent.at(-1)!.text).toContain("Скільки отримали?");
     await ownerSays("2250");
     expect(sent.at(-1)!.text).toContain("оплачене");
     expect(await status(id)).toBe("closed");

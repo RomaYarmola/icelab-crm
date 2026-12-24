@@ -199,14 +199,26 @@ const keyboard = (buttons: NonNullable<SendMessageParams["buttons"]>) => ({
       row.map((button) =>
         "url" in button
           ? { text: button.text, url: button.url }
-          : { text: button.text, callback_data: button.callbackData },
+          : {
+              text: button.text,
+              callback_data: button.callbackData,
+              ...(button.style ? { style: button.style } : {}),
+            },
       ),
     ),
   },
 });
 
 /** Кнопка під повідомленням: дія для бота або посилання. */
-export type TgButton = { text: string; callbackData: string } | { text: string; url: string };
+export type TgButton =
+  | {
+      text: string;
+      callbackData: string;
+      /** Колір кнопки: зелена чи синя. */ style?: TgButtonStyle;
+    }
+  | { text: string; url: string };
+
+export type TgButtonStyle = "success" | "primary";
 
 export type SendMessageParams = {
   chatId: number;
@@ -215,7 +227,23 @@ export type SendMessageParams = {
   threadId?: number;
   /** Кнопки під повідомленням: ряди дій (`callbackData`) чи посилань (`url`, відкриває сторінку). */
   buttons?: TgButton[][];
+  /** Постійні кнопки під полем вводу: натискання надсилає підпис кнопки. Разом із `buttons` не буває. */
+  menu?: string[][];
+  /** Текст із розміткою HTML (`<b>`): усе чуже в ньому має пройти `escapeHtml`. */
+  html?: boolean;
 };
+
+/** Екранує текст із бази для повідомлення з `html`. */
+export const escapeHtml = (text: string): string =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const replyKeyboard = (menu: string[][]) => ({
+  reply_markup: {
+    keyboard: menu.map((row) => row.map((text) => ({ text }))),
+    is_persistent: true,
+    resize_keyboard: true,
+  },
+});
 
 /**
  * Бот нічого не цитує (D287): ні відповідей «на повідомлення», ні примусового поля відповіді, ні
@@ -235,8 +263,13 @@ export const sendMessage = (
       chat_id: params.chatId,
       text: params.text,
       ...NO_PREVIEW,
+      ...(params.html ? { parse_mode: "HTML" } : {}),
       ...(params.threadId ? { message_thread_id: params.threadId } : {}),
-      ...(params.buttons ? keyboard(params.buttons) : {}),
+      ...(params.buttons
+        ? keyboard(params.buttons)
+        : params.menu
+          ? replyKeyboard(params.menu)
+          : {}),
     },
     options,
   );
@@ -249,6 +282,7 @@ export const editMessageText = (
     messageId: number;
     text: string;
     buttons?: SendMessageParams["buttons"];
+    html?: boolean;
   },
   options?: Options,
 ) =>
@@ -260,8 +294,22 @@ export const editMessageText = (
       message_id: params.messageId,
       text: params.text,
       ...NO_PREVIEW,
+      ...(params.html ? { parse_mode: "HTML" } : {}),
       ...(params.buttons ? keyboard(params.buttons) : {}),
     },
+    options,
+  );
+
+/** Команди в меню бота (кнопка біля поля вводу) для одного чату. */
+export const setChatCommands = (
+  db: AnyPgDatabase | null,
+  params: { chatId: number; commands: { command: string; description: string }[] },
+  options?: Options,
+) =>
+  callTelegram<boolean>(
+    db,
+    "setMyCommands",
+    { commands: params.commands, scope: { type: "chat", chat_id: params.chatId } },
     options,
   );
 

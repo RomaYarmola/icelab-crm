@@ -10,6 +10,7 @@ import { sendMessage } from "./client";
 import { canDeliverOrders } from "../permissions";
 import {
   driverByTelegram,
+  greetDriver,
   handleDriverCallback,
   handleDriverMessage,
   isDriverMessage,
@@ -122,9 +123,9 @@ async function handlePrivate(
   }
   const code = match[1]?.toUpperCase();
   if (!code && from) {
-    // Прив'язаний водій: `/start` без коду показує його доставки (B12).
+    // Хто возить і вже прив'язаний (і власник): `/start` без коду дає кнопки доставок (D395).
     const driver = await driverByTelegram(db, from.id);
-    if (driver && driver.role !== "owner") {
+    if (driver) {
       await handleDriverMessage(db, driver, from, chatId, text, deps);
       return { kind: "ignored", reason: "водій: /start" };
     }
@@ -175,14 +176,16 @@ async function handlePrivate(
   if (row.profile.role === "owner") {
     await setTelegramSettings(db, row.profile.id, { ownerChatId: chatId });
   }
-  await reply(
-    db,
-    deps,
-    chatId,
-    canDeliverOrders(row.profile.role)
-      ? `Готово, ${row.profile.fullName}. Telegram підключено. Напишіть /today, щоб побачити доставки на сьогодні.`
-      : `Готово, ${row.profile.fullName}. Telegram підключено до CRM.`,
-  );
+  if (canDeliverOrders(row.profile.role)) {
+    await greetDriver(
+      db,
+      chatId,
+      `Готово, ${row.profile.fullName}. Telegram підключено. Оберіть кнопку внизу: доставки на сьогодні чи на завтра.`,
+      deps,
+    );
+  } else {
+    await reply(db, deps, chatId, `Готово, ${row.profile.fullName}. Telegram підключено до CRM.`);
+  }
   return { kind: "bound", profileId: row.profile.id };
 }
 
