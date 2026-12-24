@@ -2,6 +2,7 @@
 
 import { ReactNode, RefObject, useEffect, useRef } from "react";
 import { cn } from "@/utils/cn";
+import { useBackdropClose } from "../modal/useBackdropClose";
 
 interface PopupProps {
   isOpen: boolean;
@@ -58,6 +59,7 @@ export default function Popup({
   className,
 }: PopupProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropClose = useBackdropClose(onClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -121,9 +123,7 @@ export default function Popup({
         if (event.target === event.currentTarget) onClose();
       }}
       // Відступи в обгортці, а не в dialog: клік по самому dialog це клік поза вікном.
-      onClick={(event) => {
-        if (event.target === dialogRef.current) onClose();
-      }}
+      {...backdropClose}
       className={cn(
         "fixed m-0 max-h-[calc(100dvh-8rem)] w-[min(15rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-field border border-grey-border bg-white p-0 text-navy shadow-menu backdrop:bg-transparent",
         matchAnchorWidth ? "animate-popup-fade" : PLACEMENT_CLASS_NAMES[placement],
