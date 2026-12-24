@@ -267,6 +267,14 @@ describe("курсор і фокус", () => {
     expect(layout).toContain("font-brand");
   });
 
+  it("приховані поля прокручуються разом із вмістом вікна, а не розтягують його (D398)", () => {
+    const read = (file: string) =>
+      readFileSync(join(ROOT, `src/components/shared/${file}`), "utf8");
+    expect(read("modal/Modal.tsx")).toMatch(/className="relative [^"]*overflow-y-auto/);
+    expect(read("customizedInput/Switch.tsx")).toContain('"relative flex min-h-11');
+    expect(read("customizedInput/ChoiceGroup.tsx")).toContain('cn("relative"');
+  });
+
   it("налаштування «так / ні» перемикачем, вибір рядків прапорцем (D313)", () => {
     const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
     for (const file of [
