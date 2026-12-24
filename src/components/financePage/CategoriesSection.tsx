@@ -20,6 +20,14 @@ function CategoryForm({ action, category }: { action: FormAction; category: Cate
   return (
     <Form action={formAction}>
       <input type="hidden" name="id" value={category.id} />
+      <CustomizedInput
+        name="name"
+        label="Назва статті"
+        autoComplete="off"
+        maxLength={80}
+        defaultValue={state.values?.name ?? category.name}
+        required
+      />
       <Switch name="isFixed" label="Постійна (щомісяця)" defaultChecked={category.isFixed} />
       <Switch name="isActive" label="Використовується" defaultChecked={category.isActive} />
       {category.isFixed ? (
@@ -33,6 +41,44 @@ function CategoryForm({ action, category }: { action: FormAction; category: Cate
         Зберегти статтю
       </MainButton>
     </Form>
+  );
+}
+
+function DeleteCategoryForm({ action, id }: { action: FormAction; id: string }) {
+  const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
+  return (
+    <Form action={formAction} className="border-t border-grey-border pt-4">
+      <input type="hidden" name="id" value={id} />
+      <Text variant="muted">За цією статтею ще нічого не внесено, її можна видалити.</Text>
+      <FormMessage state={state} />
+      <MainButton type="submit" variant="danger" isLoading={isPending} loadingText="Видаляємо…">
+        Видалити статтю
+      </MainButton>
+    </Form>
+  );
+}
+
+/** Вікно статті (D397): назва, постійна чи змінна, вимкнення; без записів її можна й видалити. */
+export function CategorySettings({
+  category,
+  updateAction,
+  deleteAction,
+}: {
+  category: CategoryView;
+  updateAction: FormAction;
+  deleteAction: FormAction;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <CategoryForm action={updateAction} category={category} />
+      {category.isUsed ? (
+        <Text variant="muted">
+          За статтею вже є суми, тож її не видалити, але можна вимкнути перемикачем вище.
+        </Text>
+      ) : (
+        <DeleteCategoryForm action={deleteAction} id={category.id} />
+      )}
+    </div>
   );
 }
 
@@ -71,14 +117,16 @@ interface CategoriesSectionProps {
   categories: CategoryView[];
   addAction: FormAction;
   updateAction: FormAction;
+  deleteAction: FormAction;
 }
 
-/** Статті вкладки (D236, D373): додати нову, перенести між постійними й змінними, вимкнути. */
+/** Статті вкладки (D236, D373, D397): додати, перейменувати, перенести, вимкнути чи видалити. */
 export default function CategoriesSection({
   isFixed,
   categories,
   addAction,
   updateAction,
+  deleteAction,
 }: CategoriesSectionProps) {
   const own = categories.filter((category) => category.isFixed === isFixed);
   return (
@@ -102,7 +150,11 @@ export default function CategoriesSection({
               title={category.name}
               buttonSize="sm"
             >
-              <CategoryForm action={updateAction} category={category} />
+              <CategorySettings
+                category={category}
+                updateAction={updateAction}
+                deleteAction={deleteAction}
+              />
             </ModalButton>
           ))}
         </div>

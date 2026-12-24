@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import {
   addCategoryAction,
-  setFixedAmountAction,
+  deleteCategoryAction,
+  deleteFixedAmountAction,
+  setFixedAmountsAction,
   updateCategoryAction,
 } from "@/app/(app)/finance/expenses/actions";
 import FixedExpensesContent from "@/components/financePage/FixedExpensesContent";
@@ -25,9 +27,11 @@ export default async function FixedExpensesPage({
     <FixedExpensesContent
       data={data}
       actions={{
-        setAmount: setFixedAmountAction,
+        setAmounts: setFixedAmountsAction,
+        deleteAmount: deleteFixedAmountAction,
         addCategory: addCategoryAction,
         updateCategory: updateCategoryAction,
+        deleteCategory: deleteCategoryAction,
       }}
     />
   );

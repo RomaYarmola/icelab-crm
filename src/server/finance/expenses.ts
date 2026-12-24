@@ -40,6 +40,8 @@ export type CategoryView = {
   kind: CategoryKind;
   isFixed: boolean;
   isActive: boolean;
+  /** Має записи чи суми: таку статтю не видаляють, лише вимикають. */
+  isUsed: boolean;
 };
 
 export type PlaceOption = { id: string; name: string };
@@ -66,16 +68,22 @@ async function resolveMonth(db: AnyPgDatabase, query: MonthQuery): Promise<Expen
 }
 
 async function loadCategories(db: AnyPgDatabase): Promise<CategoryView[]> {
-  const rows = await db
-    .select()
-    .from(ledgerCategories)
-    .orderBy(asc(ledgerCategories.sort), asc(ledgerCategories.name));
+  const [rows, entries, amounts] = await Promise.all([
+    db
+      .select()
+      .from(ledgerCategories)
+      .orderBy(asc(ledgerCategories.sort), asc(ledgerCategories.name)),
+    db.selectDistinct({ id: ledgerEntries.categoryId }).from(ledgerEntries),
+    db.selectDistinct({ id: ledgerFixedAmounts.categoryId }).from(ledgerFixedAmounts),
+  ]);
+  const used = new Set([...entries, ...amounts].map((row) => row.id));
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     kind: row.kind as CategoryKind,
     isFixed: row.repeatsMonthly,
     isActive: row.isActive,
+    isUsed: used.has(row.id),
   }));
 }
 
@@ -264,6 +272,8 @@ export type FixedChange = {
   reason: string | null;
   author: string | null;
   createdAt: string;
+  /** Місяць ще не закрито: помилкову суму можна видалити. */
+  canDelete: boolean;
 };
 
 export type FixedItem = {
@@ -356,6 +366,7 @@ export async function getFixedPage(
           reason: row.reason,
           author: row.author,
           createdAt: row.createdAt.toISOString(),
+          canDelete: closed === null || row.validFrom > closed,
         })),
       },
     ];
@@ -379,17 +390,28 @@ export async function getFixedPage(
 
 const fixedSchema = z.object({
   categoryId: z.uuid("Оберіть статтю."),
-  locationId: uuid.nullable(),
   month: monthField,
-  amount: z.string(),
   reason: note,
+  /** Лише змінені суми; порожня прибирає витрату з цього міста. */
+  changes: z.array(z.object({ locationId: uuid.nullable(), amount: z.string() })),
 });
 
+/** Місяць відкритий, і пізніших закритих немає: інакше зміна розійшлась би із зафіксованими цифрами. */
+async function assertFixedOpen(tx: AnyPgDatabase, month: string) {
+  await assertOpen(tx, month);
+  const closed = await lastClosed(tx);
+  if (closed !== null && closed > firstDay(month)) {
+    throw new ValidationError(
+      `${monthTitle(closed.slice(0, 7))} закрито: оберіть пізніший місяць або відкрийте його.`,
+    );
+  }
+}
+
 /**
- * Нова постійна сума з вибраного місяця. Попередні місяці не змінюються. Для першої суми причина
- * не потрібна, для кожної наступної обов'язкова.
+ * Нові постійні суми статті з вибраного місяця, одразу для кількох міст (D397). Попередні місяці не
+ * змінюються. Для першої суми міста причина не потрібна, для кожної наступної обов'язкова.
  */
-export async function setFixedAmount(
+export async function setFixedAmounts(
   db: AnyPgDatabase,
   actor: AppUser,
   input: z.input<typeof fixedSchema>,
@@ -397,19 +419,19 @@ export async function setFixedAmount(
 ): Promise<void> {
   requirePermission(actor, "finance", "write");
   const data = parseInput(fixedSchema, input);
-  if (data.amount.trim() === "") throw new ValidationError("Вкажіть суму.");
-  const amount = parseAmount(data.amount, "Сума має бути числом від нуля.").toFixed(2);
+  if (data.changes.length === 0) throw new ValidationError("Змініть хоча б одну суму.");
+  const changes = data.changes.map((change) => ({
+    locationId: change.locationId,
+    amount: (change.amount.trim() === ""
+      ? 0
+      : parseAmount(change.amount, "Сума має бути числом від нуля.")
+    ).toFixed(2),
+  }));
   if (data.month > shiftMonth(today.slice(0, 7), MONTHS_AHEAD)) {
     throw new ValidationError(`Змінити суму можна не далі ніж на ${MONTHS_AHEAD} місяці вперед.`);
   }
   await withActor(db, actor.id, async (tx) => {
-    await assertOpen(tx, data.month);
-    const closed = await lastClosed(tx);
-    if (closed !== null && closed > firstDay(data.month)) {
-      throw new ValidationError(
-        `${monthTitle(closed.slice(0, 7))} закрито: оберіть пізніший місяць або відкрийте його.`,
-      );
-    }
+    await assertFixedOpen(tx, data.month);
     const [category] = await tx
       .select()
       .from(ledgerCategories)
@@ -421,34 +443,71 @@ export async function setFixedAmount(
     }
     if (!category.isActive) throw new ValidationError(`Статтю «${category.name}» вимкнено.`);
     const rows = await loadFixedRows(tx, category.id);
-    const hasHistory = rows.some((row) => row.locationId === data.locationId);
-    if (hasHistory && data.reason === "") throw new ValidationError("Вкажіть причину зміни.");
-    const current = fixedRowOn(rows, data, firstDay(data.month));
-    if (current && current.kopecks === toKopecks(amount)) {
-      throw new ValidationError("Ця сума вже діє в цьому місяці.");
-    }
-    await tx.insert(ledgerFixedAmounts).values({
-      categoryId: category.id,
-      locationId: data.locationId,
-      validFrom: firstDay(data.month),
-      amount,
-      reason: data.reason || null,
+    const values = changes.map(({ locationId, amount }) => {
+      const hasHistory = rows.some((row) => row.locationId === locationId);
+      if (hasHistory && data.reason === "") throw new ValidationError("Вкажіть причину зміни.");
+      const current = fixedRowOn(
+        rows,
+        { categoryId: category.id, locationId },
+        firstDay(data.month),
+      );
+      if ((current?.kopecks ?? 0) === toKopecks(amount)) {
+        throw new ValidationError("Ця сума вже діє в цьому місяці.");
+      }
+      return {
+        categoryId: category.id,
+        locationId,
+        validFrom: firstDay(data.month),
+        amount,
+        reason: data.reason || null,
+      };
     });
+    await tx.insert(ledgerFixedAmounts).values(values);
+  });
+}
+
+/**
+ * Видаляє помилково внесену суму (D397): далі діє та, що була до неї. Сум закритих місяців не
+ * чіпаємо; саме видалення лишається в «Журналі змін».
+ */
+export async function deleteFixedAmount(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  id: string,
+): Promise<void> {
+  requirePermission(actor, "finance", "write");
+  const rowId = parseInput(uuid, id);
+  await withActor(db, actor.id, async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(ledgerFixedAmounts)
+      .where(eq(ledgerFixedAmounts.id, rowId));
+    if (!row) throw new ValidationError("Суму не знайдено: можливо, її вже видалено.");
+    await assertFixedOpen(tx, row.validFrom.slice(0, 7));
+    await tx.delete(ledgerFixedAmounts).where(eq(ledgerFixedAmounts.id, rowId));
   });
 }
 
 // --- Статті ---------------------------------------------------------------------------------
 
+const categoryName = z
+  .string()
+  .trim()
+  .min(1, "Вкажіть назву статті.")
+  .max(80, "Назва надто довга.");
+
 const categorySchema = z.object({
-  name: z.string().trim().min(1, "Вкажіть назву статті.").max(80, "Назва надто довга."),
+  name: categoryName,
   kind: z.enum(["expense", "income"], "Оберіть: витрата чи дохід."),
   isFixed: z.boolean(),
 });
 
-async function assertNewName(db: AnyPgDatabase, name: string) {
-  const rows = await db.select({ name: ledgerCategories.name }).from(ledgerCategories);
+async function assertNewName(db: AnyPgDatabase, name: string, ownId?: string) {
+  const rows = await db
+    .select({ id: ledgerCategories.id, name: ledgerCategories.name })
+    .from(ledgerCategories);
   const wanted = name.toLocaleLowerCase("uk");
-  if (rows.some((row) => row.name.toLocaleLowerCase("uk") === wanted)) {
+  if (rows.some((row) => row.id !== ownId && row.name.toLocaleLowerCase("uk") === wanted)) {
     throw new ValidationError("Стаття з такою назвою вже є.");
   }
 }
@@ -466,12 +525,17 @@ export async function addCategory(
   });
 }
 
-const categoryPatchSchema = z.object({ id: uuid, isFixed: z.boolean(), isActive: z.boolean() });
+const categoryPatchSchema = z.object({
+  id: uuid,
+  name: categoryName,
+  isFixed: z.boolean(),
+  isActive: z.boolean(),
+});
 
 /**
- * Переносить статтю між постійними й змінними або вимикає її. Назву й вид не міняємо, щоб не
- * плутати історію. Постійна сума, що перестала бути потрібною, зупиняється з поточного місяця:
- * минулі місяці лишаються як були.
+ * Перейменовує статтю (D397), переносить між постійними й змінними або вимикає. Нову назву видно в
+ * усіх відкритих місяцях, у закритих лишається зафіксована. Вид не міняємо. Постійна сума, що
+ * перестала бути потрібною, зупиняється з поточного місяця: минулі місяці лишаються як були.
  */
 export async function updateCategory(
   db: AnyPgDatabase,
@@ -480,11 +544,12 @@ export async function updateCategory(
   today: string = todayIso(),
 ): Promise<void> {
   requirePermission(actor, "finance", "write");
-  const { id, isFixed, isActive } = parseInput(categoryPatchSchema, input);
+  const { id, name, isFixed, isActive } = parseInput(categoryPatchSchema, input);
+  await assertNewName(db, name, id);
   await withActor(db, actor.id, async (tx) => {
     const updated = await tx
       .update(ledgerCategories)
-      .set({ repeatsMonthly: isFixed, isActive })
+      .set({ name, repeatsMonthly: isFixed, isActive })
       .where(eq(ledgerCategories.id, id))
       .returning({ id: ledgerCategories.id });
     if (updated.length === 0) throw new ValidationError("Статтю не знайдено.");
@@ -507,5 +572,36 @@ export async function updateCategory(
       })),
     );
     if (stops.length > 0) await tx.insert(ledgerFixedAmounts).values(stops);
+  });
+}
+
+/** Видаляє статтю, за якою ще нічого не вносили (D397). Стаття з історією лише вимикається. */
+export async function deleteCategory(db: AnyPgDatabase, actor: AppUser, id: string): Promise<void> {
+  requirePermission(actor, "finance", "write");
+  const categoryId = parseInput(uuid, id);
+  await withActor(db, actor.id, async (tx) => {
+    // Блокуємо статтю, щоб між перевіркою й видаленням за нею не внесли суму.
+    const [category] = await tx
+      .select({ name: ledgerCategories.name })
+      .from(ledgerCategories)
+      .where(eq(ledgerCategories.id, categoryId))
+      .for("update");
+    if (!category) throw new ValidationError("Статтю не знайдено: можливо, її вже видалено.");
+    const [entry] = await tx
+      .select({ id: ledgerEntries.id })
+      .from(ledgerEntries)
+      .where(eq(ledgerEntries.categoryId, categoryId))
+      .limit(1);
+    const [amount] = await tx
+      .select({ id: ledgerFixedAmounts.id })
+      .from(ledgerFixedAmounts)
+      .where(eq(ledgerFixedAmounts.categoryId, categoryId))
+      .limit(1);
+    if (entry || amount) {
+      throw new ValidationError(
+        `За статтею «${category.name}» вже є суми: видаліть їх або вимкніть статтю.`,
+      );
+    }
+    await tx.delete(ledgerCategories).where(eq(ledgerCategories.id, categoryId));
   });
 }

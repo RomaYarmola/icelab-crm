@@ -26,6 +26,7 @@ export interface VariableActions {
   remove: FormAction;
   addCategory: FormAction;
   updateCategory: FormAction;
+  deleteCategory: FormAction;
 }
 
 interface VariableExpensesContentProps {
@@ -141,6 +142,7 @@ export default function VariableExpensesContent({ data, actions }: VariableExpen
         categories={categories}
         addAction={actions.addCategory}
         updateAction={actions.updateCategory}
+        deleteAction={actions.deleteCategory}
       />
     </div>
   );

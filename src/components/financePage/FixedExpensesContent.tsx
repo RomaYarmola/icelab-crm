@@ -1,57 +1,35 @@
-import type { FixedChange, FixedItem, FixedPageData } from "@/server/finance/expenses";
+import type { FixedItem, FixedPageData } from "@/server/finance/expenses";
 import { formatDateTime } from "@/utils/formatDate";
-import { formatMoney, formatPrice } from "@/utils/formatNumber";
+import { formatMoney } from "@/utils/formatNumber";
 import { monthTitle } from "@/utils/month";
 import type { FormAction } from "../clientsPage/clientActions";
 import KpiCard from "../shared/cards/KpiCard";
 import Tag from "../shared/chips/Tag";
 import EmptyState from "../shared/emptyState/EmptyState";
+import PencilIcon from "../shared/icons/PencilIcon";
 import ModalButton from "../shared/modal/ModalButton";
 import Notification from "../shared/notification/Notification";
 import RowItem from "../shared/rowList/RowItem";
 import RowList from "../shared/rowList/RowList";
-import Text from "../shared/texts/Text";
-import CategoriesSection from "./CategoriesSection";
+import RowMenu from "../shared/rowList/RowMenu";
+import CategoriesSection, { CategorySettings } from "./CategoriesSection";
 import FinanceTabs from "./FinanceTabs";
 import FixedAmountForm from "./FixedAmountForm";
+import { changeTitle, uah } from "./fixedChange";
+import FixedHistory from "./FixedHistory";
 import MonthNav from "./MonthNav";
 
 export interface FixedActions {
-  setAmount: FormAction;
+  setAmounts: FormAction;
+  deleteAmount: FormAction;
   addCategory: FormAction;
   updateCategory: FormAction;
+  deleteCategory: FormAction;
 }
 
 interface FixedExpensesContentProps {
   data: FixedPageData;
   actions: FixedActions;
-}
-
-const uah = (value: string) => `${formatPrice(value)} ₴`;
-
-function changeTitle(change: FixedChange) {
-  const amount =
-    change.previous === null
-      ? uah(change.amount)
-      : `${uah(change.previous)} → ${uah(change.amount)}`;
-  return `${change.place}: ${amount}`;
-}
-
-function History({ changes }: { changes: FixedChange[] }) {
-  return (
-    <ul className="flex flex-col divide-y divide-grey-border">
-      {changes.map((change) => (
-        <li key={change.id} className="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0">
-          <Text variant="label">{changeTitle(change)}</Text>
-          <Text>{change.reason ?? "Перша сума"}</Text>
-          <Text variant="muted">
-            Діє з: {monthTitle(change.month)}. Вніс(ла) {change.author ?? "—"},{" "}
-            {formatDateTime(new Date(change.createdAt))}
-          </Text>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** Під назвою: суми по містах, а коли їх дві й більше або запланована зміна, видно кожну. */
@@ -117,7 +95,7 @@ export default function FixedExpensesContent({ data, actions }: FixedExpensesCon
                         buttonVariant="ghost"
                         buttonSize="sm"
                       >
-                        <History changes={item.history} />
+                        <FixedHistory changes={item.history} deleteAction={actions.deleteAmount} />
                       </ModalButton>
                     ) : null}
                     {canChange ? (
@@ -127,7 +105,7 @@ export default function FixedExpensesContent({ data, actions }: FixedExpensesCon
                         buttonSize="sm"
                       >
                         <FixedAmountForm
-                          action={actions.setAmount}
+                          action={actions.setAmounts}
                           item={item}
                           month={month}
                           months={months}
@@ -135,6 +113,26 @@ export default function FixedExpensesContent({ data, actions }: FixedExpensesCon
                       </ModalButton>
                     ) : null}
                   </>
+                }
+                menu={
+                  <RowMenu
+                    items={[
+                      {
+                        label: "Редагувати статтю",
+                        icon: <PencilIcon />,
+                        modal: {
+                          title: item.category.name,
+                          content: (
+                            <CategorySettings
+                              category={item.category}
+                              updateAction={actions.updateCategory}
+                              deleteAction={actions.deleteCategory}
+                            />
+                          ),
+                        },
+                      },
+                    ]}
+                  />
                 }
               />
             );
@@ -147,6 +145,7 @@ export default function FixedExpensesContent({ data, actions }: FixedExpensesCon
         categories={data.categories}
         addAction={actions.addCategory}
         updateAction={actions.updateCategory}
+        deleteAction={actions.deleteCategory}
       />
     </div>
   );

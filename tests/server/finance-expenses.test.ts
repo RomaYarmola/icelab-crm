@@ -3,10 +3,12 @@ import { fixedAmountsOn, fixedHistory, fixedRowOn } from "@/server/finance/expen
 import {
   addCategory,
   addExpense,
+  deleteCategory,
   deleteExpense,
+  deleteFixedAmount,
   getFixedPage,
   getVariablePage,
-  setFixedAmount,
+  setFixedAmounts,
   updateCategory,
   updateExpense,
 } from "@/server/finance/expenses";
@@ -77,18 +79,17 @@ describe("змінні й постійні витрати: серверні фу
     ...over,
   });
   const add = (over = {}) => addExpense(t.db, t.users.owner, entry(over), TODAY);
-  const setFixed = (over: Partial<Parameters<typeof setFixedAmount>[2]> = {}) =>
-    setFixedAmount(
+  const setFixed = ({
+    categoryId = ids.get("Зарплати й премії")!,
+    locationId = null as string | null,
+    month = "2026-10",
+    amount = "50000",
+    reason = "",
+  } = {}) =>
+    setFixedAmounts(
       t.db,
       t.users.owner,
-      {
-        categoryId: ids.get("Зарплати й премії")!,
-        locationId: null,
-        month: "2026-10",
-        amount: "50000",
-        reason: "",
-        ...over,
-      },
+      { categoryId, month, reason, changes: [{ locationId, amount }] },
       TODAY,
     );
 
@@ -113,6 +114,8 @@ describe("змінні й постійні витрати: серверні фу
         getFixedPage(t.db, actor),
         addExpense(t.db, actor, entry(), TODAY),
         deleteExpense(t.db, actor, ids.get("Паливо")!),
+        deleteFixedAmount(t.db, actor, ids.get("Паливо")!),
+        deleteCategory(t.db, actor, ids.get("GPS")!),
         addCategory(t.db, actor, { name: "Х", kind: "expense", isFixed: false }),
       ]) {
         await expect(attempt).rejects.toBeInstanceOf(ForbiddenError);
@@ -216,7 +219,12 @@ describe("змінні й постійні витрати: серверні фу
     const id = (await fixed()).categories.find((c) => c.name === "Охорона")!.id;
     await setFixed({ categoryId: id, month: "2026-12", amount: "700" });
     await setFixed({ categoryId: id, month: "2027-02", amount: "900", reason: "План" });
-    await updateCategory(t.db, t.users.owner, { id, isFixed: false, isActive: true }, TODAY);
+    await updateCategory(
+      t.db,
+      t.users.owner,
+      { id, name: "Охорона", isFixed: false, isActive: true },
+      TODAY,
+    );
     expect((await fixed()).items.some((i) => i.category.id === id)).toBe(false);
     const later = await getFixedPage(t.db, t.users.owner, {
       month: "2027-03",
@@ -225,9 +233,80 @@ describe("змінні й постійні витрати: серверні фу
     expect(later.items.some((i) => i.category.id === id)).toBe(false);
     await add({ categoryId: id, amount: "15" });
     // Повернута в постійні стаття починає з нуля, історія на місці.
-    await updateCategory(t.db, t.users.owner, { id, isFixed: true, isActive: true }, TODAY);
+    await updateCategory(
+      t.db,
+      t.users.owner,
+      { id, name: "Охорона", isFixed: true, isActive: true },
+      TODAY,
+    );
     const item = (await fixed()).items.find((i) => i.category.id === id)!;
     expect(item.total).toBe(0);
     expect(item.history).toHaveLength(4);
+  });
+
+  it("кілька міст однією зміною; порожня сума прибирає витрату з міста (D397)", async () => {
+    const categoryId = ids.get("Інтернет")!;
+    const save = (changes: { locationId: string | null; amount: string }[], reason = "") =>
+      setFixedAmounts(
+        t.db,
+        t.users.owner,
+        { categoryId, month: "2026-12", reason, changes },
+        TODAY,
+      );
+    const total = async () =>
+      (await fixed()).items.find((i) => i.category.id === categoryId)!.total;
+    await expect(save([])).rejects.toThrow("хоча б одну");
+    await expect(save([{ locationId: null, amount: "" }])).rejects.toThrow("вже діє");
+    await save([
+      { locationId: t.location, amount: "667" },
+      { locationId: null, amount: "667" },
+    ]);
+    expect(await total()).toBe(133_400);
+    // Одна з двох змін без причини: не зберігається жодна.
+    await expect(save([{ locationId: t.location, amount: "" }])).rejects.toThrow("причину");
+    await save(
+      [
+        { locationId: t.location, amount: "" },
+        { locationId: null, amount: "1000" },
+      ],
+      "Один договір на обидва міста",
+    );
+    expect(await total()).toBe(100_000);
+  });
+
+  it("помилкову суму можна видалити: діє попередня; закриті місяці не чіпаємо (D397)", async () => {
+    const categoryId = ids.get("Зарплати й премії")!;
+    const item = async () => (await fixed()).items.find((i) => i.category.id === categoryId)!;
+    const before = await item();
+    const wrong = before.history.find((h) => h.amount === "60000.00")!;
+    const old = before.history.find((h) => h.month === "2026-10")!;
+    expect([wrong.canDelete, old.canDelete]).toEqual([true, false]);
+    await deleteFixedAmount(t.db, t.users.owner, wrong.id);
+    expect((await item()).total).toBe(before.total - 1_000_000);
+    await expect(deleteFixedAmount(t.db, t.users.owner, wrong.id)).rejects.toThrow("не знайдено");
+    await expect(deleteFixedAmount(t.db, t.users.owner, old.id)).rejects.toThrow("закрито");
+  });
+
+  it("статтю можна перейменувати, а без записів і видалити (D397)", async () => {
+    const id = ids.get("GPS")!;
+    const rename = (name: string) =>
+      updateCategory(t.db, t.users.owner, { id, name, isFixed: true, isActive: true }, TODAY);
+    await expect(rename("інтернет")).rejects.toThrow("вже є");
+    await expect(rename("  ")).rejects.toThrow("Вкажіть назву");
+    await rename("gps");
+    await rename("Трекери авто");
+    const category = async () => (await fixed()).categories.find((c) => c.id === id);
+    expect(await category()).toMatchObject({ name: "Трекери авто", isUsed: false });
+    await setFixed({ categoryId: id, month: "2026-12", amount: "300" });
+    expect((await category())!.isUsed).toBe(true);
+    await expect(deleteCategory(t.db, t.users.owner, id)).rejects.toThrow("вже є суми");
+    const [change] = (await fixed()).items.find((i) => i.category.id === id)!.history;
+    await deleteFixedAmount(t.db, t.users.owner, change!.id);
+    await deleteCategory(t.db, t.users.owner, id);
+    expect(await category()).toBeUndefined();
+    // Стаття із записами змінних витрат теж лишається.
+    await expect(deleteCategory(t.db, t.users.owner, ids.get("Паливо")!)).rejects.toThrow(
+      "вже є суми",
+    );
   });
 });
