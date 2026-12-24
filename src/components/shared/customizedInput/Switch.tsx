@@ -20,7 +20,10 @@ export default function Switch({ label, hint, className, ...rest }: SwitchProps)
   return (
     <label
       htmlFor={id}
-      className={cn("flex min-h-11 cursor-pointer items-center gap-3.5 py-1 text-navy", className)}
+      className={cn(
+        "relative flex min-h-11 cursor-pointer items-center gap-3.5 py-1 text-navy",
+        className,
+      )}
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-body font-semibold">{label}</span>
