@@ -6,14 +6,17 @@ import { requireUser } from "@/server/auth";
 import {
   addCategory,
   addExpense,
+  deleteCategory,
   deleteExpense,
-  setFixedAmount,
+  deleteFixedAmount,
+  setFixedAmounts,
   updateCategory,
   updateExpense,
 } from "@/server/finance/expenses";
-import { readFlag, readOptionalText, readText, runFormAction } from "@/server/form-state";
+import { readFlag, readText, runFormAction } from "@/server/form-state";
 import type { AppUser } from "@/server/guards";
 import type { FormState } from "@/utils/formState";
+import { parseDecimal } from "@/utils/orderMath";
 
 /** Дії екранів «Змінні витрати» й «Постійні витрати» (D373). Права перевіряє `server/finance`. */
 
@@ -63,18 +66,28 @@ export async function deleteExpenseAction(_previous: FormState, formData: FormDa
   );
 }
 
-export async function setFixedAmountAction(_previous: FormState, formData: FormData) {
-  const values = {
-    amount: readText(formData, "amount"),
-    month: readText(formData, "month"),
-    reason: readText(formData, "reason"),
-  };
-  return run("Суму збережено.", values, (actor) =>
-    setFixedAmount(getDb(), actor, {
+/** Поля `amount:<місто>` із сумою й `was:<місто>` з тією, що була: зберігаємо лише змінені. */
+export async function setFixedAmountsAction(_previous: FormState, formData: FormData) {
+  const values = { month: readText(formData, "month"), reason: readText(formData, "reason") };
+  const same = (a: string, b: string) =>
+    a.trim() === b.trim() || (a.trim() !== "" && parseDecimal(a) === parseDecimal(b));
+  const changes = [...formData.keys()]
+    .filter((key) => key.startsWith("amount:"))
+    .map((key) => ({ place: key.slice("amount:".length), amount: readText(formData, key) }))
+    .filter(({ place, amount }) => !same(amount, readText(formData, `was:${place}`)))
+    .map(({ place, amount }) => ({ locationId: place === "common" ? null : place, amount }));
+  return run("Суми збережено.", values, (actor) =>
+    setFixedAmounts(getDb(), actor, {
       ...values,
       categoryId: readText(formData, "categoryId"),
-      locationId: readOptionalText(formData, "locationId"),
+      changes,
     }),
+  );
+}
+
+export async function deleteFixedAmountAction(_previous: FormState, formData: FormData) {
+  return run("Суму видалено.", {}, (actor) =>
+    deleteFixedAmount(getDb(), actor, readText(formData, "id")),
   );
 }
 
@@ -90,11 +103,19 @@ export async function addCategoryAction(_previous: FormState, formData: FormData
 }
 
 export async function updateCategoryAction(_previous: FormState, formData: FormData) {
-  return run("Статтю збережено.", {}, (actor) =>
+  const values = { name: readText(formData, "name") };
+  return run("Статтю збережено.", values, (actor) =>
     updateCategory(getDb(), actor, {
+      ...values,
       id: readText(formData, "id"),
       isFixed: readFlag(formData, "isFixed"),
       isActive: readFlag(formData, "isActive"),
     }),
+  );
+}
+
+export async function deleteCategoryAction(_previous: FormState, formData: FormData) {
+  return run("Статтю видалено.", {}, (actor) =>
+    deleteCategory(getDb(), actor, readText(formData, "id")),
   );
 }

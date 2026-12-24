@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import {
   addCategoryAction,
   addExpenseAction,
+  deleteCategoryAction,
   deleteExpenseAction,
   updateCategoryAction,
   updateExpenseAction,
@@ -32,6 +33,7 @@ export default async function VariableExpensesPage({
         remove: deleteExpenseAction,
         addCategory: addCategoryAction,
         updateCategory: updateCategoryAction,
+        deleteCategory: deleteCategoryAction,
       }}
     />
   );

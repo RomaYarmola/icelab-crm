@@ -92,11 +92,18 @@ const PLACES = [
   { id: "preview-lviv", name: "Львів" },
 ];
 const CATEGORIES: VariablePageData["categories"] = [
-  { id: "c1", name: "Зарплати й премії", kind: "expense", isFixed: true, isActive: true },
-  { id: "c2", name: "Оренда бочки", kind: "expense", isFixed: true, isActive: true },
-  { id: "c3", name: "Паливо", kind: "expense", isFixed: false, isActive: true },
-  { id: "c4", name: "Ремонт авто", kind: "expense", isFixed: false, isActive: true },
-  { id: "c5", name: "Інші доходи", kind: "income", isFixed: false, isActive: true },
+  {
+    id: "c1",
+    name: "Зарплати й премії",
+    kind: "expense",
+    isFixed: true,
+    isActive: true,
+    isUsed: true,
+  },
+  { id: "c2", name: "Оренда бочки", kind: "expense", isFixed: true, isActive: true, isUsed: false },
+  { id: "c3", name: "Паливо", kind: "expense", isFixed: false, isActive: true, isUsed: true },
+  { id: "c4", name: "Ремонт авто", kind: "expense", isFixed: false, isActive: true, isUsed: true },
+  { id: "c5", name: "Інші доходи", kind: "income", isFixed: false, isActive: true, isUsed: true },
 ];
 const PERIOD = {
   month: "2026-11",
@@ -177,6 +184,7 @@ const FIXED: FixedPageData = {
           reason: "Новий працівник цеху",
           author: "Тестовий власник",
           createdAt: "2026-11-02T09:00:00.000Z",
+          canDelete: true,
         },
         {
           id: "h1",
@@ -187,6 +195,7 @@ const FIXED: FixedPageData = {
           reason: null,
           author: "Тестовий власник",
           createdAt: "2026-10-01T09:00:00.000Z",
+          canDelete: true,
         },
       ],
     },
@@ -214,6 +223,7 @@ export function FinanceExpensesPreview({ formAction }: { formAction: FormAction 
         remove: formAction,
         addCategory: formAction,
         updateCategory: formAction,
+        deleteCategory: formAction,
       }}
     />
   );
@@ -224,7 +234,13 @@ export function FinanceFixedPreview({ formAction }: { formAction: FormAction }) 
   return (
     <FixedExpensesContent
       data={FIXED}
-      actions={{ setAmount: formAction, addCategory: formAction, updateCategory: formAction }}
+      actions={{
+        setAmounts: formAction,
+        deleteAmount: formAction,
+        addCategory: formAction,
+        updateCategory: formAction,
+        deleteCategory: formAction,
+      }}
     />
   );
 }
