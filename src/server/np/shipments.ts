@@ -615,10 +615,33 @@ export async function createShipment(
   }
 }
 
+/** Чи каже трекінг, що накладну вже видалено (код 2). Якщо спитати не вдалось, вважаємо, що ні. */
+async function isDeletedInNp(
+  db: AnyPgDatabase,
+  ttnNumber: string | null,
+  api?: CallApi,
+): Promise<boolean> {
+  if (!ttnNumber) return false;
+  try {
+    const { data } = await callNp<{ StatusCode?: string | number }>(
+      db,
+      {
+        modelName: "TrackingDocument",
+        calledMethod: "getStatusDocuments",
+        methodProperties: { Documents: [{ DocumentNumber: ttnNumber, Phone: "" }] },
+      },
+      api,
+    );
+    return String(data[0]?.StatusCode ?? "") === "2";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Видаляє ТТН у Новій Пошті й у нас. Нова Пошта дозволяє це лише до передачі у відділення; якщо
- * вже не можна, її текст помилки показуємо як є й нічого не видаляємо (D130). Запис про накладну
- * лишається в журналі змін.
+ * вже не можна, її текст помилки показуємо як є й нічого не видаляємо (D130). Якщо накладну вже
+ * видалили в кабінеті, прибираємо її лише в нас (D393). Запис про накладну лишається в журналі змін.
  */
 export async function deleteShipment(
   db: AnyPgDatabase,
@@ -631,15 +654,19 @@ export async function deleteShipment(
   const shipment = ctx.shipment;
   if (!shipment) throw new ValidationError("ТТН для цього замовлення немає.");
   if (shipment.npRef) {
-    await callNp(
-      db,
-      {
-        modelName: "InternetDocument",
-        calledMethod: "delete",
-        methodProperties: { DocumentRefs: shipment.npRef },
-      },
-      api,
-    );
+    try {
+      await callNp(
+        db,
+        {
+          modelName: "InternetDocument",
+          calledMethod: "delete",
+          methodProperties: { DocumentRefs: shipment.npRef },
+        },
+        api,
+      );
+    } catch (error) {
+      if (!(await isDeletedInNp(db, shipment.ttnNumber, api))) throw error;
+    }
   }
   await withActor(db, actor.id, (tx) => tx.delete(shipments).where(eq(shipments.id, shipment.id)));
 }

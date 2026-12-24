@@ -482,6 +482,23 @@ describe("накладні Нової Пошти із замовлення (B10,
     expect(await t.db.select().from(shipments)).toHaveLength(1);
   });
 
+  it("видалення: накладну вже видалили в кабінеті, тож прибираємо її лише в нас (D393)", async () => {
+    await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+    const answer = (code: string) =>
+      fakeNp((method) =>
+        method === "InternetDocument/delete"
+          ? { errors: ["Document not found"] }
+          : [{ Number: "20450000000001", StatusCode: code }],
+      );
+    // Накладна в кабінеті ще є: відмову показуємо, запис лишається.
+    await expect(deleteShipment(t.db, owner(), orderId, answer("1").api)).rejects.toThrow(
+      "Document not found",
+    );
+    expect(await t.db.select().from(shipments)).toHaveLength(1);
+    await deleteShipment(t.db, owner(), orderId, answer("2").api);
+    expect(await t.db.select().from(shipments)).toHaveLength(0);
+  });
+
   it("стікер: адреса з ключем лише на сервері, PDF віддається, помилки без адреси", async () => {
     expect(stickerUrl("ref/1", "k")).toContain("/apiKey/k");
     const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 1, 2, 3]);

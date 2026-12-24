@@ -6,6 +6,8 @@ export interface ShipmentDayActions {
   createStep: (orderId: string) => Promise<ShipmentStepResult>;
   /** «Дані отримувача» вікном; у каталозі `/ui-kit` немає, кнопку не показуємо. */
   saveRecipient?: FormAction;
+  /** «Видалити ТТН» у меню рядка (D393); у каталозі `/ui-kit` немає, пункту не показуємо. */
+  removeShipment?: FormAction;
   /** «Створити реєстр» з ТТН дня (D366); у каталозі `/ui-kit` немає, кнопку не показуємо. */
   createScanSheets?: (date: string) => Promise<ScanSheetsActionResult>;
 }

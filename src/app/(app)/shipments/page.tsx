@@ -4,6 +4,7 @@ import {
   createShipmentStepAction,
   saveRecipientAction,
 } from "@/app/(app)/shipments/actions";
+import { deleteShipmentAction } from "@/app/(app)/orders/shipment-actions";
 import ShipmentDayContent from "@/components/shipmentsPage/ShipmentDayContent";
 import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
@@ -42,6 +43,7 @@ export default async function ShipmentsPage({
       actions={{
         createStep: createShipmentStepAction,
         saveRecipient: saveRecipientAction,
+        removeShipment: deleteShipmentAction,
         createScanSheets: createScanSheetsAction,
       }}
       canExport={can(user.role, "excel_export", "write")}
