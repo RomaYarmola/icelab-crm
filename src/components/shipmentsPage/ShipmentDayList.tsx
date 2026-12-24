@@ -28,6 +28,8 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import Modal from "../shared/modal/Modal";
 import ModalButton from "../shared/modal/ModalButton";
+import CloseIcon from "../shared/icons/CloseIcon";
+import DeleteShipmentForm from "./DeleteShipmentForm";
 import RecipientForm from "./RecipientForm";
 import type { ShipmentDayActions } from "./shipmentTypes";
 
@@ -496,6 +498,24 @@ export default function ShipmentDayList({
                     label: "Стікер PDF",
                     icon: <DownloadIcon />,
                     href: `/api/shipments/${row.shipment.id}/sticker`,
+                  },
+                ]
+              : []),
+            // Лише поки посилку не передали (D130, D393); остаточно вирішує Нова Пошта.
+            ...(ttn && row.shipment?.status === "created" && actions.removeShipment
+              ? [
+                  {
+                    label: "Видалити ТТН",
+                    icon: <CloseIcon />,
+                    isDanger: true,
+                    hasSeparator: true,
+                    modal: {
+                      title: "Видалити ТТН?",
+                      subtitle: `${row.clientName} · ТТН ${ttn}`,
+                      content: (
+                        <DeleteShipmentForm action={actions.removeShipment} orderId={row.orderId} />
+                      ),
+                    },
                   },
                 ]
               : []),

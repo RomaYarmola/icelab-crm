@@ -93,6 +93,7 @@ export async function deleteShipmentAction(
     async () => {
       await userFacing(() => deleteShipment(getDb(), actor, orderId));
       revalidatePath(`/orders/${orderId}`);
+      revalidatePath("/shipments");
     },
     { success: "ТТН видалено." },
   );
