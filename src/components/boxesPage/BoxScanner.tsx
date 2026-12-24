@@ -16,6 +16,7 @@ import {
   type SendBatch,
   type SendOutcome,
 } from "@/utils/scanQueue";
+import { unlockSound } from "@/utils/sound";
 import { openScanStores, type ScanMetaStore } from "@/utils/scanQueueDb";
 import {
   counterLabel,
@@ -33,28 +34,9 @@ import { useIsInRouteModal } from "../shared/modal/modalContext";
 import { useRouteModalApi } from "../shared/modal/RouteModalProvider";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
+import { scanSignal } from "./scanSignal";
 import Tag from "@/components/shared/chips/Tag";
 import ChoiceGroup from "@/components/shared/customizedInput/ChoiceGroup";
-
-/** Короткий сигнал: різна висота для успіху й помилки. Звук і спалах є на всіх телефонах. */
-function beep(kind: "ok" | "error") {
-  try {
-    const Context =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const audio = new Context();
-    const oscillator = audio.createOscillator();
-    oscillator.frequency.value = kind === "ok" ? 880 : 220;
-    oscillator.connect(audio.destination);
-    oscillator.start();
-    oscillator.stop(audio.currentTime + (kind === "ok" ? 0.12 : 0.35));
-    oscillator.onended = () => void audio.close();
-  } catch {
-    // Звуку немає: лишається спалах і рядок.
-  }
-  // Вібрація лише на Android (iPhone у Safari її не дає, D110).
-  navigator.vibrate?.(kind === "ok" ? 60 : [120, 60, 120]);
-}
 
 /** Черга в пам'яті, якщо IndexedDB недоступний (приватний режим): працює, доки сторінка відкрита. */
 function memoryQueue(): QueueStore {
@@ -203,6 +185,11 @@ export default function BoxScanner() {
         }
         orderOfScan.current.delete(queueId);
       }
+      // Скан прочитано, але сервер його не прийняв: на екран можуть і не дивитись (D394).
+      if (outcomes.some((outcome) => outcome.result === "error")) {
+        scanSignal("error");
+        setFlash("error");
+      }
     } finally {
       flushing.current = false;
       setSyncing(false);
@@ -292,7 +279,7 @@ export default function BoxScanner() {
       const code = parseBoxCode(raw);
       const now = Date.now();
       const fail = (message: string, shown = code ?? raw.slice(0, 20)) => {
-        beep("error");
+        scanSignal("error");
         setFlash("error");
         setEntries((list) =>
           pushEntry(list, { id: `e${now}`, code: shown, result: "error", message }),
@@ -314,7 +301,7 @@ export default function BoxScanner() {
       );
       // Спершу на телефон, потім на сервер: скан не губиться, навіть якщо зв'язок зникне.
       await store.queue.put(item);
-      beep("ok");
+      scanSignal("ok");
       setFlash("ok");
       setEntries((list) =>
         pushEntry(list, {
@@ -344,6 +331,8 @@ export default function BoxScanner() {
   );
 
   async function startCamera() {
+    // Просто в натисканні, до завантаження камери: інакше iPhone лишить сканер без звуку.
+    unlockSound();
     try {
       // Бібліотека велика: вантажимо її лише тоді, коли камеру справді вмикають (D110).
       const { BrowserQRCodeReader } = await import("@zxing/browser");
@@ -568,6 +557,7 @@ export default function BoxScanner() {
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
+          unlockSound();
           if (manual.trim()) void submit(manual);
           setManual("");
         }}
