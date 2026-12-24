@@ -387,10 +387,15 @@ export async function changeOrderPrice(
   );
 }
 
+/** Статуси, з яких трекінг Нової Пошти сам ставить «Відправлено» (D389). */
+export const AUTO_SHIP_STATUSES: readonly OrderStatus[] = ["confirmed", "in_production", "packed"];
+
 /**
  * Автоматичне «Відправлено» за трекінгом Нової Пошти (B10, D129, ТЗ 5.4). Виконує система (без
- * користувача): лише замовлення «Запаковано» переходить у «Відправлено», усе інше лишаємо як є, щоб
- * не перескакувати кроки цеху. Як і при ручному кроці, готівку, прийняту раніше, враховуємо одразу.
+ * користувача): посилка вже в Нової Пошти, тож у «Відправлено» переходить і «Підтверджено», якщо
+ * цех не натиснув «Запаковано» (D389). Час пакування тоді лишається порожнім: його ніхто не
+ * позначав. Чернетку, скасоване й пізніші статуси не чіпаємо. Як і при ручному кроці, готівку,
+ * прийняту раніше, враховуємо одразу.
  * Повертає, чи статус змінився.
  */
 export async function markShippedBySystem(
@@ -405,7 +410,7 @@ export async function markShippedBySystem(
     null,
     async (tx) => {
       const [current] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
-      if (!current || current.deletedAt || current.status !== "packed") return;
+      if (!current || current.deletedAt || !AUTO_SHIP_STATUSES.includes(current.status)) return;
       await tx
         .update(orders)
         .set({ status: "shipped", shippedAt: new Date() })

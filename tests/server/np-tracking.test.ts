@@ -83,20 +83,20 @@ describe("трекінг накладних Нової Пошти (B10, PR 5)", 
     expect(mapNpStatus("999")).toBeNull();
   });
 
-  it("відправлено: статус накладної оновлюється, «Запаковано» стає «Відправлено» з приміткою, «Підтверджено» лишається", async () => {
+  it("відправлено: статус накладної оновлюється, «Запаковано» й «Підтверджено» стають «Відправлено» з приміткою (D389)", async () => {
     const packed = await shipment("packed");
     const confirmed = await shipment("confirmed");
     const result = await trackShipments(t.db, {
       api: fakeTracking({ [packed.ttn]: "5", [confirmed.ttn]: "5" }).api,
     });
-    expect(result).toMatchObject({ shipped: 1 });
+    expect(result).toMatchObject({ shipped: 2 });
     expect(await shipmentOf(packed.orderId)).toMatchObject({
       status: "sent",
       statusCode: "5",
       statusText: "Статус 5",
     });
     expect(await orderStatus(packed.orderId)).toBe("shipped");
-    expect(await orderStatus(confirmed.orderId)).toBe("confirmed");
+    expect(await orderStatus(confirmed.orderId)).toBe("shipped");
     const history = await t.db
       .select()
       .from(orderStatusHistory)
@@ -196,9 +196,24 @@ describe("трекінг накладних Нової Пошти (B10, PR 5)", 
     );
   });
 
-  it("автоматичне «Відправлено» лише з «Запаковано»", async () => {
+  it("раніше записана відправка: замовлення наздоганяє статус, а повернуте власником лишається (D389)", async () => {
+    const stuck = await shipment("confirmed", "sent", { statusCode: "5", statusText: "Статус 5" });
+    const { api } = fakeTracking({ [stuck.ttn]: "5" });
+    const result = await trackShipments(t.db, { api });
+    expect(result.shipped).toBe(1);
+    expect(await orderStatus(stuck.orderId)).toBe("shipped");
+
+    await transitionOrder(t.db, owner(), stuck.orderId, "packed", { note: "помилка" });
+    expect((await trackShipments(t.db, { api })).shipped).toBe(0);
+    expect(await orderStatus(stuck.orderId)).toBe("packed");
+  });
+
+  it("автоматичне «Відправлено»: з «Підтверджено» й «Запаковано», але не зі скасованого", async () => {
+    const cancelled = await shipment("confirmed");
+    await transitionOrder(t.db, owner(), cancelled.orderId, "cancelled", { note: "тест" });
+    expect(await markShippedBySystem(t.db, cancelled.orderId, "тест")).toBe(false);
     const confirmed = await shipment("confirmed");
-    expect(await markShippedBySystem(t.db, confirmed.orderId, "тест")).toBe(false);
+    expect(await markShippedBySystem(t.db, confirmed.orderId, "тест")).toBe(true);
     const packed = await shipment("packed");
     expect(await markShippedBySystem(t.db, packed.orderId, "тест")).toBe(true);
     expect(await markShippedBySystem(t.db, packed.orderId, "тест")).toBe(false);
