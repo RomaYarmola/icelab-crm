@@ -11,6 +11,7 @@ import SegmentedControl from "../shared/chips/SegmentedControl";
 import CalendarIcon from "../shared/icons/CalendarIcon";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Modal from "../shared/modal/Modal";
+import { useDateRange } from "../shared/search/useDateRange";
 import { useUrlParams } from "../shared/search/useUrlParams";
 
 interface DayChipsProps {
@@ -33,6 +34,13 @@ export default function DayChips({ dateFrom, dateTo }: DayChipsProps) {
     ? "range"
     : (DAY_PRESETS.find((preset) => preset === requested) ?? "today");
   const [isRangeOpen, setIsRangeOpen] = useState(false);
+  const { rangeRef, applyRange } = useDateRange(({ from, to }) =>
+    update({
+      [ORDER_LIST_PARAMS.from]: from,
+      [ORDER_LIST_PARAMS.to]: to,
+      [ORDER_LIST_PARAMS.day]: null,
+    }),
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -69,30 +77,20 @@ export default function DayChips({ dateFrom, dateTo }: DayChipsProps) {
         title="Інший період"
         subtitle="Список оновлюється одразу після вибору дати."
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div ref={rangeRef} className="grid gap-4 sm:grid-cols-2">
           <CustomizedInput
             name="from"
             type="date"
             label="Від"
             defaultValue={dateFrom}
-            onChange={(event) =>
-              update({
-                [ORDER_LIST_PARAMS.from]: event.target.value,
-                [ORDER_LIST_PARAMS.day]: null,
-              })
-            }
+            onChange={applyRange}
           />
           <CustomizedInput
             name="to"
             type="date"
             label="До"
             defaultValue={dateTo}
-            onChange={(event) =>
-              update({
-                [ORDER_LIST_PARAMS.to]: event.target.value,
-                [ORDER_LIST_PARAMS.day]: null,
-              })
-            }
+            onChange={applyRange}
           />
         </div>
       </Modal>

@@ -60,6 +60,14 @@ describe("екрани замовлень: правила оформлення",
     expect(read("src/components/ordersPage/OrderFilters.tsx")).toContain("FilterSelect");
   });
 
+  it("період пише в адресу обидві видимі дати, а не лише змінену (D396)", () => {
+    for (const file of ["ordersPage/DayChips.tsx", "auditPage/AuditFilters.tsx"]) {
+      const source = read(`src/components/${file}`);
+      expect(source, file).toContain("useDateRange(");
+      expect(source.match(/onChange=\{applyRange\}/g), file).toHaveLength(2);
+    }
+  });
+
   it("список довантажується кнопкою «Показати ще»", () => {
     expect(read("src/components/ordersPage/OrdersList.tsx")).toContain("LoadMoreButton");
   });
