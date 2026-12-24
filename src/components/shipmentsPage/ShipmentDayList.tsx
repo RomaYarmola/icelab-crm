@@ -7,6 +7,7 @@ import type { ShipmentStepResult } from "@/app/(app)/shipments/actions";
 import type { ScanSheetView } from "@/server/np/scan-sheets";
 import type { ShipmentDayRow } from "@/server/np/shipment-day";
 import ButtonLink from "../shared/buttons/ButtonLink";
+import CopyValueButton from "../shared/buttons/CopyValueButton";
 import ListIcon from "../shared/icons/ListIcon";
 import MainButton from "../shared/buttons/MainButton";
 import CheckboxMark from "../shared/customizedInput/CheckboxMark";
@@ -530,7 +531,7 @@ export default function ShipmentDayList({
                 ...(ttn
                   ? [
                       <span key="ttn">
-                        ТТН <b className="font-semibold text-navy">{ttn}</b>
+                        ТТН <CopyValueButton value={ttn} label="номер ТТН" />
                         {row.shipment?.scanSheetNumber
                           ? ` · реєстр № ${row.shipment.scanSheetNumber}`
                           : null}
