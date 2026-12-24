@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { clientAddresses, clients, orders } from "@/db/schema";
+import { clientAddresses, clientContacts, clients, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { todayIso } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
@@ -20,8 +20,15 @@ import { describeDeliveryPlace, describeMapQuery } from "./production-rules";
  * водій отримує лише потрібне (клієнт, куди, коли, кг, телефон, скільки взяти готівкою), без цін.
  */
 
-/** Статуси, у яких доставка ще актуальна для водія; «Відправлено» лишається видно того ж дня. */
-const DRIVER_STATUSES = ["confirmed", "in_production", "packed", "shipped"] as const;
+/** Статуси доставки, які бачить водій: до «Доставив» і після нього (вони рахуються в підсумку дня). */
+const DRIVER_STATUSES = [
+  "confirmed",
+  "in_production",
+  "packed",
+  "shipped",
+  "paid",
+  "closed",
+] as const;
 
 export type DriverOrder = {
   id: string;
@@ -33,12 +40,17 @@ export type DriverOrder = {
   timeWindow: string | null;
   kg: number;
   recipientName: string | null;
+  /** Телефон отримувача, а якщо його немає, контакту клієнта (D395). */
   recipientPhone: string | null;
+  /** Телефон узято з контактів клієнта, а не із замовлення. */
+  isClientPhone: boolean;
   comment: string | null;
   /** Скільки взяти готівкою (гривні рядком); `null`, якщо оплата не готівкою чи вже все прийнято. */
   cashDue: string | null;
   /** Кнопка «Доставив» доступна лише для запакованого. */
   canDeliver: boolean;
+  /** Уже доставлено: «Відправлено» чи пізніший статус. */
+  isDelivered: boolean;
 };
 
 /** Локація водія; `null` для власника без локації (D360): він возить по всіх локаціях. */
@@ -53,6 +65,24 @@ export async function listDriverOrders(
   db: AnyPgDatabase,
   actor: AppUser,
   date: string = todayIso(),
+): Promise<DriverOrder[]> {
+  return selectDriverOrders(db, actor, eq(orders.orderDate, date));
+}
+
+/** Одна доставка для водія будь-якого дня; `null`, якщо її немає або вона чужої локації. */
+export async function getDriverOrder(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  orderId: string,
+): Promise<DriverOrder | null> {
+  const [order] = await selectDriverOrders(db, actor, eq(orders.id, orderId));
+  return order ?? null;
+}
+
+async function selectDriverOrders(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  condition: SQL,
 ): Promise<DriverOrder[]> {
   const locationId = assertDriver(actor);
   const rows = await db
@@ -69,13 +99,36 @@ export async function listDriverOrders(
     .where(
       and(
         locationId ? eq(orders.locationId, locationId) : undefined,
-        eq(orders.orderDate, date),
+        condition,
         eq(orders.deliveryMethod, "our_delivery"),
         inArray(orders.status, [...DRIVER_STATUSES]),
         isNull(orders.deletedAt),
       ),
     )
     .orderBy(asc(orders.timeWindow), asc(orders.number));
+
+  // Телефону отримувача немає: беремо контакт клієнта, спершу основний.
+  const withoutPhone = rows.filter((row) => !row.order.recipientPhone);
+  const contacts =
+    withoutPhone.length === 0
+      ? []
+      : await db
+          .select({
+            clientId: clientContacts.clientId,
+            name: clientContacts.name,
+            phone: clientContacts.phone,
+          })
+          .from(clientContacts)
+          .where(
+            and(
+              inArray(
+                clientContacts.clientId,
+                withoutPhone.map((row) => row.order.clientId!),
+              ),
+              isNotNull(clientContacts.phone),
+            ),
+          )
+          .orderBy(desc(clientContacts.isPrimary), asc(clientContacts.createdAt));
 
   const result: DriverOrder[] = [];
   for (const row of rows) {
@@ -94,6 +147,9 @@ export async function listDriverOrders(
       const summary = await loadCashSummary(db, order);
       if (!summary.paid && summary.remaining > 0) cashDue = kopecksToUah(summary.remaining);
     }
+    const contact = order.recipientPhone
+      ? undefined
+      : contacts.find((item) => item.clientId === order.clientId);
     result.push({
       id: order.id,
       number: order.number,
@@ -103,11 +159,13 @@ export async function listDriverOrders(
       mapQuery: describeMapQuery(source),
       timeWindow: order.timeWindow,
       kg: parseDecimal(order.kgSold),
-      recipientName: order.recipientName,
-      recipientPhone: order.recipientPhone,
+      recipientName: order.recipientName ?? contact?.name ?? null,
+      recipientPhone: order.recipientPhone ?? contact?.phone ?? null,
+      isClientPhone: contact !== undefined,
       comment: order.comment,
       cashDue,
       canDeliver: order.status === "packed",
+      isDelivered: ["shipped", "paid", "closed"].includes(order.status),
     });
   }
   return result;
