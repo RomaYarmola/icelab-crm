@@ -222,7 +222,7 @@ describe("екран виробництва: таблиця (D383, D387)", () =>
     }
   });
 
-  it("показує все, що є на картці, і не має кнопок", () => {
+  it("показує все, що є на картці; з кнопок лише «Доставлено» (D392)", () => {
     const html = render(card);
     for (const text of [
       "ТОВ Пекарня",
@@ -242,7 +242,8 @@ describe("екран виробництва: таблиця (D383, D387)", () =>
     ]) {
       expect(html, text).toContain(text);
     }
-    expect(html).not.toContain("<button");
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain("Доставлено");
     expect(html).not.toContain("Нове");
     expect(render(card, true)).toContain("Нове");
   });
@@ -300,9 +301,23 @@ describe("екран виробництва: «Видано» для самов�
     }
   });
 
-  it("немає для доставки, Нової Пошти, незапакованого, цеху й менеджера", () => {
+  it("запакована власна доставка має «Доставлено», і на стіні теж (D392)", () => {
+    const delivery: ProductionCard = { ...card, deliveryMethod: "our_delivery" };
+    for (const html of [...render(delivery), ...render(delivery, { wall: true })]) {
+      expect(html).toContain("Доставлено");
+      expect(html).not.toContain("Видано");
+      expect(html).toContain('name="to" value="shipped"');
+    }
+    for (const html of [
+      ...render({ ...delivery, status: "confirmed" }),
+      ...render(delivery, { canEdit: false }),
+    ])
+      expect(html).not.toContain('value="shipped"');
+  });
+
+  it("немає для Нової Пошти, автобуса, незапакованого, цеху й менеджера", () => {
     const hidden = [
-      ...render(card),
+      ...render({ ...card, deliveryMethod: "bus" }),
       ...render({ ...card, deliveryMethod: "np" }),
       ...render({ ...pickup, status: "confirmed" }),
       ...render(pickup, { canEdit: false }),

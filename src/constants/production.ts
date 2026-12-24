@@ -6,7 +6,6 @@
 
 export const PRODUCTION_BUTTON_LABELS = {
   done: "Запаковано",
-  handOver: "Видано",
   back: "Повернути в роботу",
 } as const;
 
