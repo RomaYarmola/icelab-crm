@@ -1,17 +1,17 @@
-import { and, asc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, notExists } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { npSyncState, orders, shipments } from "@/db/schema";
+import { npSyncState, orders, orderStatusHistory, shipments } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import type { ShipmentStatus } from "@/constants/np";
 import { type AppUser, requirePermission } from "../guards";
 import { ValidationError } from "../errors";
-import { markShippedBySystem } from "../order-status";
+import { AUTO_SHIP_STATUSES, markShippedBySystem } from "../order-status";
 import { callNp } from "./client";
 
 /**
  * Трекінг накладних Нової Пошти (B10, D129, ТЗ 5.4 і 8.4): раз на 15 хвилин питаємо статуси всіх
  * незавершених ТТН (до 100 номерів за запит, не старші 30 днів), записуємо зміну статусу й, коли
- * посилку відправлено, переводимо замовлення «Запаковано» у «Відправлено». Без зміни нічого не
+ * посилку відправлено, переводимо замовлення у «Відправлено» (D389). Без зміни нічого не
  * пишемо: журнал змін не засмічуємо. «Отримано» статус замовлення більше не міняє (оплата окремо).
  */
 
@@ -59,6 +59,10 @@ export function mapNpStatus(code: string): ShipmentStatus | null {
 
 /** Статуси, за яких посилка вже в дорозі чи в одержувача: замовлення стає «Відправлено». */
 const SHIPPED_STATUSES: ShipmentStatus[] = ["sent", "arrived", "received"];
+
+/** Примітка в історії статусів замовлення. */
+const shippedNote = (ttn: string | null, text: string | null) =>
+  `Нова Пошта: ТТН ${ttn}${text ? `, ${text}` : ""}`;
 
 type RawTracking = { Number?: string; StatusCode?: string | number; Status?: string };
 
@@ -159,7 +163,7 @@ export async function trackShipments(
         const changedOrder = await markShippedBySystem(
           db,
           row.orderId,
-          `Нова Пошта: ТТН ${row.ttnNumber}${text ? `, ${text}` : ""}`,
+          shippedNote(row.ttnNumber, text),
         );
         if (changedOrder) result.shipped += 1;
       }
@@ -168,6 +172,8 @@ export async function trackShipments(
       }
     }
   }
+
+  result.shipped += await shipOverdueOrders(db, since, options.shipmentIds);
 
   if (!options.shipmentIds) {
     await db
@@ -190,6 +196,54 @@ export async function trackShipments(
         (result.shipped > 0 ? `, замовлень відправлено ${result.shipped}` : "") +
         ".";
   return result;
+}
+
+/**
+ * Посилка вже в дорозі, а замовлення досі ні (D389): так лишились замовлення, чию відправку трекінг
+ * записав раніше, ніж навчився переводити «Підтверджено». Замовлення, яке вже було «Відправлено» і
+ * яке власник повернув на крок назад, не чіпаємо: інакше воно поверталось би щочверть години.
+ */
+async function shipOverdueOrders(
+  db: AnyPgDatabase,
+  since: Date,
+  shipmentIds?: string[],
+): Promise<number> {
+  const rows = await db
+    .select({
+      orderId: orders.id,
+      ttnNumber: shipments.ttnNumber,
+      statusText: shipments.statusText,
+    })
+    .from(shipments)
+    .innerJoin(orders, eq(orders.id, shipments.orderId))
+    .where(
+      and(
+        isNotNull(shipments.ttnNumber),
+        inArray(shipments.status, SHIPPED_STATUSES),
+        gte(shipments.createdInNpAt, since),
+        isNull(orders.deletedAt),
+        inArray(orders.status, [...AUTO_SHIP_STATUSES]),
+        shipmentIds ? inArray(shipments.id, shipmentIds) : undefined,
+        notExists(
+          db
+            .select({ id: orderStatusHistory.id })
+            .from(orderStatusHistory)
+            .where(
+              and(
+                eq(orderStatusHistory.orderId, orders.id),
+                eq(orderStatusHistory.toStatus, "shipped"),
+              ),
+            ),
+        ),
+      ),
+    );
+  let shipped = 0;
+  for (const row of rows) {
+    if (await markShippedBySystem(db, row.orderId, shippedNote(row.ttnNumber, row.statusText))) {
+      shipped += 1;
+    }
+  }
+  return shipped;
 }
 
 export type TrackingStatus = { lastFinishedAt: string | null; lastChecked: number; active: number };
