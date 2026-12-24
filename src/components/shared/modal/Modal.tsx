@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useId, useRef } from "react";
 import { cn } from "@/utils/cn";
 import { getIconButtonClassName } from "../buttons/buttonStyles";
 import CloseIcon from "../icons/CloseIcon";
+import { useBackdropClose } from "./useBackdropClose";
 
 interface ModalProps {
   isOpen: boolean;
@@ -48,6 +49,7 @@ export default function Modal({
   className,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropClose = useBackdropClose(onClose);
   const titleId = useId();
 
   useEffect(() => {
@@ -67,10 +69,7 @@ export default function Modal({
       onClose={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      // Клік по самому dialog (а не по вмісту) це клік по затемненню.
-      onClick={(event) => {
-        if (event.target === dialogRef.current) onClose();
-      }}
+      {...backdropClose}
       className={cn(
         "fixed inset-x-0 top-auto bottom-0 m-0 flex max-h-[92svh] w-full max-w-none flex-col overflow-hidden rounded-t-sheet bg-white p-0 text-navy shadow-sheet not-open:hidden",
         "animate-sheet-in backdrop:animate-fade-in backdrop:bg-navy/42 backdrop:backdrop-blur-xs",
