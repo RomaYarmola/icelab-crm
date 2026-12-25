@@ -25,6 +25,15 @@ import {
   setChatCommands,
   type TgButton,
 } from "./client";
+import {
+  BOT_COMMANDS,
+  BOT_MENU,
+  type BotDay,
+  commandOf,
+  deliveryDayOf,
+  MENU_HINT,
+  TODAY_BUTTON,
+} from "./menu";
 import { clearSession, getSession, setSession } from "./sessions";
 
 /**
@@ -42,29 +51,6 @@ export type DriverDeps = {
 };
 
 const CASH_STATE = "driver_cash";
-
-const TODAY_BUTTON = "🚚 Сьогодні";
-const TOMORROW_BUTTON = "📅 Завтра";
-
-/** Постійні кнопки під полем вводу: набирати команди не треба (D395). */
-export const DRIVER_MENU = [[TODAY_BUTTON, TOMORROW_BUTTON]];
-
-const DRIVER_COMMANDS = [
-  { command: "today", description: "Доставки на сьогодні" },
-  { command: "tomorrow", description: "Доставки на завтра" },
-];
-
-type DriverDay = "today" | "tomorrow";
-
-const commandOf = (text: string) => /^\/(\w+)(?:@\w+)?/.exec(text)?.[1]?.toLowerCase();
-
-/** Який день просить повідомлення: кнопкою, командою чи старим текстом «Мої доставки». */
-function dayOf(text: string): DriverDay | null {
-  const command = commandOf(text);
-  if (command === "today" || text === TODAY_BUTTON || text === "Мої доставки") return "today";
-  if (command === "tomorrow" || text === TOMORROW_BUTTON) return "tomorrow";
-  return null;
-}
 
 async function safely(task: () => Promise<unknown>): Promise<void> {
   try {
@@ -123,7 +109,7 @@ const bold = (text: string) => `<b>${escapeHtml(text)}</b>`;
  * Картка доставки для водія (HTML): без цін, лише коли, куди, що везти, скільки взяти готівкою і кому
  * дзвонити. Номер разом і з `+380`, щоб Telegram зробив його активним: натискання відкриває набір.
  */
-export function driverCardText(order: DriverOrder, day: DriverDay = "today"): string {
+export function driverCardText(order: DriverOrder, day: BotDay = "today"): string {
   const what = `📦 ${formatKg(order.kg)} · № ${order.number ?? "—"}`;
   if (order.isDelivered) {
     return [
@@ -156,10 +142,7 @@ export function driverCardText(order: DriverOrder, day: DriverDay = "today"): st
 }
 
 /** Кнопки картки: «Карта» і дія водія. На завтра «Доставив» немає. */
-export function cardButtons(
-  order: DriverOrder,
-  day: DriverDay = "today",
-): TgButton[][] | undefined {
+export function cardButtons(order: DriverOrder, day: BotDay = "today"): TgButton[][] | undefined {
   const row: TgButton[] = [];
   if (order.isDelivered) {
     if (order.cashDue) {
@@ -181,7 +164,7 @@ export function cardButtons(
 const sumKg = (list: DriverOrder[]) => list.reduce((sum, order) => sum + order.kg, 0);
 
 /** Підсумок дня над картками. */
-export function driverDayText(day: DriverDay, date: string, list: DriverOrder[]): string {
+export function driverDayText(day: BotDay, date: string, list: DriverOrder[]): string {
   const title = bold(`${day === "today" ? "Сьогодні" : "Завтра"}, ${formatLongDate(date)}`);
   if (list.length === 0) {
     return `${title}\n${day === "today" ? "Доставок немає." : "Доставок поки немає."}`;
@@ -205,14 +188,14 @@ async function showDay(
   db: AnyPgDatabase,
   driver: AppUser,
   chatId: number,
-  day: DriverDay,
+  day: BotDay,
   send: NonNullable<DriverDeps["send"]>,
   now: Date,
 ): Promise<void> {
   const date = day === "today" ? todayIso(now) : addDays(todayIso(now), 1);
   const list = await listDriverOrders(db, driver, date);
   await safely(() =>
-    send({ chatId, text: driverDayText(day, date, list), html: true, menu: DRIVER_MENU }),
+    send({ chatId, text: driverDayText(day, date, list), html: true, menu: BOT_MENU }),
   );
   // Доставлені лише в підсумку; картка лишається тим, де ще треба внести готівку.
   const cards = list.filter((order) => !order.isDelivered || order.cashDue);
@@ -280,8 +263,8 @@ async function askCash(
   });
 }
 
-/** Меню команд і постійні кнопки для того, хто возить: після підключення і на `/start` (D395). */
-export async function greetDriver(
+/** Меню команд і постійні кнопки: після підключення і на `/start` (D395, D401). */
+export async function greetUser(
   db: AnyPgDatabase,
   chatId: number,
   text: string,
@@ -290,8 +273,8 @@ export async function greetDriver(
   const send = deps.send ?? ((params) => sendMessage(db, params));
   const setCommands =
     deps.setCommands ??
-    ((id: number) => setChatCommands(db, { chatId: id, commands: DRIVER_COMMANDS }));
-  await safely(() => send({ chatId, text, menu: DRIVER_MENU }));
+    ((id: number) => setChatCommands(db, { chatId: id, commands: BOT_COMMANDS }));
+  await safely(() => send({ chatId, text, menu: BOT_MENU }));
   await safely(() => setCommands(chatId));
 }
 
@@ -307,7 +290,7 @@ export async function isDriverMessage(
   now: Date = new Date(),
 ): Promise<boolean> {
   if (driver.role !== "owner") return true;
-  if (dayOf(text)) return true;
+  if (deliveryDayOf(text)) return true;
   const session = await getSession(db, telegramUserId, now);
   return session?.state === CASH_STATE;
 }
@@ -320,12 +303,12 @@ export async function handleDriverMessage(
   chatId: number,
   text: string,
   deps: DriverDeps = {},
-): Promise<DriverDay | "start" | "cash" | "cash_error" | "hint"> {
+): Promise<BotDay | "start" | "cash" | "cash_error" | "hint"> {
   const send = deps.send ?? ((params) => sendMessage(db, params));
   const edit = deps.edit ?? ((params) => editMessageText(db, params));
   const now = deps.now ?? new Date();
 
-  const day = dayOf(text);
+  const day = deliveryDayOf(text);
   if (day) {
     await clearSession(db, from.id);
     await showDay(db, driver, chatId, day, send, now);
@@ -333,7 +316,7 @@ export async function handleDriverMessage(
   }
   if (commandOf(text) === "start") {
     await clearSession(db, from.id);
-    await greetDriver(db, chatId, "Оберіть кнопку внизу: доставки на сьогодні чи на завтра.", deps);
+    await greetUser(db, chatId, MENU_HINT, deps);
     return "start";
   }
 
@@ -388,7 +371,7 @@ export async function handleDriverMessage(
     send({
       chatId,
       text: "Я показую доставки. Оберіть кнопку внизу.",
-      menu: DRIVER_MENU,
+      menu: BOT_MENU,
     }),
   );
   return "hint";

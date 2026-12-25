@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { clientAddresses, clientContacts, clients, orders } from "@/db/schema";
+import { clientAddresses, clients, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { todayIso } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
 import { loadCashSummary, settlePayment } from "./cash-settlement";
 import { recordCashEntry, type RecordCashResult } from "./cash";
 import { kopecksToUah } from "./cash-rules";
+import { loadClientPhones } from "./client-phones";
 import { ValidationError } from "./errors";
 import { ForbiddenError, type AppUser } from "./guards";
 import { closeIfDone } from "./order-status";
@@ -108,27 +109,10 @@ async function selectDriverOrders(
     .orderBy(asc(orders.timeWindow), asc(orders.number));
 
   // Телефону отримувача немає: беремо контакт клієнта, спершу основний.
-  const withoutPhone = rows.filter((row) => !row.order.recipientPhone);
-  const contacts =
-    withoutPhone.length === 0
-      ? []
-      : await db
-          .select({
-            clientId: clientContacts.clientId,
-            name: clientContacts.name,
-            phone: clientContacts.phone,
-          })
-          .from(clientContacts)
-          .where(
-            and(
-              inArray(
-                clientContacts.clientId,
-                withoutPhone.map((row) => row.order.clientId!),
-              ),
-              isNotNull(clientContacts.phone),
-            ),
-          )
-          .orderBy(desc(clientContacts.isPrimary), asc(clientContacts.createdAt));
+  const contacts = await loadClientPhones(
+    db,
+    rows.filter((row) => !row.order.recipientPhone).map((row) => row.order.clientId!),
+  );
 
   const result: DriverOrder[] = [];
   for (const row of rows) {
@@ -147,9 +131,7 @@ async function selectDriverOrders(
       const summary = await loadCashSummary(db, order);
       if (!summary.paid && summary.remaining > 0) cashDue = kopecksToUah(summary.remaining);
     }
-    const contact = order.recipientPhone
-      ? undefined
-      : contacts.find((item) => item.clientId === order.clientId);
+    const contact = order.recipientPhone ? undefined : contacts.get(order.clientId!);
     result.push({
       id: order.id,
       number: order.number,
