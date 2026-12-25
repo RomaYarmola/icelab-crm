@@ -11,26 +11,28 @@ import {
   intakeMessages,
   locations,
   orders,
-  profiles,
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import { formatIsoDate } from "@/utils/isoDate";
 import { ValidationError } from "../errors";
-import type { AppUser } from "../guards";
 import { getPublicUrl } from "../box-labels";
 import { deleteDraftOrder } from "../orders";
 import { transitionOrder } from "../order-status";
 import { notifyOrderChange } from "../production-signal";
-import {
-  answerCallbackQuery,
-  editMessageText,
-  getTelegramToken,
-  sendMessage,
-} from "../telegram/client";
+import { getTelegramToken } from "../telegram/client";
 import { sendConfirmedNotice, sendNoClientNotice } from "../telegram/notify";
-import { processIntakeMessage, type ProcessDeps, type ProcessOutcome } from "./process";
+import { processIntakeMessage, type ProcessOutcome } from "./process";
 import type { DraftBuild } from "./draft";
+import { correctionButtons, correctionOf, processCorrection, withCorrection } from "./correction";
+import {
+  actorByTelegram,
+  directSend,
+  type FlowDeps,
+  safely,
+  type TgCallback,
+  withSender,
+} from "./telegram-sender";
 import { withoutMethodName } from "@/utils/delivery";
 
 /**
@@ -41,48 +43,6 @@ import { withoutMethodName } from "@/utils/delivery";
  * Картка чернетки показує поточний стан замовлення (D290): id надісланих карток зберігаються, і після
  * підтвердження, скасування чи видалення в CRM кнопки з них зникають.
  */
-
-/** Як бот пише в Telegram. Підміняється в тестах. */
-export type TelegramSender = {
-  send: (params: Parameters<typeof sendMessage>[1]) => Promise<unknown>;
-  edit: (params: Parameters<typeof editMessageText>[1]) => Promise<unknown>;
-  answer: (params: Parameters<typeof answerCallbackQuery>[1]) => Promise<unknown>;
-};
-
-export function realSender(db: AnyPgDatabase): TelegramSender {
-  return {
-    send: (params) => sendMessage(db, params),
-    edit: (params) => editMessageText(db, params),
-    answer: (params) => answerCallbackQuery(db, params),
-  };
-}
-
-export type FlowDeps = Partial<TelegramSender> & {
-  claude?: ProcessDeps["claude"];
-  now?: Date;
-};
-
-const withSender = (db: AnyPgDatabase, deps: FlowDeps): TelegramSender => ({
-  ...realSender(db),
-  ...(deps.send ? { send: deps.send } : {}),
-  ...(deps.edit ? { edit: deps.edit } : {}),
-  ...(deps.answer ? { answer: deps.answer } : {}),
-});
-
-/** Особисте повідомлення в тестах іде через ту саму підміну `send`; без неї відправляє справжній бот. */
-const directSend = (deps: FlowDeps) =>
-  deps.send
-    ? (chatId: number, text: string, threadId?: number) => deps.send!({ chatId, text, threadId })
-    : undefined;
-
-/** Відповідь Telegram, що не вдалась (бота вилучили з групи, мережа), приймання не ламає. */
-async function safely(task: () => Promise<unknown>): Promise<void> {
-  try {
-    await task();
-  } catch {
-    // Не вдалося написати в Telegram: заявка й чернетка вже збережені.
-  }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Дані кнопок
@@ -254,6 +214,48 @@ export function notifyDraftCards(db: AnyPgDatabase, orderId: string): void {
 // Розбір повідомлення й відповідь у тред
 // ---------------------------------------------------------------------------------------------
 
+export type CorrectionReply = { status: "correction"; result: string };
+
+/** Поправка до замовлення (D406): картка «було, стане» з кнопками або пояснення, чому ні. */
+async function replyToCorrection(
+  db: AnyPgDatabase,
+  messageId: string,
+  deps: FlowDeps,
+): Promise<CorrectionReply> {
+  const outcome = await processCorrection(db, messageId, deps);
+  const [message] = await db.select().from(intakeMessages).where(eq(intakeMessages.id, messageId));
+  if (outcome.status === "noop" || !message?.telegramChatId)
+    return { status: "correction", result: outcome.status };
+  const telegram = withSender(db, deps);
+  const chatId = message.telegramChatId;
+  const target = { chatId, threadId: message.telegramThreadId ?? undefined };
+  if (outcome.status === "declined") {
+    await safely(() => telegram.send({ ...target, text: outcome.text }));
+    return { status: "correction", result: outcome.status };
+  }
+  const { staleCard } = outcome;
+  if (staleCard) {
+    const text = "Повідомлення змінили ще раз: нова поправка нижче.";
+    await safely(() => telegram.edit({ ...staleCard, text }));
+  }
+  await safely(async () => {
+    const sent = (await telegram.send({
+      ...target,
+      text: outcome.text,
+      buttons: correctionButtons(messageId),
+    })) as { message_id?: number } | undefined;
+    const correction = correctionOf(message);
+    if (!sent?.message_id || !correction) return;
+    // Лише поки поправка відкрита: кнопку могли натиснути раніше, ніж ми записали картку.
+    const card = { chatId, messageId: sent.message_id };
+    await db
+      .update(intakeMessages)
+      .set({ parseResult: withCorrection(message, { ...correction, card }) })
+      .where(and(eq(intakeMessages.id, messageId), eq(intakeMessages.parseStatus, "parsed")));
+  });
+  return { status: "correction", result: outcome.status };
+}
+
 /**
  * Розбирає повідомлення-заявку й відповідає в тред: чернеткою з кнопками, повідомленням про
  * помилку розбору чи про вичерпаний ліміт. Нічого не робить для вже оброблених повідомлень.
@@ -262,7 +264,9 @@ export async function processAndReply(
   db: AnyPgDatabase,
   messageId: string,
   deps: FlowDeps = {},
-): Promise<ProcessOutcome> {
+): Promise<ProcessOutcome | CorrectionReply> {
+  const [incoming] = await db.select().from(intakeMessages).where(eq(intakeMessages.id, messageId));
+  if (incoming && correctionOf(incoming)) return replyToCorrection(db, messageId, deps);
   const outcome = await processIntakeMessage(db, messageId, deps);
   if (outcome.status === "skipped" || outcome.status === "noop") return outcome;
   const telegram = withSender(db, deps);
@@ -341,13 +345,6 @@ export async function processAndReply(
 // Кнопки
 // ---------------------------------------------------------------------------------------------
 
-export type TgCallback = {
-  id: string;
-  from: { id: number };
-  data?: string;
-  message?: { message_id: number; chat: { id: number }; message_thread_id?: number };
-};
-
 export type CallbackOutcome =
   | { kind: "confirmed"; orderId: string }
   | { kind: "rejected"; orderId: string }
@@ -356,22 +353,6 @@ export type CallbackOutcome =
   | { kind: "denied" }
   | { kind: "error"; message: string }
   | { kind: "ignored" };
-
-async function actorByTelegram(db: AnyPgDatabase, telegramUserId: number): Promise<AppUser | null> {
-  const [row] = await db
-    .select()
-    .from(profiles)
-    .where(and(eq(profiles.telegramUserId, telegramUserId), eq(profiles.isActive, true)));
-  if (!row || (row.role !== "owner" && row.role !== "manager")) return null;
-  return {
-    id: row.id,
-    email: null,
-    fullName: row.fullName,
-    role: row.role,
-    locationId: row.locationId,
-    locationName: null,
-  };
-}
 
 /** Натискання кнопки під чернеткою. Усі відповіді користувачу йдуть через `answerCallbackQuery`. */
 export async function handleCallback(
@@ -477,3 +458,4 @@ export async function handleCallback(
 }
 
 export type { DraftBuild };
+export type { FlowDeps, TelegramSender, TgCallback } from "./telegram-sender";

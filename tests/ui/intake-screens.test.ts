@@ -93,7 +93,9 @@ describe("чернетка в Telegram (B11, PR 3)", () => {
 
   it("кнопки перевіряють роль за прив'язаним Telegram і дозволяють лише менеджера й власника", () => {
     const flow = read3("src/server/intake/telegram-flow.ts");
-    expect(flow).toContain('row.role !== "owner" && row.role !== "manager"');
+    expect(read("src/server/intake/telegram-sender.ts")).toContain(
+      'row.role !== "owner" && row.role !== "manager"',
+    );
     expect(flow).toContain("Немає доступу.");
     expect(flow).toContain("Уже підтверджено");
     // Підтвердження йде тією ж функцією, що й у CRM, а не обхідним шляхом.

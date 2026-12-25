@@ -3,6 +3,18 @@ import { withActor } from "@/db/actor";
 import { intakeMessages, locations, orders, profiles, telegramLinkCodes } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { getPublicUrl } from "../box-labels";
+import {
+  CORRECTION_HINT,
+  type Correction,
+  correctionOf,
+  findCorrectionTarget,
+  hasSiblings,
+  isCorrectable,
+  isCorrectionText,
+  notCorrectableText,
+  withCorrection,
+} from "../intake/correction";
+import { handleCorrectionCallback } from "../intake/correction-callback";
 import { listOtherOrders } from "../intake/edit";
 import { NOT_DRAFT_NOTE, otherOrdersOf } from "../intake/process";
 import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
@@ -40,6 +52,8 @@ export type TgMessage = {
   text?: string;
   caption?: string;
   voice?: { file_id: string };
+  /** На що відповіли. У топіку без відповіді тут службове повідомлення самого топіка. */
+  reply_to_message?: { message_id: number; from?: TgUser; text?: string };
 };
 export type TgUpdate = {
   update_id: number;
@@ -250,8 +264,9 @@ async function notAppliedText(
 
 /**
  * Змінене повідомлення заявки (D145). Ще не розібрану чи невдалу розбираємо з новим текстом, так
- * само заявку з чернеткою. Підтверджену, скасовану чи відхилену не чіпаємо: записуємо новий текст і
- * відповідаємо в групі, що зміни не застосовано (D272).
+ * само заявку з чернеткою. Для підтвердженої, ще не запакованої, різниця текстів стає поправкою з
+ * кнопкою «Застосувати» (D406). Решту не чіпаємо: записуємо новий текст і відповідаємо в групі, що
+ * зміни не застосовано (D272); так само, коли з повідомлення вийшло кілька замовлень.
  */
 async function handleEdit(
   db: AnyPgDatabase,
@@ -259,6 +274,16 @@ async function handleEdit(
   text: string,
   deps: Deps,
 ): Promise<UpdateOutcome> {
+  const correction = correctionOf(message);
+  // Змінили саму поправку («корект 360» на «корект 370»): розбираємо її ще раз.
+  if (correction?.kind === "reply") {
+    if (text === message.text) return { kind: "ignored", reason: "текст не змінився" };
+    await db
+      .update(intakeMessages)
+      .set({ text, parseStatus: "new", parseError: null })
+      .where(eq(intakeMessages.id, message.id));
+    return { kind: "updated", id: message.id };
+  }
   const waiting = message.parseStatus === "new" || message.parseStatus === "failed";
   const same = text === message.text;
   // Telegram надсилає правку й тоді, коли текст той самий: вдруге за нього не платимо.
@@ -275,6 +300,26 @@ async function handleEdit(
           .from(orders)
           .where(eq(orders.id, message.orderId))
       : [];
+    const isConfirmed = order?.status === "confirmed" || order?.status === "in_production";
+    if (order && isConfirmed && !order.deletedAt && !(await hasSiblings(db, message, order.id))) {
+      if (same) return { kind: "ignored", reason: "текст не змінився" };
+      const next: Correction = {
+        kind: "edit",
+        orderId: order.id,
+        baseText: correction?.baseText ?? message.text,
+        ...(correction?.card ? { card: correction.card } : {}),
+      };
+      await db
+        .update(intakeMessages)
+        .set({
+          text,
+          parseStatus: "new",
+          parseError: null,
+          parseResult: withCorrection(message, next),
+        })
+        .where(eq(intakeMessages.id, message.id));
+      return { kind: "updated", id: message.id };
+    }
     if (!order || order.status !== "draft" || order.deletedAt) {
       await db
         .update(intakeMessages)
@@ -288,9 +333,15 @@ async function handleEdit(
       return { kind: "ignored", reason: NOT_DRAFT_NOTE };
     }
   }
+  // Замовлення повернули в чернетки: далі правка знову йде звичайним розбором, а не поправкою.
+  const { correction: _closed, ...parseResult } = (message.parseResult ?? {}) as Record<
+    string,
+    unknown
+  >;
+  void _closed;
   await db
     .update(intakeMessages)
-    .set({ text, parseStatus: "new", parseError: null })
+    .set({ text, parseStatus: "new", parseError: null, ...(correction ? { parseResult } : {}) })
     .where(eq(intakeMessages.id, message.id));
   return { kind: "updated", id: message.id };
 }
@@ -365,6 +416,31 @@ async function handleGroup(
     skipReason = "заявки приймаємо лише від менеджерів і власника";
   } else if (message.voice && text === "") skipReason = "голосові поки не підтримуємо";
 
+  // «Корект 360» (D406): поправка до замовлення, а не нова заявка.
+  let correction: Correction | null = null;
+  let answer: string | null = null;
+  if (!skipReason && isCorrectionText(text)) {
+    const replied = message.reply_to_message;
+    const target = await findCorrectionTarget(
+      db,
+      message.chat.id,
+      text,
+      replied && replied.message_id !== message.message_thread_id
+        ? {
+            messageId: replied.message_id,
+            text: replied.text ?? "",
+            isBot: replied.from?.is_bot === true,
+          }
+        : null,
+    );
+    if (target.kind === "none") answer = CORRECTION_HINT;
+    else if (target.kind === "several") {
+      answer = `З цього повідомлення кілька замовлень: ${target.numbers.map((n) => `№ ${n ?? "—"}`).join(", ")}. Відповідайте на моє повідомлення про потрібне або допишіть його номер.`;
+    } else if (!isCorrectable(target.order)) answer = await notCorrectableText(db, target.order);
+    else correction = { kind: "reply", orderId: target.order.id };
+    if (answer) skipReason = "поправка: замовлення не визначено або його вже не змінити";
+  }
+
   const [created] = await db
     .insert(intakeMessages)
     .values({
@@ -378,10 +454,13 @@ async function handleGroup(
       voiceFileId: message.voice?.file_id ?? null,
       parseStatus: skipReason ? "skipped" : "new",
       skipReason,
+      ...(correction ? { parseResult: { correction } } : {}),
     })
     .onConflictDoNothing()
     .returning({ id: intakeMessages.id });
   if (!created) return { kind: "ignored", reason: "повідомлення вже записане" };
+  if (answer)
+    await reply(db, deps, message.chat.id, answer, { threadId: message.message_thread_id });
   return {
     kind: "stored",
     id: created.id,
@@ -398,6 +477,10 @@ export async function handleUpdate(
 ): Promise<UpdateOutcome> {
   if (update.callback_query?.data?.startsWith("drv:")) {
     const result = await handleDriverCallback(db, update.callback_query, deps);
+    return { kind: "callback", result };
+  }
+  if (update.callback_query?.data?.startsWith("cor:")) {
+    const result = await handleCorrectionCallback(db, update.callback_query, deps);
     return { kind: "callback", result };
   }
   if (update.callback_query) {
