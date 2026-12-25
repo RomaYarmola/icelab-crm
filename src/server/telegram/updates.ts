@@ -6,15 +6,16 @@ import { getPublicUrl } from "../box-labels";
 import { listOtherOrders } from "../intake/edit";
 import { NOT_DRAFT_NOTE, otherOrdersOf } from "../intake/process";
 import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
-import { sendMessage } from "./client";
-import { canDeliverOrders } from "../permissions";
+import { sendMessage, TelegramError } from "./client";
 import {
   driverByTelegram,
-  greetDriver,
+  greetUser,
   handleDriverCallback,
   handleDriverMessage,
   isDriverMessage,
 } from "./driver-flow";
+import { BOT_MENU, deliveryDayOf, MENU_HINT, orderListDayOf } from "./menu";
+import { sendOrderLists } from "./order-lists";
 import {
   getTelegramSettings,
   isCaptureActive,
@@ -69,11 +70,11 @@ async function reply(
   deps: Deps,
   chatId: number,
   text: string,
-  extra: { threadId?: number } = {},
+  extra: { threadId?: number; menu?: string[][] } = {},
 ): Promise<void> {
   try {
     const send = deps.send ?? ((params) => sendMessage(db, params));
-    await send({ chatId, text, threadId: extra.threadId });
+    await send({ chatId, text, threadId: extra.threadId, menu: extra.menu });
   } catch {
     // Відповідь не вдалась (мережа, бот видалений з групи): приймання від цього не залежить.
   }
@@ -103,6 +104,23 @@ async function handlePrivate(
   const from = message.from;
   const text = message.text?.trim() ?? "";
   const match = START.exec(text);
+  // Доставки тим, хто возить, показує бот водія картками; решті такий самий список, як і всі замовлення.
+  const allDay = orderListDayOf(text);
+  const listDay = allDay ?? deliveryDayOf(text);
+  if (from && listDay) {
+    const viewer = await profileByTelegram(db, from.id);
+    if (viewer && (allDay || !(await driverByTelegram(db, from.id)))) {
+      try {
+        const send = deps.send ?? ((params) => sendMessage(db, params));
+        const scope = allDay ? "all" : "deliveries";
+        await sendOrderLists(db, viewer, { chatId, day: listDay, scope }, send, deps.now);
+      } catch (error) {
+        // Збій Telegram уже в журналі викликів; помилку бази ховати не можна.
+        if (!(error instanceof TelegramError)) throw error;
+      }
+      return { kind: "ignored", reason: "список замовлень" };
+    }
+  }
   if (from && !match && text !== "") {
     const driver = await driverByTelegram(db, from.id);
     if (driver && (await isDriverMessage(db, driver, from.id, text, deps.now))) {
@@ -113,6 +131,11 @@ async function handlePrivate(
   if (!from || !match) {
     if (text.startsWith("/") || text === "")
       return { kind: "ignored", reason: "не команда /start" };
+    const viewer = from ? await profileByTelegram(db, from.id) : null;
+    if (viewer) {
+      await reply(db, deps, chatId, `Заявки приймаю в групі. ${MENU_HINT}`, { menu: BOT_MENU });
+      return { kind: "ignored", reason: "особисте повідомлення" };
+    }
     await reply(
       db,
       deps,
@@ -128,6 +151,11 @@ async function handlePrivate(
     if (driver) {
       await handleDriverMessage(db, driver, from, chatId, text, deps);
       return { kind: "ignored", reason: "водій: /start" };
+    }
+    const viewer = await profileByTelegram(db, from.id);
+    if (viewer) {
+      await greetUser(db, chatId, MENU_HINT, deps);
+      return { kind: "ignored", reason: "кнопки: /start" };
     }
   }
   if (!code) {
@@ -176,16 +204,12 @@ async function handlePrivate(
   if (row.profile.role === "owner") {
     await setTelegramSettings(db, row.profile.id, { ownerChatId: chatId });
   }
-  if (canDeliverOrders(row.profile.role)) {
-    await greetDriver(
-      db,
-      chatId,
-      `Готово, ${row.profile.fullName}. Telegram підключено. Оберіть кнопку внизу: доставки на сьогодні чи на завтра.`,
-      deps,
-    );
-  } else {
-    await reply(db, deps, chatId, `Готово, ${row.profile.fullName}. Telegram підключено до CRM.`);
-  }
+  await greetUser(
+    db,
+    chatId,
+    `Готово, ${row.profile.fullName}. Telegram підключено. ${MENU_HINT}`,
+    deps,
+  );
   return { kind: "bound", profileId: row.profile.id };
 }
 

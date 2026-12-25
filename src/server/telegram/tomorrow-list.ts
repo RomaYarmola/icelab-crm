@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { clientAddresses, clients, locations, orders, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import type { OrderDeliveryMethod, OrderStatus } from "@/constants/constants";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import { formatIsoDate } from "@/utils/isoDate";
 import { kyivDay } from "../intake/prompt";
@@ -44,7 +45,13 @@ export function nextKyivDay(day: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-export type TomorrowRow = {
+export type DayOrder = {
+  id: string;
+  clientId: string;
+  recipientPhone: string | null;
+  total: string;
+  paymentKind: "cash" | "fop" | "company" | "unknown" | null;
+  status: OrderStatus;
   clientName: string;
   kg: number;
   timeWindow: string | null;
@@ -59,27 +66,43 @@ export type TomorrowRow = {
   } | null;
 };
 
-export type TomorrowData = { rows: TomorrowRow[]; drafts: number };
+export type DayOrders = { rows: DayOrder[]; drafts: number };
 
 const num = (value: unknown) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-/** Підтверджені й далі замовлення Києва на день (за часом), плюс кількість чернеток. */
-export async function collectTomorrow(db: AnyPgDatabase, day: string): Promise<TomorrowData> {
+/** Замовлення Києва на день для списку о 18:00. */
+export async function collectTomorrow(db: AnyPgDatabase, day: string): Promise<DayOrders> {
   const [kyiv] = await db
     .select({ id: locations.id })
     .from(locations)
     .where(eq(locations.code, "kyiv"));
-  if (!kyiv) return { rows: [], drafts: 0 };
+  return kyiv ? collectDayOrders(db, kyiv.id, day) : { rows: [], drafts: 0 };
+}
+
+/** Підтверджені й далі замовлення локації на день (за часом), плюс кількість чернеток. */
+export async function collectDayOrders(
+  db: AnyPgDatabase,
+  locationId: string,
+  day: string,
+  method?: OrderDeliveryMethod,
+): Promise<DayOrders> {
   const base = and(
-    eq(orders.locationId, kyiv.id),
+    eq(orders.locationId, locationId),
+    method ? eq(orders.deliveryMethod, method) : undefined,
     eq(orders.orderDate, day),
     isNull(orders.deletedAt),
   );
   const rows = await db
     .select({
+      id: orders.id,
+      clientId: clients.id,
+      recipientPhone: orders.recipientPhone,
+      total: orders.total,
+      paymentKind: orders.paymentKind,
+      status: orders.status,
       clientName: clients.name,
       kg: orders.kgSold,
       timeWindow: orders.timeWindow,
@@ -116,39 +139,52 @@ const NP_DELIVERY_KIND_SHORT = { warehouse: "відділення", courier: "к
 
 const fmt = (value: number) => value.toLocaleString("uk-UA", { maximumFractionDigits: 2 });
 
-/** Текст списку: клієнт, кг, час, а для доставки ще адреса чи район. */
-export function formatTomorrowList(day: string, data: TomorrowData): string {
-  const lines = [`Замовлення на завтра, ${formatIsoDate(day)}, Київ`];
+/** Одне замовлення рядком: клієнт, кг, час, а для доставки ще адреса чи район. */
+export function dayOrderText(row: DayOrder): string {
+  const where =
+    row.deliveryMethod === "pickup"
+      ? "самовивіз"
+      : [
+          row.deliveryMethod === "np" && row.npDeliveryKind
+            ? `${DELIVERY_METHOD_LABELS.np} (${NP_DELIVERY_KIND_SHORT[row.npDeliveryKind]})`
+            : DELIVERY_METHOD_LABELS[row.deliveryMethod],
+          withoutMethodName(
+            DELIVERY_METHOD_LABELS[row.deliveryMethod],
+            describePlaceText({
+              deliveryMethod: row.deliveryMethod,
+              deliveryText: row.deliveryText,
+              address: row.address ?? null,
+            }),
+          ),
+        ]
+          .filter(Boolean)
+          .join(", ");
+  // Перенос рядка в імені чи адресі не повинен розривати рядок списку.
+  return [row.clientName, `${fmt(row.kg)} кг`, row.timeWindow, where]
+    .filter(Boolean)
+    .join(" · ")
+    .replace(/\s*\n\s*/g, " ");
+}
+
+export function totalText(data: DayOrders): string {
+  const total = data.rows.reduce((sum, row) => sum + row.kg, 0);
+  return `Разом: ${data.rows.length} замовл., ${fmt(total)} кг.`;
+}
+
+/** Рядок про чернетки; порожньо, коли їх немає. */
+export const draftsLine = (data: DayOrders): string[] =>
+  data.drafts > 0 ? [`Чекають підтвердження: ${data.drafts}.`] : [];
+
+/** Текст списку на завтра для групи: без сум і телефонів, бо група бачить його вся. */
+export function formatTomorrowList(day: string, data: DayOrders): string {
+  const lines = [`Замовлення на завтра, ${formatIsoDate(day)}, Київ`, ""];
   if (data.rows.length === 0) {
-    lines.push("", "Підтверджених замовлень поки немає.");
+    lines.push("Підтверджених замовлень поки немає.");
   } else {
-    lines.push("");
-    data.rows.forEach((row, index) => {
-      const where =
-        row.deliveryMethod === "pickup"
-          ? "самовивіз"
-          : [
-              row.deliveryMethod === "np" && row.npDeliveryKind
-                ? `${DELIVERY_METHOD_LABELS.np} (${NP_DELIVERY_KIND_SHORT[row.npDeliveryKind]})`
-                : DELIVERY_METHOD_LABELS[row.deliveryMethod],
-              withoutMethodName(
-                DELIVERY_METHOD_LABELS[row.deliveryMethod],
-                describePlaceText({
-                  deliveryMethod: row.deliveryMethod,
-                  deliveryText: row.deliveryText,
-                  address: row.address ?? null,
-                }),
-              ),
-            ]
-              .filter(Boolean)
-              .join(", ");
-      const parts = [row.clientName, `${fmt(row.kg)} кг`, row.timeWindow, where].filter(Boolean);
-      lines.push(`${index + 1}. ${parts.join(" · ")}`);
-    });
-    const total = data.rows.reduce((sum, row) => sum + row.kg, 0);
-    lines.push("", `Разом: ${data.rows.length} замовл., ${fmt(total)} кг.`);
+    lines.push(...data.rows.map((row, index) => `${index + 1}. ${dayOrderText(row)}`));
+    lines.push("", totalText(data));
   }
-  if (data.drafts > 0) lines.push(`Чекають підтвердження: ${data.drafts}.`);
+  lines.push(...draftsLine(data));
   return lines.join("\n");
 }
 

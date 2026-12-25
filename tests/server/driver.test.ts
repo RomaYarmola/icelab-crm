@@ -10,11 +10,11 @@ import { clearSession, getSession, setSession } from "@/server/telegram/sessions
 import {
   driverByTelegram,
   cardButtons,
-  DRIVER_MENU,
   driverCardText,
   driverDayText,
   handleDriverMessage,
 } from "@/server/telegram/driver-flow";
+import { BOT_MENU } from "@/server/telegram/menu";
 import { handleUpdate } from "@/server/telegram/updates";
 import { addDays, todayIso } from "@/utils/isoDate";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
@@ -289,12 +289,12 @@ describe("водій: доставки дня, «Доставив», готів�
         deliveryText: "вул. Завтрашня, 2",
       });
       await say("🚚 Сьогодні");
-      expect(sent[0]!.menu).toEqual(DRIVER_MENU);
+      expect(sent[0]!.menu).toEqual(BOT_MENU);
       expect(sent.some((m) => m.text.includes("Завтрашня"))).toBe(false);
       for (const text of ["📅 Завтра", "/tomorrow"]) {
         sent.length = 0;
         await say(text);
-        expect(sent[0]).toMatchObject({ menu: DRIVER_MENU });
+        expect(sent[0]).toMatchObject({ menu: BOT_MENU });
         const card = sent.find((m) => m.text.includes("Завтрашня"))!;
         expect(JSON.stringify(card.buttons ?? [])).not.toContain(tomorrow);
       }
@@ -335,7 +335,7 @@ describe("водій: доставки дня, «Доставив», готів�
 
     it("/start прив'язаному водієві дає кнопки й меню команд", async () => {
       await say("/start");
-      expect(sent.at(-1)!.menu).toEqual(DRIVER_MENU);
+      expect(sent.at(-1)!.menu).toEqual(BOT_MENU);
       expect(menus).toEqual([CHAT]);
     });
 
@@ -415,9 +415,9 @@ describe("водій: доставки дня, «Доставив», готів�
 
     expect(await ownerSays("привіт")).toEqual({ kind: "ignored", reason: "особисте повідомлення" });
     expect(sent.at(-1)!.text).toContain("Заявки приймаю в групі");
-    // Прив'язаному власнику `/start` дає кнопки доставок (D395).
+    // Прив'язаному власнику `/start` дає кнопки доставок (D395) і всіх замовлень (D399).
     expect(await ownerSays("/start")).toEqual({ kind: "ignored", reason: "водій: /start" });
-    expect(sent.at(-1)!.menu).toEqual(DRIVER_MENU);
+    expect(sent.at(-1)!.menu).toEqual(BOT_MENU);
 
     sent.length = 0;
     await ownerSays("/today");

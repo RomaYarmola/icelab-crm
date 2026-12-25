@@ -116,9 +116,14 @@ describe("підказки збігаються з кодом", () => {
         .filter((sentence) => !/\bне\b|\bнічого\b/.test(sentence))
         .join(" ");
     for (const role of USER_ROLES) {
-      // Кому не можна бачити гроші, про суми й ціни клієнтів в описі не йдеться.
+      // Кому не можна бачити гроші в CRM, про суми й ціни клієнтів в описі не йдеться. Матриця про
+      // вебзастосунок; у списках бота суми бачать усі ролі (D399), тож речення про Telegram окремо.
+      const web = claims(role)
+        .split(/(?<=\.)\s+/)
+        .filter((sentence) => !sentence.includes("Telegram"))
+        .join(" ");
       if (!can(role, "order_money", "read")) {
-        expect(claims(role), role).not.toMatch(/із сумами|ціни клієнтів/);
+        expect(web, role).not.toMatch(/із сумами|ціни клієнтів/);
       }
       // Експорт у Excel згадано рівно тим, у кого є право (власнику через «експорт усього»).
       expect(/Excel|експорт/i.test(claims(role)), role).toBe(can(role, "excel_export", "write"));
