@@ -30,8 +30,10 @@ async function userFacing<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-const payerOf = (formData: FormData): NpPayerValue =>
-  readText(formData, "payer") === "Sender" ? "Sender" : "Recipient";
+const payerOf = (formData: FormData): NpPayerValue => {
+  const payer = readText(formData, "payer");
+  return payer === "Sender" || payer === "ThirdPerson" ? payer : "Recipient";
+};
 
 /** «Створити ТТН». */
 export async function createShipmentAction(

@@ -263,7 +263,7 @@ async function askCash(
   });
 }
 
-/** Меню команд і постійні кнопки: після підключення і на `/start` (D395, D399). */
+/** Меню команд і постійні кнопки: після підключення і на `/start` (D395, D401). */
 export async function greetUser(
   db: AnyPgDatabase,
   chatId: number,

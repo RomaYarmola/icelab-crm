@@ -15,6 +15,7 @@ import { callNp, getNpApiKey, NpError } from "./client";
 
 const CHECK_KEY = "np.last_check";
 const senderLabelKey = (locationCode: string) => `np.sender_labels.${locationCode}`;
+const thirdPartyKey = (locationCode: string) => `np.third_party.${locationCode}`;
 
 function assertCanManage(actor: AppUser): void {
   requirePermission(actor, "np_settings", "write");
@@ -31,6 +32,8 @@ export type NpLocationSender = {
   senderName: string | null;
   contactName: string | null;
   addressName: string | null;
+  /** Хто платить за доставку як «Третя особа» (D400); `null`: не задано. */
+  thirdPartyName: string | null;
 };
 
 export type NpSettingsView = {
@@ -69,6 +72,9 @@ export async function getNpSettings(db: AnyPgDatabase, actor: AppUser): Promise<
   const labels = await Promise.all(
     locationRows.map((row) => readSetting<SenderLabels>(db, senderLabelKey(row.code))),
   );
+  const thirdParties = await Promise.all(
+    locationRows.map((row) => readSetting<NpThirdParty>(db, thirdPartyKey(row.code))),
+  );
   const hasKey = getNpApiKey() !== null;
   return {
     hasKey,
@@ -83,6 +89,7 @@ export async function getNpSettings(db: AnyPgDatabase, actor: AppUser): Promise<
       senderName: labels[index]?.sender ?? null,
       contactName: labels[index]?.contact ?? null,
       addressName: labels[index]?.address ?? null,
+      thirdPartyName: thirdParties[index]?.name ?? null,
     })),
     boxTypes: typeRows,
   };
@@ -210,6 +217,8 @@ export async function saveLocationSender(
         .where(
           or(isNotNull(clientContacts.npCounterpartyRef), isNotNull(clientContacts.npContactRef)),
         );
+      // Третя особа (D400) теж із кабінету старого відправника: її обирають заново.
+      await tx.delete(settings).where(eq(settings.key, thirdPartyKey(location.code)));
     }
     await tx
       .update(locations)
@@ -226,6 +235,68 @@ export async function saveLocationSender(
       address: data.addressName ?? "",
       cityRef: data.cityRef,
     } satisfies SenderLabels);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Третя особа, що платить за доставку (D400)
+// ---------------------------------------------------------------------------------------------
+
+export type NpThirdParty = { ref: string; name: string };
+
+/** Третя особа локації: контрагент із кабінету Нової Пошти. `null`: не задано. */
+export async function getThirdParty(
+  db: AnyPgDatabase,
+  locationId: string,
+): Promise<NpThirdParty | null> {
+  const [location] = await db
+    .select({ code: locations.code })
+    .from(locations)
+    .where(eq(locations.id, locationId));
+  return location ? readSetting<NpThirdParty>(db, thirdPartyKey(location.code)) : null;
+}
+
+/**
+ * Компанії, які Нова Пошта дозволяє вказувати платником «Третя особа». Список порожній, доки Нова
+ * Пошта не ввімкне цю послугу для кабінету відправника.
+ */
+export async function listNpThirdParties(db: AnyPgDatabase, actor: AppUser): Promise<NpOption[]> {
+  assertCanManage(actor);
+  const { data } = await callNp<RawRef>(db, {
+    modelName: "Counterparty",
+    calledMethod: "getCounterparties",
+    methodProperties: { CounterpartyProperty: "ThirdPerson", Page: "1", Limit: "50" },
+  });
+  return toOptions(data);
+}
+
+const thirdPartySchema = z.object({
+  locationId: z.string().uuid("Оберіть локацію."),
+  /** Порожньо: прибрати третю особу. */
+  ref: z.string().max(100),
+  name: z.string().max(200),
+});
+
+/** Зберігає чи прибирає третю особу локації. Власник і менеджер (D386). */
+export async function saveLocationThirdParty(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  input: z.input<typeof thirdPartySchema>,
+): Promise<void> {
+  assertCanManage(actor);
+  const data = parseInput(thirdPartySchema, input);
+  await withActor(db, actor.id, async (tx) => {
+    const [location] = await tx.select().from(locations).where(eq(locations.id, data.locationId));
+    if (!location) throw new ValidationError("Локацію не знайдено.");
+    const key = thirdPartyKey(location.code);
+    if (data.ref) {
+      await writeSetting(tx, key, {
+        ref: data.ref,
+        name: data.name || data.ref,
+      } satisfies NpThirdParty);
+    } else {
+      await tx.delete(settings).where(eq(settings.key, key));
+    }
   });
 }
 

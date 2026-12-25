@@ -415,7 +415,7 @@ describe("водій: доставки дня, «Доставив», готів�
 
     expect(await ownerSays("привіт")).toEqual({ kind: "ignored", reason: "особисте повідомлення" });
     expect(sent.at(-1)!.text).toContain("Заявки приймаю в групі");
-    // Прив'язаному власнику `/start` дає кнопки доставок (D395) і всіх замовлень (D399).
+    // Прив'язаному власнику `/start` дає кнопки доставок (D395) і всіх замовлень (D401).
     expect(await ownerSays("/start")).toEqual({ kind: "ignored", reason: "водій: /start" });
     expect(sent.at(-1)!.menu).toEqual(BOT_MENU);
 

@@ -131,6 +131,7 @@ export default function OrderShipment({ orderId, card, actions }: OrderShipmentP
             <ShipmentCreateForm
               orderId={orderId}
               defaultPayer={card.payer}
+              thirdPartyName={card.thirdPartyName}
               createAction={actions.create}
               priceAction={card.canSeeMoney ? actions.price : null}
               submitLabel={shipment?.errorText ? "Спробувати ще раз" : "Створити ТТН"}

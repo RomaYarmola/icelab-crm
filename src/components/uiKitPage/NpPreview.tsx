@@ -26,6 +26,8 @@ export default function NpPreview({
         loadSenders,
         loadSenderDetails,
         saveSender: formAction,
+        loadThirdParties: loadSenders,
+        saveThirdParty: formAction,
         searchCities,
         searchWarehouses,
         saveWeight: formAction,
@@ -79,6 +81,7 @@ export default function NpPreview({
             senderName: "ФОП Коваль О. І.",
             contactName: "Коваль Олена",
             addressName: "Київ, відділення № 5",
+            thirdPartyName: "ТОВ «Приклад»",
           },
           {
             locationId: "l2",
@@ -89,6 +92,7 @@ export default function NpPreview({
             senderName: null,
             contactName: null,
             addressName: null,
+            thirdPartyName: null,
           },
         ],
         boxTypes: [

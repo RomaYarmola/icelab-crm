@@ -7,8 +7,11 @@ import {
   checkNpConnection,
   getNpSettings,
   listNpSenderDetails,
+  getThirdParty,
   listNpSenders,
+  listNpThirdParties,
   saveLocationSender,
+  saveLocationThirdParty,
   setBoxTypeEmptyWeight,
   setBoxTypeEmptyWeights,
 } from "@/server/np/settings";
@@ -103,6 +106,51 @@ describe("налаштування Нової Пошти (B10, PR 1)", () => {
       addresses: [{ ref: "a1", name: "Київ, відділення 5", cityRef: "city1" }],
     });
     await expect(listNpSenderDetails(t.db, owner(), "")).rejects.toThrow(ValidationError);
+  });
+
+  it("третя особа: список із кабінету, збереження, прибирання, скидання з новим відправником (D400)", async () => {
+    vi.stubEnv("NOVA_POSHTA_API_KEY", "k-12345678");
+    let asked: unknown;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      asked = JSON.parse(init.body as string).methodProperties.CounterpartyProperty;
+      return reply([{ Ref: "tp1", Description: "ТОВ Платник" }]);
+    });
+    expect(await listNpThirdParties(t.db, owner())).toEqual([{ ref: "tp1", name: "ТОВ Платник" }]);
+    expect(asked).toBe("ThirdPerson");
+
+    const sender = {
+      locationId: t.location,
+      senderRef: "tp-s1",
+      contactRef: "c1",
+      addressRef: "a1",
+      cityRef: "city1",
+      phone: "+380501234567",
+    };
+    const save = (ref: string, name: string) =>
+      saveLocationThirdParty(t.db, owner(), { locationId: t.location, ref, name });
+    await saveLocationSender(t.db, owner(), sender);
+    await save("tp1", "ТОВ Платник");
+    expect(await getThirdParty(t.db, t.location)).toEqual({ ref: "tp1", name: "ТОВ Платник" });
+    const view = await getNpSettings(t.db, owner());
+    expect(view.locations.find((l) => l.locationId === t.location)!.thirdPartyName).toBe(
+      "ТОВ Платник",
+    );
+    // Той самий відправник третьої особи не скидає, інший скидає: вона з його кабінету.
+    await saveLocationSender(t.db, owner(), sender);
+    expect(await getThirdParty(t.db, t.location)).not.toBeNull();
+    await saveLocationSender(t.db, owner(), { ...sender, senderRef: "tp-s2" });
+    expect(await getThirdParty(t.db, t.location)).toBeNull();
+    await save("tp1", "ТОВ Платник");
+    await save("", "");
+    expect(await getThirdParty(t.db, t.location)).toBeNull();
+
+    await expect(
+      saveLocationThirdParty(t.db, t.users.production, {
+        locationId: t.location,
+        ref: "tp1",
+        name: "",
+      }),
+    ).rejects.toThrow(ForbiddenError);
   });
 
   it("відправник локації зберігається разом з назвами; погані дані відхиляються", async () => {

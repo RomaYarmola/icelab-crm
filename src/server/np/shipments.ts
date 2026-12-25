@@ -20,7 +20,7 @@ import { type AppUser, requirePermission } from "../guards";
 import { can, canAccessLocation } from "../permissions";
 import { loadBoxLineViews } from "../order-boxes";
 import { callNp, NpError } from "./client";
-import { getDefaultEmptyBoxKg } from "./settings";
+import { getDefaultEmptyBoxKg, getThirdParty, type NpThirdParty } from "./settings";
 import {
   boxLinesForShipment,
   boxSpec,
@@ -42,7 +42,7 @@ import {
  */
 
 const uuid = z.string().uuid();
-const PAYERS = ["Sender", "Recipient"] as const;
+const PAYERS = ["Sender", "Recipient", "ThirdPerson"] as const;
 export type NpPayerValue = (typeof PAYERS)[number];
 
 type CallApi = Parameters<typeof callNp>[2];
@@ -78,6 +78,8 @@ export type ShipmentCard = {
   };
   /** Хто платить за доставку з замовлення (D356): типовий вибір у блоці накладної. */
   payer: NpPayerValue;
+  /** Назва компанії-платника «Третя особа» для локації замовлення (D400); `null`: не задано. */
+  thirdPartyName: string | null;
   canWrite: boolean;
   canSeeMoney: boolean;
 };
@@ -240,6 +242,7 @@ export async function getShipmentCard(
       byVolume: params.byVolume,
     },
     payer: ctx.order.npPayer,
+    thirdPartyName: (await getThirdParty(db, ctx.order.locationId))?.name ?? null,
     canWrite: true,
     canSeeMoney,
   };
@@ -425,7 +428,26 @@ const inputSchema = z.object({
 
 export type ShipmentInput = z.input<typeof inputSchema>;
 
-function prepare(ctx: Context, payer: NpPayerValue) {
+/**
+ * Компанія, що платить за доставку замість сторін (D400). Для інших платників `null`; якщо обрано
+ * «Третя особа», а для локації її не задано, пояснюємо, де задати.
+ */
+async function thirdPartyFor(
+  db: AnyPgDatabase,
+  ctx: Context,
+  payer: NpPayerValue,
+): Promise<NpThirdParty | null> {
+  if (payer !== "ThirdPerson") return null;
+  const thirdParty = await getThirdParty(db, ctx.order.locationId);
+  if (!thirdParty) {
+    throw new ValidationError(
+      "Для цієї локації не задано третю особу, яка платить за доставку (екран «Нова Пошта»).",
+    );
+  }
+  return thirdParty;
+}
+
+function prepare(ctx: Context, payer: NpPayerValue, thirdParty: NpThirdParty | null) {
   const blockers = blockersFor(ctx);
   if (blockers.length > 0) throw new ValidationError(blockers[0]!);
   const params = paramsFor(ctx);
@@ -433,8 +455,11 @@ function prepare(ctx: Context, payer: NpPayerValue) {
   const address = ctx.address!;
   const common = {
     PayerType: payer,
-    // Одержувач-юрособа платить за доставку безготівкою (D357, Роман 17.12.2026).
-    PaymentMethod: payer === "Recipient" && recipientEdrpou(ctx) ? "NonCash" : "Cash",
+    ...(thirdParty ? { ThirdPerson: thirdParty.ref } : {}),
+    // Одержувач-юрособа платить за доставку безготівкою (D357, Роман 17.12.2026), третя особа
+    // завжди безготівкою за своїм договором (D400).
+    PaymentMethod:
+      thirdParty || (payer === "Recipient" && recipientEdrpou(ctx)) ? "NonCash" : "Cash",
     CargoType: "Cargo",
     Weight: String(Math.max(params.weightKg, 0.1)),
     ServiceType: npServiceType(ctx.order.npDeliveryKind),
@@ -465,7 +490,8 @@ export async function previewShipmentPrice(
   const ctx = await loadContext(db, data.orderId);
   assertCanWrite(actor, ctx.order.locationId);
   requirePermission(actor, "order_money", "read");
-  const { common } = prepare(ctx, data.payer ?? ctx.order.npPayer);
+  const payer = data.payer ?? ctx.order.npPayer;
+  const { common } = prepare(ctx, payer, await thirdPartyFor(db, ctx, payer));
   const result = await callNp<{ Cost?: number | string }>(
     db,
     {
@@ -514,12 +540,14 @@ export async function createShipment(
   if (ctx.shipment?.npRef && ctx.shipment.ttnNumber) {
     return { id: ctx.shipment.id, ttnNumber: ctx.shipment.ttnNumber, duplicate: true };
   }
-  const { params, common, address } = prepare(ctx, data.payer ?? ctx.order.npPayer);
+  const payer = data.payer ?? ctx.order.npPayer;
+  const thirdParty = await thirdPartyFor(db, ctx, payer);
+  const { params, common, address } = prepare(ctx, payer, thirdParty);
 
   const base = {
     orderId: ctx.order.id,
     locationId: ctx.order.locationId,
-    payer: data.payer ?? ctx.order.npPayer,
+    payer,
     recipientCityRef: address.npCityRef,
     recipientWarehouseRef: address.npWarehouseRef,
     weightKg: params.weightKg.toFixed(3),
