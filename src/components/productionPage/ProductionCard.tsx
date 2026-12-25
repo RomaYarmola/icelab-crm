@@ -61,6 +61,8 @@ export default function ProductionCard({
   actions,
 }: ProductionCardProps) {
   const packed = card.status === "packed";
+  // Усі бокси відскановано: велика кнопка зникає, повторний скан лишається в «⋯» (D399).
+  const allBoxesIssued = card.boxesIssued >= card.boxesNeeded;
   const toProduce = parseDecimal(card.kgToProduce);
   const sold = parseDecimal(card.kgSold);
   const boxes = describeBoxes(card);
@@ -74,7 +76,8 @@ export default function ProductionCard({
     card.deliveryMethod === "pickup"
       ? card.deliveryPlace
       : withoutMethodName(method, card.deliveryPlace);
-  const callHref = telHref(card.recipientPhone);
+  // Нова Пошта: з отримувачем зв'язується вона сама, кнопка дзвінка цеху не потрібна (D399).
+  const callHref = card.deliveryMethod === "np" ? null : telHref(card.recipientPhone);
   // Нова Пошта: посилка їде через відділення, маршрут до адреси отримувача не потрібен (D368).
   const routeQuery = card.deliveryMethod === "np" ? null : card.mapQuery;
 
@@ -157,6 +160,7 @@ export default function ProductionCard({
                 canWork={canWork}
                 canEdit={canEdit}
                 showMap
+                showScan={allBoxesIssued}
                 actions={actions}
               />
             )}
@@ -231,7 +235,7 @@ export default function ProductionCard({
           <Text variant="label">
             Бокси: {card.boxesIssued} з {card.boxesNeeded}
           </Text>
-          {!wall && canWork && !packed ? (
+          {!wall && canWork && !packed && !allBoxesIssued ? (
             <ButtonLink
               href={`/scan?order=${card.id}`}
               variant="outline"

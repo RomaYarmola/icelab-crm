@@ -28,6 +28,7 @@ import CabinetSenderPicker from "./CabinetSenderPicker";
 import EmptyWeightForm from "./EmptyWeightForm";
 import type { NpActions } from "./npTypes";
 import SenderForm from "./SenderForm";
+import ThirdPartyForm from "./ThirdPartyForm";
 import TrackAll from "./TrackAll";
 
 /** «посилка / посилки / посилок» для числа. */
@@ -302,6 +303,7 @@ export default function NpSettingsContent({
                     { label: "Контактна особа", value: location.contactName ?? "—" },
                     { label: "Телефон", value: location.phone ?? "—" },
                     { label: "Відправляємо з", value: location.addressName ?? "—" },
+                    { label: "Платник «Третя особа»", value: location.thirdPartyName ?? "—" },
                   ]}
                 />
               ) : (
@@ -328,6 +330,20 @@ export default function NpSettingsContent({
                   actions={actions}
                 />
               </ModalButton>
+              {location.isConfigured ? (
+                <ModalButton
+                  label={location.thirdPartyName ? "Змінити третю особу" : "Задати третю особу"}
+                  title={`Третя особа · ${location.name}`}
+                  buttonVariant="outline"
+                  icon={<PencilIcon className="size-4" />}
+                >
+                  <ThirdPartyForm
+                    locationId={location.locationId}
+                    currentName={location.thirdPartyName}
+                    actions={actions}
+                  />
+                </ModalButton>
+              ) : null}
             </Card>
           ))}
         </ul>

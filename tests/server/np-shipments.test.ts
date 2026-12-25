@@ -12,7 +12,7 @@ import {
 } from "@/db/schema";
 import { ForbiddenError } from "@/server/guards";
 import { NpError } from "@/server/np/client";
-import { saveLocationSender } from "@/server/np/settings";
+import { saveLocationSender, saveLocationThirdParty } from "@/server/np/settings";
 import {
   createShipment,
   deleteShipment,
@@ -363,6 +363,48 @@ describe("накладні Нової Пошти із замовлення (B10,
       "Recipient",
     );
     expect((await getOrder(t.db, owner(), orderId))!.npPayer).toBe("Sender");
+  });
+
+  it("третя особа: без неї ТТН не створюється, з нею йде її посилання й безготівка (D400)", async () => {
+    await updateOrder(t.db, owner(), orderId, { npPayer: "ThirdPerson" });
+    const missing = fakeNp(HAPPY);
+    await expect(createShipment(t.db, owner(), { orderId }, missing.api)).rejects.toThrow(
+      "не задано третю особу",
+    );
+    expect(missing.calls).toHaveLength(0);
+    expect(await t.db.select().from(shipments)).toHaveLength(0);
+
+    await saveLocationThirdParty(t.db, owner(), {
+      locationId: t.location,
+      ref: "third-1",
+      name: "ТОВ Платник",
+    });
+    expect(await getShipmentCard(t.db, owner(), orderId)).toMatchObject({
+      payer: "ThirdPerson",
+      thirdPartyName: "ТОВ Платник",
+    });
+    const np = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    expect(np.calls.find((c) => c.method === "InternetDocument/save")!.props).toMatchObject({
+      PayerType: "ThirdPerson",
+      ThirdPerson: "third-1",
+      PaymentMethod: "NonCash",
+    });
+    // Одержувач лишається приватною особою.
+    expect(np.calls.find((c) => c.method === "Counterparty/save")!.props.CounterpartyType).toBe(
+      "PrivatePerson",
+    );
+    const [row] = await t.db.select().from(shipments).where(eq(shipments.orderId, orderId));
+    expect(row!.payer).toBe("ThirdPerson");
+
+    // Інший платник: третьої особи в накладній немає, навіть коли її задано.
+    await t.db.delete(shipments);
+    const usual = fakeNp(HAPPY);
+    await createShipment(t.db, owner(), { orderId, payer: "Recipient" }, usual.api);
+    const doc = usual.calls.find((c) => c.method === "InternetDocument/save")!.props;
+    expect(doc.PaymentMethod).toBe("Cash");
+    expect(doc).not.toHaveProperty("ThirdPerson");
+    await saveLocationThirdParty(t.db, owner(), { locationId: t.location, ref: "", name: "" });
   });
 
   it("платник лише для Нової Пошти: зі зміною способу доставки повертається одержувач (D356)", async () => {

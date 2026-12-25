@@ -117,6 +117,7 @@ const priceSourceLabel = (source: OrderPricing["source"]) =>
 const NP_PAYER_OPTIONS = [
   { value: "Recipient", label: NP_PAYER_LABELS.Recipient },
   { value: "Sender", label: NP_PAYER_LABELS.Sender },
+  { value: "ThirdPerson", label: NP_PAYER_LABELS.ThirdPerson },
 ];
 
 /** Наші бокси «в оренду» з рядків тари: вид і кількість, по рядку на вид (D363). */
@@ -964,7 +965,11 @@ export default function OrderForm({
             options={NP_PAYER_OPTIONS}
             value={values.npPayer}
             onChange={(event) => set("npPayer", event.target.value)}
-            hint="Зазвичай одержувач. З цим платником створюється ТТН, і на «ТТН на день» теж."
+            hint={
+              values.npPayer === "ThirdPerson"
+                ? "Платить компанія, вибрана для локації на екрані «Нова Пошта», безготівкою."
+                : "Зазвичай одержувач. З цим платником створюється ТТН, і на «ТТН на день» теж."
+            }
           />
         ) : null}
         {isNp && !addressId && needsNpAddress ? (

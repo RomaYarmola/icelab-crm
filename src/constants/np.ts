@@ -17,6 +17,7 @@ export type ShipmentStatus = keyof typeof SHIPMENT_STATUS_LABELS;
 export const NP_PAYER_LABELS = {
   Sender: "Відправник",
   Recipient: "Одержувач",
+  ThirdPerson: "Третя особа",
 } as const;
 
 /** Скільки викликів Нової Пошти й коли очищаємо журнал викликів: 90 днів (ТЗ §8.7). */

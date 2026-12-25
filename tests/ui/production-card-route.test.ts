@@ -70,7 +70,7 @@ describe("кнопка «Маршрут» на картці цеху (D368)", ()
     expect(html).toContain("Маршрут");
   });
 
-  it("для Нової Пошти лише «Подзвонити»", () => {
+  it("для Нової Пошти немає ні «Маршруту», ні «Подзвонити»; телефон лишається (D399)", () => {
     const html = render(
       card({
         deliveryMethod: "np",
@@ -78,7 +78,28 @@ describe("кнопка «Маршрут» на картці цеху (D368)", ()
         mapQuery: "Нова Пошта відділення №12, Житомир",
       }),
     );
-    expect(html).toContain("Подзвонити");
+    expect(html).not.toContain("Подзвонити");
     expect(html).not.toContain("Маршрут");
+    expect(html).toContain("+38 067 412 41 88");
+  });
+});
+
+describe("«Сканувати бокси» на картці цеху (D399)", () => {
+  /** Де саме лежить посилання на сканер: у меню «⋯» чи окремою кнопкою. */
+  const places = (html: string) =>
+    [...html.matchAll(/<a [^>]*href="\/scan\?order=[^>]*>/g)].map(([tag]) =>
+      tag.includes('role="menuitem"') ? "меню" : "кнопка",
+    );
+
+  it("велика кнопка, доки відскановано не всі бокси; після останнього лише пункт у «⋯»", () => {
+    expect(places(render(card({ boxesNeeded: 2, boxesIssued: 0 })))).toEqual(["кнопка"]);
+    expect(places(render(card({ boxesNeeded: 2, boxesIssued: 1 })))).toEqual(["кнопка"]);
+    const done = render(card({ boxesNeeded: 2, boxesIssued: 2 }));
+    expect(places(done)).toEqual(["меню"]);
+    expect(done).toContain("Бокси: 2 з 2");
+  });
+
+  it("замовлення без наших боксів сканера не має ніде", () => {
+    expect(places(render(card({ boxesNeeded: 0, boxesIssued: 0 })))).toEqual([]);
   });
 });
