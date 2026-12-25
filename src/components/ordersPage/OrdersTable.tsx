@@ -9,8 +9,8 @@ import { formatIsoDate, todayIso } from "@/utils/isoDate";
 import { dayLabel } from "@/utils/productionView";
 import { parseDecimal } from "@/utils/orderMath";
 import { pluralUk } from "@/utils/plural";
-import StatusChip from "../shared/chips/StatusChip";
 import OrderMoneyMark from "./OrderMoneyMark";
+import OrderStatusChips from "./OrderStatusChips";
 import Tag from "../shared/chips/Tag";
 import DataTable, { type TableColumn, type TableGroup } from "../shared/table/DataTable";
 
@@ -131,7 +131,7 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
       widthClassName: "w-48",
       cell: (order) => (
         <span className="flex flex-col items-start gap-1 whitespace-normal">
-          <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />
+          <OrderStatusChips order={order} />
           {showMoney ? <OrderMoneyMark order={order} /> : null}
         </span>
       ),

@@ -3,8 +3,8 @@ import type { OrderListItem } from "@/server/order-views";
 import { formatMoney, formatNumber } from "@/utils/formatNumber";
 import { parseDecimal } from "@/utils/orderMath";
 import { getCardClassName } from "../shared/cards/cardStyles";
-import StatusChip from "../shared/chips/StatusChip";
 import OrderMoneyMark from "./OrderMoneyMark";
+import OrderStatusChips from "./OrderStatusChips";
 
 /**
  * Замовлення дня таблицею на телефоні (D346), як `.mtbl` у прототипі: у білій картці рядок на
@@ -24,12 +24,8 @@ export default function OrdersMobileTable({ orders }: { orders: OrderListItem[] 
               {formatNumber(parseDecimal(order.kgSold))}
               <small className="ml-0.5 text-small font-semibold text-grey-muted">кг</small>
             </span>
-            <span className="flex min-w-0 items-center gap-2">
-              <StatusChip
-                status={order.status}
-                deliveryMethod={order.deliveryMethod}
-                className="shrink-0"
-              />
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+              <OrderStatusChips order={order} />
               <small className="truncate text-small text-grey-muted">
                 {[order.clientCode, order.iceTypeName].filter(Boolean).join(" · ")}
               </small>
