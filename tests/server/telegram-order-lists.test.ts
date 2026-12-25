@@ -86,15 +86,18 @@ describe("списки всіх замовлень дня за кнопкою в
     commands.length = 0;
   });
 
-  it("на сьогодні: статус кожного, підсумок, чернетки числом; міста окремо, сума й оплата", async () => {
+  it("на сьогодні: статус кожного, підсумок, чернетки числом; міста окремо", async () => {
     await say(1, ALL_TODAY_BUTTON);
     expect(sent).toHaveLength(2);
     const [kyiv, lviv] = sent.map((item) => item.text) as [string, string];
     const blocks = kyiv.replace(/\u00a0/g, " ").split("\n\n");
     expect(blocks[0]).toBe("Замовлення на сьогодні, 02.09.2034, Київ");
     expect(blocks[1]).toContain("1. ⏳ Підтверджено · Кафе Тест · 11 кг · 09:00 · Власна доставка");
-    expect(blocks[1]).toMatch(/\n📞 не вказано · 💵 825([.,]00)? ₴, ФОП$/);
+    // Безготівкове: ні суми, ні способу оплати (D407).
+    expect(blocks[1]).toMatch(/\n📞 не вказано$/);
     expect(blocks[2]).toContain("2. 📦 Запаковано · Кафе Тест · 12 кг · 10:00 · Нова Пошта");
+    // Нова Пошта: один рядок, без телефону й грошей.
+    expect(blocks[2]).not.toMatch(/\n|📞|💵|₴/);
     expect(blocks[3]).toContain("3. ✅ Видано · Кафе Тест · 13 кг · 11:00 · самовивіз\n");
     expect(blocks[4]).toContain("4. ✅ Видано · Кафе Тест · 14 кг · 12:00 · самовивіз\n");
     expect(kyiv).toContain("Разом: 4 замовл., 50 кг.\nВиконано: 2 з 4.\nЧекають підтвердження: 1.");
@@ -112,6 +115,24 @@ describe("списки всіх замовлень дня за кнопкою в
     await make("packed", { ...base, timeWindow: "10:00", kgSold: 20, paymentKind: "cash" });
     await make("shipped", { ...base, timeWindow: "11:00", kgSold: 30, paymentKind: "cash" });
     await make("packed", { ...base, timeWindow: "12:00", kgSold: 40, paymentKind: "fop" });
+    await make("packed", { ...base, timeWindow: "13:00", kgSold: 10, paymentKind: "cash" });
+    await make("packed", {
+      ...base,
+      timeWindow: "14:00",
+      kgSold: 10,
+      paymentKind: "cash",
+      deliveryMethod: "np",
+      recipientPhone: "+380670000009",
+    });
+    const [full] = await t.db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.orderDate, day), eq(orders.timeWindow, "13:00")));
+    await recordCashEntry(t.db, t.users.owner, {
+      orderId: full!.id,
+      amount: "750",
+      receivedBy: "Тест",
+    });
     const [partly] = await t.db
       .select()
       .from(orders)
@@ -130,10 +151,13 @@ describe("списки всіх замовлень дня за кнопкою в
     );
     expect(sent).toHaveLength(1);
     const blocks = sent[0]!.text.replace(/\u00a0/g, " ").split("\n\n");
-    expect(blocks[1]).toMatch(/750([.,]00)? ₴, готівка: взяти 750([.,]00)? ₴$/);
-    expect(blocks[2]).toMatch(/1 500([.,]00)? ₴, готівка: взяти 1 000([.,]00)? ₴$/);
-    expect(blocks[3]).toMatch(/2 250([.,]00)? ₴, готівка: ще не внесено 2 250([.,]00)? ₴$/);
-    expect(blocks[4]).toMatch(/3 000([.,]00)? ₴, ФОП$/);
+    expect(blocks[1]).toMatch(/💵 готівка: взяти 750([.,]00)? ₴$/);
+    expect(blocks[2]).toMatch(/💵 готівка: взяти 1 000([.,]00)? ₴$/);
+    expect(blocks[3]).toMatch(/💵 готівка: ще не внесено 2 250([.,]00)? ₴$/);
+    expect(blocks[4]).not.toMatch(/💵|₴|ФОП/);
+    expect(blocks[5]).toMatch(/💵 готівка: уже внесено$/);
+    expect(blocks[6]).toContain("Нова Пошта");
+    expect(blocks[6]).not.toMatch(/📞|💵|₴|\+380/);
   });
 
   it("на завтра: без статусів, кнопкою чи командою", async () => {
@@ -209,8 +233,8 @@ describe("списки всіх замовлень дня за кнопкою в
     );
     await t.db.delete(clientContacts);
     const blocks = sent[0]!.text.split("\n\n");
-    expect(blocks[1]).toContain("📞 +380670000009 ·");
-    expect(blocks[2]).toContain("📞 +380670000001 (контакт клієнта) ·");
+    expect(blocks[1]).toMatch(/📞 \+380670000009$/);
+    expect(blocks[2]).toMatch(/📞 \+380670000001 \(контакт клієнта\)$/);
   });
 
   it("перенос рядка в імені клієнта не розриває рядок списку", () => {
