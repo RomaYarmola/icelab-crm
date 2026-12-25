@@ -3,11 +3,13 @@
 import { useActionState } from "react";
 import { INITIAL_FORM_STATE } from "@/utils/formState";
 import type { FormAction } from "../clientsPage/clientActions";
+import IconButton from "../shared/buttons/IconButton";
 import MainButton from "../shared/buttons/MainButton";
 import CustomizedInput from "../shared/customizedInput/CustomizedInput";
 import Disclosure from "../shared/disclosure/Disclosure";
 import Form from "../shared/form/Form";
 import FormMessage from "../shared/form/FormMessage";
+import TickIcon from "../shared/icons/TickIcon";
 
 interface OrderTransitionFormProps {
   orderId: string;
@@ -28,6 +30,8 @@ interface OrderTransitionFormProps {
   fullWidth?: boolean;
   /** Без розкривного блоку навіть з приміткою: форма вже у вікні з меню «⋯» (D343). */
   isBare?: boolean;
+  /** Кругла галочка 44 px, підпис лише для читалок і підказки (картка цеху на телефоні, D404). */
+  isIcon?: boolean;
 }
 
 /**
@@ -45,11 +49,12 @@ export default function OrderTransitionForm({
   size = "md",
   fullWidth = true,
   isBare = false,
+  isIcon = false,
 }: OrderTransitionFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_FORM_STATE);
 
   const form = (
-    <Form action={formAction}>
+    <Form action={formAction} className={isIcon ? "w-auto" : undefined}>
       <input type="hidden" name="id" value={orderId} />
       <input type="hidden" name="to" value={to} />
       {needsNote ? (
@@ -61,17 +66,29 @@ export default function OrderTransitionForm({
           required
         />
       ) : null}
-      <FormMessage state={state} />
-      <MainButton
-        type="submit"
-        variant={variant}
-        size={size}
-        fullWidth={fullWidth}
-        isLoading={isPending}
-        loadingText="Зберігаємо…"
-      >
-        {label}
-      </MainButton>
+      <FormMessage state={state} isToast={isIcon} />
+      {isIcon ? (
+        <IconButton
+          type="submit"
+          variant={variant}
+          label={label}
+          title={label}
+          isLoading={isPending}
+        >
+          <TickIcon className="size-5" />
+        </IconButton>
+      ) : (
+        <MainButton
+          type="submit"
+          variant={variant}
+          size={size}
+          fullWidth={fullWidth}
+          isLoading={isPending}
+          loadingText="Зберігаємо…"
+        >
+          {label}
+        </MainButton>
+      )}
     </Form>
   );
 

@@ -56,7 +56,14 @@ function card(
 }
 
 const CARDS: ProductionCard[] = [
-  card({ id: "o1", number: 3475, status: "confirmed", isNew: true, timeWindow: "09:00-11:00" }),
+  card({
+    id: "o1",
+    number: 3475,
+    status: "confirmed",
+    isNew: true,
+    timeWindow: "09:00-11:00",
+    settled: "full",
+  }),
   card({
     id: "o2",
     number: 3474,

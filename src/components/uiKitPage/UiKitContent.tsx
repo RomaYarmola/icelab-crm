@@ -20,6 +20,7 @@ import BoxIcon from "../shared/icons/BoxIcon";
 import CloseIcon from "../shared/icons/CloseIcon";
 import MoreIcon from "../shared/icons/MoreIcon";
 import OrdersIcon from "../shared/icons/OrdersIcon";
+import TickIcon from "../shared/icons/TickIcon";
 import BackLink from "../shared/links/BackLink";
 import MainLink from "../shared/links/MainLink";
 import Loader from "../shared/loader/Loader";
@@ -169,6 +170,9 @@ export default function UiKitContent() {
           <div className="flex items-center gap-2">
             <IconButton label="Ще" variant="outline">
               <MoreIcon className="size-5" />
+            </IconButton>
+            <IconButton label="Запаковано" variant="fill">
+              <TickIcon className="size-5" />
             </IconButton>
             <IconButton label="Закрити" variant="soft">
               <CloseIcon className="size-5" />
