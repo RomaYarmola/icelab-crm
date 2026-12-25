@@ -1,6 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
 import { orderStatusLabel } from "@/constants/constants";
-import { PAYMENT_KIND_INLINE_LABELS } from "@/constants/orders";
 import { locations } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatMoney } from "@/utils/formatNumber";
@@ -20,10 +19,11 @@ import {
 } from "./tomorrow-list";
 
 /**
- * Списки замовлень дня за кнопкою в особистому чаті (D401): усі або лише власна доставка, з телефоном,
- * сумою й готівкою, яку ще треба взяти (водій на виробництві може сам віддати самовивіз), на сьогодні
- * ще й зі статусами. Дані беремо з бази в мить натискання. Старший локації, виробництво й водій
- * бачать свою локацію, решта всі, кожне місто окремим повідомленням.
+ * Списки замовлень дня за кнопкою в особистому чаті (D401): усі або лише власна доставка. Для
+ * самовивозу й власної доставки з телефоном і готівкою, яку ще треба взяти (водій на виробництві може
+ * сам віддати самовивіз), для Нової Пошти без них (D407), на сьогодні ще й зі статусами. Дані
+ * беремо з бази в мить натискання. Старший локації, виробництво й водій бачать свою локацію, решта
+ * всі, кожне місто окремим повідомленням.
  */
 
 /** Межа Telegram 4096 символів; лишаємо запас. */
@@ -54,13 +54,13 @@ export type ListOrder = DayOrder & {
 async function withDetails(db: AnyPgDatabase, rows: DayOrder[]): Promise<ListOrder[]> {
   const phones = await loadClientPhones(
     db,
-    rows.filter((row) => !row.recipientPhone).map((row) => row.clientId),
+    rows.filter((row) => meetsClient(row) && !row.recipientPhone).map((row) => row.clientId),
   );
   const result: ListOrder[] = [];
   for (const row of rows) {
     const clientPhone = row.recipientPhone ? null : (phones.get(row.clientId)?.phone ?? null);
     let cashDue = 0;
-    if (row.paymentKind === "cash") {
+    if (row.paymentKind === "cash" && meetsClient(row)) {
       const summary = await loadCashSummary(db, row);
       if (!summary.paid && summary.remaining > 0) cashDue = Number(kopecksToUah(summary.remaining));
     }
@@ -74,16 +74,28 @@ async function withDetails(db: AnyPgDatabase, rows: DayOrder[]): Promise<ListOrd
   return result;
 }
 
-/** «875 ₴, готівка: взяти 875 ₴». Спосіб оплати поруч із сумою, щоб не взяти готівку за безготівкове. */
-function moneyText(row: ListOrder): string {
-  const total = Number(row.total);
-  const text = `${formatMoney(total)}, ${row.paymentKind === "unknown" || !row.paymentKind ? "оплату не вказано" : PAYMENT_KIND_INLINE_LABELS[row.paymentKind]}`;
-  if (row.paymentKind !== "cash" || total <= 0) return text;
-  if (row.cashDue === 0) return `${text}: уже внесено`;
-  return `${text}: ${isDone(row.status) ? "ще не внесено" : "взяти"} ${formatMoney(row.cashDue)}`;
+/** Клієнта зустрічаємо самі: для Нової Пошти ні телефон, ні гроші в списку не потрібні (D407). */
+const meetsClient = (row: DayOrder) =>
+  row.deliveryMethod === "pickup" || row.deliveryMethod === "our_delivery";
+
+/** «готівка: взяти 875 ₴»; сума лише коли готівку ще треба прийняти, інша оплата без рядка (D407). */
+function cashText(row: ListOrder): string | null {
+  if (row.paymentKind !== "cash" || Number(row.total) <= 0) return null;
+  if (row.cashDue === 0) return "готівка: уже внесено";
+  return `готівка: ${isDone(row.status) ? "ще не внесено" : "взяти"} ${formatMoney(row.cashDue)}`;
 }
 
-/** Список: замовлення двома рядками, між ними порожній. На сьогодні першим стоїть статус. */
+/** Другий рядок замовлення: телефон і готівка. `null`, коли показувати нічого. */
+function detailsText(row: ListOrder): string | null {
+  if (!meetsClient(row)) return null;
+  const phone = row.phone
+    ? `📞 ${row.phone}${row.isClientPhone ? " (контакт клієнта)" : ""}`
+    : "📞 не вказано";
+  const cash = cashText(row);
+  return cash ? `${phone} · 💵 ${cash}` : phone;
+}
+
+/** Список: замовлення одним чи двома рядками, між ними порожній. На сьогодні першим стоїть статус. */
 export function formatOrderList(
   day: BotDay,
   scope: ListScope,
@@ -99,14 +111,13 @@ export function formatOrderList(
       isDone(row.status) ? "shipped" : row.status,
       row.deliveryMethod,
     );
-    const phone = row.phone
-      ? `📞 ${row.phone}${row.isClientPhone ? " (контакт клієнта)" : ""}`
-      : "📞 не вказано";
     blocks.push(
       [
         `${index + 1}. ${day === "today" ? `${statusIcon(row.status)} ${status} · ` : ""}${dayOrderText(row)}`,
-        `${phone} · 💵 ${moneyText(row)}`,
-      ].join("\n"),
+        detailsText(row),
+      ]
+        .filter(Boolean)
+        .join("\n"),
     );
   });
   const summary: string[] = [];
