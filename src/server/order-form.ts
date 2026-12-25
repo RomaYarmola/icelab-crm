@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { ADDRESS_KIND_LABELS } from "@/constants/clients";
-import { clientAddresses, clientContacts, clientOwnBoxes, clients, orders } from "@/db/schema";
+import { clientAddresses, clientOwnBoxes, clients, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate, todayIso } from "@/utils/isoDate";
+import { loadClientContact } from "./client-phones";
 import { type ClientListItem } from "./client-views";
 import { listClients } from "./clients";
 import { parseInput, ValidationError } from "./errors";
@@ -96,23 +97,7 @@ export async function getClientContactOption(
 ): Promise<ClientContactOption | null> {
   requireOrderEditor(actor);
   const id = parseInput(uuid, clientId);
-  const [client] = await db
-    .select({ name: clients.name })
-    .from(clients)
-    .where(eq(clients.id, id))
-    .limit(1);
-  if (!client) return null;
-  const [contact] = await db
-    .select({ name: clientContacts.name, phone: clientContacts.phone })
-    .from(clientContacts)
-    .where(eq(clientContacts.clientId, id))
-    .orderBy(
-      sql`${clientContacts.phone} is null`,
-      desc(clientContacts.isPrimary),
-      asc(clientContacts.createdAt),
-    )
-    .limit(1);
-  return { name: contact?.name || client.name, phone: contact?.phone ?? null };
+  return loadClientContact(db, id);
 }
 
 export type ClientAddressOption = {
@@ -127,6 +112,8 @@ export type ClientAddressOption = {
   recipientEdrpou: string | null;
   /** Вид адреси: для Нової Пошти форма показує лише відповідні (відділення чи кур'єр). */
   kind: string;
+  /** Відділення з довідника: форма впізнає за ним те, що вибрав бот (D403). */
+  npWarehouseRef?: string | null;
 };
 
 /** Адреси клієнта для вибору в замовленні: вид і текст одним рядком, адреса за замовчуванням першою. */
@@ -158,6 +145,7 @@ export async function listClientAddressOptions(
       recipientCompany: row.recipientCompany,
       recipientEdrpou: row.recipientEdrpou,
       kind: row.kind,
+      npWarehouseRef: row.npWarehouseRef,
     };
   });
 }

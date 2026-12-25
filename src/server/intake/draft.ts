@@ -6,9 +6,12 @@ import type { AnyPgDatabase } from "@/db/types";
 import { normalizeClientCode } from "@/utils/clientCode";
 import { formatIsoDate, isIsoDate } from "@/utils/isoDate";
 import { normalizePhone } from "@/utils/phone";
+import { loadClientContact } from "../client-phones";
 import { MAX_ICE_LINES } from "../order-ice";
 import type { CreateOrderInput } from "../orders";
 import { pickSavedAddress, placeIsOnlyLabel } from "./saved-address";
+import type { WarehousePick } from "./draft-warehouse";
+import { chooseWarehouse, saysWarehouseUnclear } from "./np-warehouse";
 import type { ParseResult } from "./schema";
 
 /**
@@ -70,6 +73,10 @@ export type DraftBuild = {
   /** Клієнт, якого впізнано в самому повідомленні; `null`, якщо не впізнано. */
   recognizedClientId: string | null;
   unclear: string[];
+  /** Відділення з довідника Нової Пошти; у картку клієнта воно йде після «Підтвердити» (D403). */
+  npWarehouse: WarehousePick | null;
+  /** Отримувача в тексті не названо: у чернетці контакт клієнта. */
+  recipientIsContact: boolean;
 };
 
 /** Клієнт чернетки, яку оновлює змінене повідомлення. */
@@ -303,6 +310,8 @@ const MISSING_SUBJECTS = {
   ice: "(?:тип|вид)\\s+льоду",
   date: "дат[ауи](?:\\s+(?:замовлення|доставки))?",
   delivery: "спос[іо]бу?\\s+доставки",
+  warehouse:
+    "(?:(?:міст[оа]|номера?)(?:\\s+(?:та|і|й)\\s+номера?)?\\s+)?(?:відділення|міст[оа])(?:\\s+нової\\s+пошти)?",
   payment: "(?:(?:спос[іо]бу?|тип|вид)\\s+(?:оплати|розрахунку)|оплат[ауи])",
 };
 
@@ -537,6 +546,36 @@ export async function buildDraft(
     }
   }
 
+  // Відділення Нової Пошти за містом і номером: з довідника, а не текстом (D403).
+  const warehouse =
+    deliveryMethod === "np"
+      ? await chooseWarehouse(db, parsed.delivery, resolved, recipientPhone)
+      : null;
+  let recipientName = clip(parsed.delivery.recipient_name, 100);
+  let recipientIsContact = false;
+  if (warehouse?.note) {
+    drop("warehouse");
+    unclear.push(warehouse.note);
+  }
+  if (warehouse?.pick) {
+    const { number, text } = warehouse.pick;
+    const others = unclear.filter((line) => !saysWarehouseUnclear(line, number));
+    unclear.splice(0, unclear.length, ...others);
+    drop("warehouse");
+    deliveryText = text;
+    if (warehouse.addressId) addressId = warehouse.addressId;
+    else if (resolved && !recipientPhone) {
+      // Нове відділення без отримувача в тексті: найчастіше це сам клієнт, як і для разової адреси.
+      const contact = recipientName ? null : await loadClientContact(db, resolved);
+      if (contact?.phone) {
+        recipientName = clip(contact.name, 100);
+        recipientPhone = contact.phone;
+        recipientIsContact = true;
+        unclear.push(`Отримувача не названо: підставлено контакт клієнта (${contact.name}).`);
+      } else unclear.push("Не вказано телефон отримувача для Нової Пошти.");
+    }
+  }
+
   // Постійний клієнт платить однаково: коли оплату не названо, беремо звичну (D293).
   let paymentKind: NonNullable<CreateOrderInput["paymentKind"]> = "unknown";
   if (parsed.payment_hint) paymentKind = PAYMENT_KINDS[parsed.payment_hint];
@@ -567,7 +606,7 @@ export async function buildDraft(
     ...(addressId ? { addressId } : {}),
     deliveryText: clip(deliveryText, 500),
     timeWindow: clip(parsed.delivery.time_window, 50),
-    recipientName: clip(parsed.delivery.recipient_name, 100),
+    recipientName,
     recipientPhone,
     boxTypeId,
     boxCount: parsed.box.count ?? 0,
@@ -605,5 +644,13 @@ export async function buildDraft(
     : null;
   // Першим пунктом: це важливіше за решту неясного.
   if (scheduled) unclear.unshift(scheduled);
-  return { input, clientId, isPlaceholder, recognizedClientId: recognized, unclear };
+  return {
+    input,
+    clientId,
+    isPlaceholder,
+    recognizedClientId: recognized,
+    unclear,
+    npWarehouse: warehouse?.pick ?? null,
+    recipientIsContact,
+  };
 }

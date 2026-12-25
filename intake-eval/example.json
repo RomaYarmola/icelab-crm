@@ -78,5 +78,14 @@
     "expected": {
       "delivery_method": "np"
     }
+  },
+  {
+    "text": "Кафе Тест 30 кг, відправка в Вінницю на 20 відділення",
+    "location": "lviv",
+    "today": "2026-12-15",
+    "expected": {
+      "kg_sold": 30,
+      "delivery_method": "np"
+    }
   }
 ]

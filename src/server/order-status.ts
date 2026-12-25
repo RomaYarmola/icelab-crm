@@ -6,6 +6,8 @@ import type { AnyPgDatabase } from "@/db/types";
 import { parseDecimal } from "@/utils/orderMath";
 import { settlePayment } from "./cash-settlement";
 import { ValidationError } from "./errors";
+import { draftWarehouse } from "./intake/draft-warehouse";
+import { saveWarehouseAddress } from "./intake/np-warehouse";
 import { ForbiddenError, type AppUser, requirePermission } from "./guards";
 import { iceItemTitle, loadOrderIceLines } from "./order-ice";
 import { checkTransition, isReadyToClose, STATUS_TIMESTAMP_COLUMN } from "./order-rules";
@@ -121,7 +123,13 @@ export async function transitionOrder(
           }
           // Чернетка Нової Пошти з бота чи сайту (№10, D260): без адреси й телефону +380 не підтверджується.
           if (current.deliveryMethod === "np" && current.draftPayload != null) {
-            if (!current.addressId) {
+            // Відділення, яке бот знайшов у довіднику, стає адресою клієнта лише тепер (D403).
+            const warehouse = draftWarehouse(current);
+            if (warehouse && isUaPhone(current.recipientPhone)) {
+              set.addressId = await saveWarehouseAddress(tx, actor, current, warehouse);
+              set.deliveryText = null;
+            }
+            if (!current.addressId && !warehouse) {
               throw new ValidationError(
                 "Оберіть адресу Нової Пошти («Змінити замовлення»), перш ніж підтвердити.",
               );

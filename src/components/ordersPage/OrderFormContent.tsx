@@ -24,6 +24,8 @@ interface OrderFormContentProps {
   newClientHref?: string;
   /** Повідомлення над формою (наприклад, після створення клієнта з чернетки). */
   notice?: string;
+  /** Відділення Нової Пошти, яке бот вибрав за заявкою (D403). */
+  draftWarehouse?: { warehouseRef: string; text: string } | null;
   policy?: EditPolicy;
   currentPrice?: string | null;
   /** Для зміни: записані ціни інших видів льоду (D269). */

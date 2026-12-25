@@ -17,6 +17,7 @@ import { clientFromText } from "./client-code";
 import { buildDraft, type DraftBuild, loadPreviousClient } from "./draft";
 import { patchFromEdit } from "./edit";
 import { reconcileIceType } from "./ice-from-text";
+import { reconcileWarehouse } from "./np-warehouse";
 import { buildClaudeRequest, kyivDay, loadClientLines, loadDictionaries } from "./prompt";
 import { checkParseResult, type ParseResult } from "./schema";
 
@@ -269,7 +270,10 @@ export async function processIntakeMessage(
         if (!check?.success) throw new ClaudeError("Claude повернув некоректні поля.");
         // Тип льоду, названий у тексті, сильніший за помилку моделі (D304).
         parsed = {
-          ...reconcileIceType(message.text, check.data, dictionaries.iceTypes),
+          ...reconcileWarehouse(
+            message.text,
+            reconcileIceType(message.text, check.data, dictionaries.iceTypes),
+          ),
           client: await clientFromText(txDb, message.text, check.data.client),
         };
       } catch (error) {
@@ -316,9 +320,10 @@ export async function processIntakeMessage(
         order: {
           clientId: existing.clientId,
           deliveryMethod: existing.deliveryMethod,
-          hasAddress: existing.addressId !== null,
           isPlaceholder: previous?.draftClientId === null,
           botAddressId: (existing.draftPayload as { addressId?: string | null } | null)?.addressId,
+          addressId: existing.addressId,
+          recipientPhone: existing.recipientPhone,
         },
         others,
       });
@@ -330,6 +335,7 @@ export async function processIntakeMessage(
       isPlaceholder: draft.isPlaceholder,
       // Збережена адреса, яку бот узяв за назвою з тексту (D305).
       addressId: draft.input.addressId ?? null,
+      npWarehouse: draft.npWarehouse,
       // Кого повідомлення назвало востаннє: розбір без упізнаного клієнта цього не стирає.
       namedClientId: draft.recognizedClientId ?? previous?.namedClientId ?? null,
     };
@@ -430,6 +436,8 @@ export async function processIntakeMessage(
                   parsed,
                   unclear: extra.unclear,
                   isPlaceholder: extra.isPlaceholder,
+                  addressId: extra.input.addressId ?? null,
+                  npWarehouse: extra.npWarehouse,
                   siblingOf: orderId,
                 },
               })

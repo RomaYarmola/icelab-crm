@@ -56,7 +56,9 @@ type Context = {
   order: {
     clientId: string;
     deliveryMethod: string;
-    hasAddress: boolean;
+    /** Збережена адреса, вибрана в чернетці. */
+    addressId: string | null;
+    recipientPhone: string | null;
     isPlaceholder: boolean;
     /** Адреса, яку бот узяв за назвою з тексту минулого разу (D305): її повторний збіг не затирає вибір менеджера. */
     botAddressId?: string | null;
@@ -101,13 +103,41 @@ export function patchFromEdit({ before, after, order, others }: Context): {
     addressId: next.clientId === order.clientId ? undefined : null,
   };
   for (const key of PLAIN_FIELDS) if (differs(key)) patch[key] = next[key];
+  const toNp = next.deliveryMethod === "np";
+  /** Адресу Нової Пошти в чернетку поставив бот: менеджер її не міняв (D403). */
+  const botNpAddress =
+    prev?.deliveryMethod === "np" &&
+    order.addressId !== null &&
+    order.addressId === (order.botAddressId ?? null);
   // Адреса, названа в тексті за назвою з картки клієнта (D305), міняється разом із повідомленням.
   if (
+    !toNp &&
     next.clientId === order.clientId &&
     next.addressId !== undefined &&
     next.addressId !== (order.botAddressId ?? null)
   ) {
     patch.addressId = next.addressId;
+  }
+  if (next.clientId === order.clientId) {
+    const free = order.addressId === null || botNpAddress;
+    if (toNp && next.addressId && free && next.addressId !== order.addressId) {
+      patch.addressId = next.addressId;
+      patch.deliveryText = next.deliveryText;
+    } else if (botNpAddress && !next.addressId) patch.addressId = null;
+  }
+  // Контакт клієнта замість неназваного отримувача не затирає того, кого вписав менеджер (D403).
+  const fromContact =
+    after.draft.recipientIsContact ||
+    (before?.draft.recipientIsContact === true && !next.recipientPhone);
+  const recipientKept = !botNpAddress && order.recipientPhone !== (prev?.recipientPhone ?? null);
+  // Отримувач збережеться з вибраної адреси, якщо в тексті його немає.
+  const fromAddress = Boolean(patch.addressId) && toNp;
+  if (fromContact && recipientKept && next.clientId === order.clientId) {
+    delete patch.recipientName;
+    delete patch.recipientPhone;
+  } else if (fromAddress) {
+    if (!next.recipientName) delete patch.recipientName;
+    if (!next.recipientPhone) delete patch.recipientPhone;
   }
   if (BOX_FIELDS.some(differs)) for (const key of BOX_FIELDS) patch[key] = next[key];
   // Коли в тексті способу оплати немає, не чіпаємо той, що вже в чернетці: назад у «Не вказано»
@@ -145,7 +175,7 @@ export function patchFromEdit({ before, after, order, others }: Context): {
   }
   // Збережену адресу вибрав менеджер: її не знімаємо, але про зміну доставки в тексті кажемо.
   if (
-    order.hasAddress &&
+    order.addressId !== null &&
     patch.addressId === undefined &&
     next.clientId === order.clientId &&
     (differs("deliveryText") || differs("deliveryMethod"))

@@ -82,6 +82,8 @@ interface OrderFormProps {
   newClientHref?: string;
   /** Що дозволено змінювати цій ролі в цьому статусі (для `edit`). */
   policy?: EditPolicy;
+  /** Для чернетки бота: відділення Нової Пошти, знайдене за заявкою (D403). */
+  draftWarehouse?: { warehouseRef: string; text: string } | null;
   /** Для `edit`: поточна ціна за кг (рядок бази) для підказки; без неї підказки про ціну немає. */
   currentPrice?: string | null;
   /** Для `edit`: записані ціни інших видів льоду (id виду → ціна), D269. */
@@ -138,6 +140,7 @@ export default function OrderForm({
   defaults,
   initialClient,
   newClientHref,
+  draftWarehouse,
   policy = CREATE_POLICY,
   currentPrice,
   currentIcePrices,
@@ -270,7 +273,9 @@ export default function OrderForm({
   const shownAddresses = addressesFor(addresses, values.deliveryMethod, savedAddressId);
   const autoAddressId =
     (isCreate || clientChanged) && !addressTouched && fromSaved
-      ? (shownAddresses.find((a) => a.isDefault) ?? shownAddresses[0])?.id
+      ? isNp && draftWarehouse
+        ? shownAddresses.find((a) => a.npWarehouseRef === draftWarehouse.warehouseRef)?.id
+        : (shownAddresses.find((a) => a.isDefault) ?? shownAddresses[0])?.id
       : undefined;
   const addressId = selectedAddressId(addresses, shownAddresses, autoAddressId ?? values.addressId);
   const chosenAddress = addresses.find((address) => address.id === addressId) ?? null;
@@ -930,7 +935,7 @@ export default function OrderForm({
                 </Text>
               ) : null}
             </>
-          ) : clientId ? (
+          ) : isNp && draftWarehouse ? null : clientId ? (
             // Поки список не прийшов, не кажемо, що адрес немає. У полях лише для читання
             // (старший локації, D58) додати адресу не пропонуємо: вибрати її тут не можна.
             addressesLoaded ? (
@@ -956,6 +961,12 @@ export default function OrderForm({
           ) : (
             <Text variant="muted">Спочатку оберіть клієнта, щоб вибрати його адресу.</Text>
           )
+        ) : null}
+        {isNp && !addressId && draftWarehouse ? (
+          <Text variant="muted">
+            Відділення із заявки: {draftWarehouse.text}. Після «Підтвердити» воно збережеться в
+            картці клієнта.
+          </Text>
         ) : null}
         {clearsAddress ? <input type="hidden" name="addressId" value="" /> : null}
         {isNp ? (
