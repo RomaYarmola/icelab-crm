@@ -88,8 +88,15 @@ async function callsToday(db: AnyPgDatabase, now: Date): Promise<number> {
   return row?.n ?? 0;
 }
 
+/** Чи вичерпано денний ліміт викликів Claude. */
+export const isOverDailyLimit = async (db: AnyPgDatabase, now: Date): Promise<boolean> =>
+  (await callsToday(db, now)) >= (await dailyLimit(db));
+
 /** Автор чернетки: менеджер чи власник, що написав повідомлення (за прив'язаним Telegram). */
-async function authorOf(db: AnyPgDatabase, telegramUserId: number | null): Promise<AppUser | null> {
+export async function authorOf(
+  db: AnyPgDatabase,
+  telegramUserId: number | null,
+): Promise<AppUser | null> {
   if (telegramUserId === null) return null;
   const [row] = await db
     .select()
@@ -106,7 +113,7 @@ async function authorOf(db: AnyPgDatabase, telegramUserId: number | null): Promi
   };
 }
 
-function addUsage(a: ClaudeUsage, b: ClaudeUsage): ClaudeUsage {
+export function addUsage(a: ClaudeUsage, b: ClaudeUsage): ClaudeUsage {
   return {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
@@ -239,7 +246,7 @@ export async function processIntakeMessage(
     // Ліміт викликів: чернетка порожня з текстом заявки (ТЗ 8.3), Claude не питаємо.
     let parsed: ParseResult;
     let response: ClaudeResponse | null = null;
-    const limited = (await callsToday(txDb, now)) >= (await dailyLimit(txDb));
+    const limited = await isOverDailyLimit(txDb, now);
     if (limited) {
       parsed = {
         ...EMPTY_PARSE,

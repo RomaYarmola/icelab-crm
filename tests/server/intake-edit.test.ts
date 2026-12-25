@@ -20,6 +20,7 @@ import { NOT_DRAFT_NOTE } from "@/server/intake/process";
 import { describeDay } from "@/server/intake/prompt";
 import type { ParseResult } from "@/server/intake/schema";
 import { callbackData, handleCallback, processAndReply } from "@/server/intake/telegram-flow";
+import { transitionOrder } from "@/server/order-status";
 import { updateOrder } from "@/server/orders";
 import { setTelegramSettings } from "@/server/telegram/settings";
 import { handleUpdate } from "@/server/telegram/updates";
@@ -200,10 +201,12 @@ describe("змінене повідомлення заявки через под
     expect((await messageOf(row.id)).parseStatus).toBe("parsed");
   });
 
-  it("підтверджене й відхилене не чіпаємо: новий текст і причина лише в заявці", async () => {
+  it("запаковане й відхилене не чіпаємо: новий текст і причина лише в заявці", async () => {
     for (const action of ["confirm", "reject"] as const) {
       const { row, orderId } = await draft(parsed({ delivery: delivery({ method: "pickup" }) }));
       await press(orderId, action);
+      // Підтверджене, ще не запаковане, дає поправку з кнопкою (D406): див. intake-correction.
+      if (action === "confirm") await transitionOrder(t.db, t.users.owner, orderId, "packed");
       const before = await orderOf(orderId);
       const status = (await messageOf(row.id)).parseStatus;
       sent.length = 0;
