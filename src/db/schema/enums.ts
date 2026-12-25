@@ -97,7 +97,7 @@ export const shipmentStatus = pgEnum("shipment_status", [
 ]);
 
 /** Хто платить за доставку (значення як у API Нової Пошти). */
-export const npPayer = pgEnum("np_payer", ["Sender", "Recipient"]);
+export const npPayer = pgEnum("np_payer", ["Sender", "Recipient", "ThirdPerson"]);
 
 /** Зовнішній сервіс у журналі викликів (ТЗ §4). */
 export const integrationService = pgEnum("integration_service", [

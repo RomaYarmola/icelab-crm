@@ -1,0 +1,1 @@
+ALTER TYPE "public"."np_payer" ADD VALUE 'ThirdPerson';

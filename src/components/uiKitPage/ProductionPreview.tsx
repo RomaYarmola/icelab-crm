@@ -74,6 +74,7 @@ const CARDS: ProductionCard[] = [
     boxSales: [{ name: "Міні 9 л", count: 2 }],
     boxOwnership: "client",
     deliveryMethod: "np",
+    boxesIssued: 2,
     deliveryPlace: "Харків, відділення №7",
     timeWindow: "12:00",
     comment: null,

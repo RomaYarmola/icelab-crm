@@ -13,6 +13,8 @@ interface ShipmentCreateFormProps {
   orderId: string;
   /** Платник з замовлення (D356); тут його можна змінити лише для цієї накладної. */
   defaultPayer: string;
+  /** Компанія-платник «Третя особа» цієї локації (D400); `null`: не задано. */
+  thirdPartyName: string | null;
   createAction: FormAction;
   /** «Порахувати вартість»: лише ролям, що бачать гроші замовлення. */
   priceAction: FormAction | null;
@@ -29,6 +31,7 @@ const PAYER_OPTIONS = Object.entries(NP_PAYER_LABELS).map(([value, label]) => ({
 export default function ShipmentCreateForm({
   orderId,
   defaultPayer,
+  thirdPartyName,
   createAction,
   priceAction,
   submitLabel,
@@ -48,6 +51,13 @@ export default function ShipmentCreateForm({
         options={PAYER_OPTIONS}
         value={payer}
         onChange={(event) => setPayer(event.target.value)}
+        hint={
+          payer !== "ThirdPerson"
+            ? undefined
+            : thirdPartyName
+              ? `Платить ${thirdPartyName}, безготівкою.`
+              : "Третю особу для цієї локації ще не задано: екран «Нова Пошта»."
+        }
       />
       {priceAction ? (
         <Form action={priceFormAction}>

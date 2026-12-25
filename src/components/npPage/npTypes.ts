@@ -12,6 +12,9 @@ export interface NpActions {
     senderRef: string,
   ) => Promise<NpLoadResult<{ contacts: NpOption[]; addresses: NpOption[] }>>;
   saveSender: FormAction;
+  /** Третя особа, що платить за доставку (D400). */
+  loadThirdParties: () => Promise<NpLoadResult<NpOption[]>>;
+  saveThirdParty: FormAction;
   /** Підказки міст і відділень для адреси відправлення (довідник Нової Пошти). */
   searchCities: (query: string) => Promise<NpCityOption[]>;
   searchWarehouses: (cityRef: string, query: string) => Promise<NpWarehouseOption[]>;

@@ -14,7 +14,9 @@ import {
   checkNpConnection,
   listNpSenderDetails,
   listNpSenders,
+  listNpThirdParties,
   saveLocationSender,
+  saveLocationThirdParty,
   setBoxTypeEmptyWeights,
   type NpOption,
 } from "@/server/np/settings";
@@ -96,6 +98,32 @@ export async function saveSenderAction(
       revalidatePath("/np");
     },
     { success: "Відправника збережено.", values },
+  );
+}
+
+/** Компанії, яких кабінет дозволяє вказати платником «Третя особа» (D400). */
+export async function loadThirdPartiesAction(): Promise<NpLoadResult<NpOption[]>> {
+  const actor = await requireUser();
+  return load(() => listNpThirdParties(getDb(), actor));
+}
+
+/** Зберігає третю особу локації; порожній вибір її прибирає. */
+export async function saveThirdPartyAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireUser();
+  const ref = readText(formData, "thirdPartyRef");
+  return runFormAction(
+    async () => {
+      await saveLocationThirdParty(getDb(), actor, {
+        locationId: readText(formData, "locationId"),
+        ref,
+        name: readText(formData, "thirdPartyName"),
+      });
+      revalidatePath("/np");
+    },
+    { success: ref ? "Третю особу збережено." : "Третю особу прибрано." },
   );
 }
 
