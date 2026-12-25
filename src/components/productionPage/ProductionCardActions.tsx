@@ -13,6 +13,8 @@ interface ProductionCardActionsProps {
   action: FormAction;
   /** Невеликі кнопки за шириною підпису: рядок у вигляді «список» (D318). */
   compact?: boolean;
+  /** Кругла галочка без підпису: картка на телефоні (D404). */
+  isIcon?: boolean;
 }
 
 /**
@@ -41,6 +43,7 @@ export default function ProductionCardActions({
   canEdit,
   action,
   compact = false,
+  isIcon = false,
 }: ProductionCardActionsProps) {
   // «У виробництві» лишилось лише в замовлень, що отримали його до D384.
   if (card.status === "confirmed" || card.status === "in_production") {
@@ -54,6 +57,7 @@ export default function ProductionCardActions({
         variant="fill"
         size={compact ? "sm" : "lg"}
         fullWidth={!compact}
+        isIcon={isIcon}
       />
     );
   }
@@ -68,6 +72,7 @@ export default function ProductionCardActions({
         variant="outline"
         size={compact ? "sm" : "lg"}
         fullWidth={!compact}
+        isIcon={isIcon}
       />
     );
   }

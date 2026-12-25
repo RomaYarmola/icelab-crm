@@ -64,68 +64,135 @@ export function DeliveryMethod({ card }: { card: ProductionCard }) {
   );
 }
 
-/** Куди й кому: адреса без повтору способу, отримувач, телефон (не на стіні це посилання). */
-export function DeliveryDetails({ card, isLink }: { card: ProductionCard; isLink: boolean }) {
+/** Адреса без повтору способу доставки: «Самовивіз» двічі не пишемо. */
+export function deliveryWhere(card: ProductionCard): string | null {
   const method = DELIVERY_METHOD_LABELS[card.deliveryMethod];
   const where =
     card.deliveryMethod === "pickup"
       ? card.deliveryPlace
       : withoutMethodName(method, card.deliveryPlace);
+  return where === method ? null : where;
+}
+
+/**
+ * Телефон отримувача; не на стіні це посилання. У щільній картці телефона рядок нижчий, тож зона
+ * натискання виходить за нього далі, щоб лишитись не меншою за 44 px.
+ */
+function RecipientPhone({
+  card,
+  isLink,
+  isCompact = false,
+}: {
+  card: ProductionCard;
+  isLink: boolean;
+  isCompact?: boolean;
+}) {
+  if (!card.recipientPhone) return null;
+  const phone = formatPhone(card.recipientPhone);
   const callHref = telHref(card.recipientPhone);
-  const phone = card.recipientPhone ? formatPhone(card.recipientPhone) : null;
+  return isLink && callHref ? (
+    <a
+      href={callHref}
+      className={cn(
+        "relative font-semibold whitespace-nowrap text-blue after:absolute",
+        isCompact ? "after:-inset-4" : "after:-inset-3",
+      )}
+    >
+      {phone}
+    </a>
+  ) : (
+    <span className="whitespace-nowrap">{phone}</span>
+  );
+}
+
+/** Куди й кому: адреса, отримувач, телефон, кожне своїм рядком. */
+export function DeliveryDetails({ card, isLink }: { card: ProductionCard; isLink: boolean }) {
   return (
     <>
-      <CellNote>{where === method ? null : where}</CellNote>
+      <CellNote>{deliveryWhere(card)}</CellNote>
       <CellNote>{card.recipientName}</CellNote>
-      {phone ? (
+      {card.recipientPhone ? (
         <CellNote>
-          {isLink && callHref ? (
-            <a
-              href={callHref}
-              className="relative font-semibold whitespace-nowrap text-blue after:absolute after:-inset-3"
-            >
-              {phone}
-            </a>
-          ) : (
-            <span className="whitespace-nowrap">{phone}</span>
-          )}
+          <RecipientPhone card={card} isLink={isLink} />
         </CellNote>
       ) : null}
     </>
   );
 }
 
-/** Тара, товари цеху, видані бокси й коментар. */
+/** Тара, коробки на продаж, товари цеху й видані бокси. */
+function boxNotes(card: ProductionCard): string[] {
+  return [
+    describeBoxes(card),
+    card.boxSales.length > 0
+      ? `На продаж: ${card.boxSales.map((sale) => `${sale.name} × ${sale.count}`).join(", ")}`
+      : null,
+    ...card.workshopProducts.map(
+      (product) => `${product.name}: ${parseDecimal(String(product.qty))} ${product.unit}`,
+    ),
+    card.boxesNeeded > 0 ? `Бокси: ${card.boxesIssued} з ${card.boxesNeeded}` : null,
+  ].filter((note) => note !== null);
+}
+
+/** Коментар до замовлення: завжди на жовтому тлі, щоб не загубився. */
+export function CardComment({ card, className }: { card: ProductionCard; className?: string }) {
+  return card.comment ? (
+    <span
+      className={cn(
+        "max-w-full rounded-lg bg-amber-soft px-2 py-1 font-semibold text-navy",
+        className,
+      )}
+    >
+      {card.comment}
+    </span>
+  ) : null;
+}
+
+/** Тара, товари цеху, видані бокси й коментар, кожне своїм рядком. */
 export function BoxesAndComment({ card }: { card: ProductionCard }) {
   return (
     <>
-      <CellNote>{describeBoxes(card)}</CellNote>
-      <CellNote>
-        {card.boxSales.length > 0
-          ? `На продаж: ${card.boxSales.map((sale) => `${sale.name} × ${sale.count}`).join(", ")}`
-          : null}
-      </CellNote>
-      {card.workshopProducts.map((product) => (
-        <CellNote key={product.name}>
-          {product.name}: {parseDecimal(String(product.qty))} {product.unit}
-        </CellNote>
+      {boxNotes(card).map((note) => (
+        <CellNote key={note}>{note}</CellNote>
       ))}
-      <CellNote>
-        {card.boxesNeeded > 0 ? `Бокси: ${card.boxesIssued} з ${card.boxesNeeded}` : null}
-      </CellNote>
-      {card.comment ? (
-        <span className="max-w-full rounded-lg bg-amber-soft px-2 py-1 font-semibold text-navy">
-          {card.comment}
-        </span>
+      <CardComment card={card} />
+    </>
+  );
+}
+
+/** Щільно для телефона (D404): отримувач з телефоном одним рядком, тара й товари другим. */
+export function CompactDetails({ card }: { card: ProductionCard }) {
+  return (
+    <>
+      {card.recipientName || card.recipientPhone ? (
+        <CellNote>
+          {card.recipientName}
+          {card.recipientName && card.recipientPhone ? " · " : null}
+          <RecipientPhone card={card} isLink isCompact />
+        </CellNote>
       ) : null}
+      <CellNote>{boxNotes(card).join(" · ")}</CellNote>
     </>
   );
 }
 
 /** Мітка «Нове» з хрестиком (D347); на стіні без хрестика. */
-export function NewTag({ card, onDismiss }: { card: ProductionCard; onDismiss?: () => void }) {
+export function NewTag({
+  card,
+  onDismiss,
+  size,
+}: {
+  card: ProductionCard;
+  onDismiss?: () => void;
+  size?: "md" | "sm";
+}) {
   return (
-    <Tag variant="green" onDismiss={onDismiss} dismissLabel={`Прибрати «Нове»: ${card.clientName}`}>
+    <Tag
+      variant="green"
+      size={size}
+      onDismiss={onDismiss}
+      dismissLabel={`Прибрати «Нове»: ${card.clientName}`}
+    >
       Нове
     </Tag>
   );

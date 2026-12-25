@@ -222,6 +222,27 @@ describe("екран виробництва: таблиця (D383, D387)", () =>
     }
   });
 
+  it("на телефоні крок це галочка 44 px з підписом для читалок, мітки одним блоком (D404)", () => {
+    const steps = [
+      [{ status: "confirmed" }, "Запаковано"],
+      [{ status: "packed" }, "Доставлено"],
+      [{ status: "packed", deliveryMethod: "pickup" }, "Видано"],
+    ] as const;
+    for (const [patch, label] of steps) {
+      const props = tableProps({ ...card, ...patch }, true);
+      const phone = renderToStaticMarkup(createElement(ProductionMobileTable, props));
+      const button = phone.match(/<button type="submit"[^>]*>/)?.[0] ?? "";
+      expect(button).toContain(`aria-label="${label}"`);
+      expect(button).toContain("size-11");
+      expect(phone).toMatch(/Нове.*(?:Підтверджено|Запаковано).*Гроші отримано/s);
+      // Комп'ютер і стіна далі мають кнопку зі словом.
+      for (const wall of [false, true]) {
+        const table = renderToStaticMarkup(createElement(ProductionTable, { ...props, wall }));
+        expect(table).toContain(`<span>${label}</span></button>`);
+      }
+    }
+  });
+
   it("показує все, що є на картці; з кнопок лише «Доставлено» (D392)", () => {
     const html = render(card);
     for (const text of [

@@ -5,6 +5,8 @@ interface StatusChipProps {
   status: OrderStatus;
   /** Спосіб доставки: для «Відправлено» дає «Доставлено» чи «Видано» (D367). */
   deliveryMethod?: OrderDeliveryMethod | null;
+  /** `sm`: дрібніша, в один рядок з іншими мітками на телефоні (D404), як `Tag size="sm"`. */
+  size?: "md" | "sm";
   className?: string;
 }
 
@@ -21,11 +23,17 @@ const statusClasses: Record<OrderStatus, string> = {
 };
 
 /** Статус замовлення: «таблетка» з крапкою. Завжди підписаний словом, не лише кольором (вимога ТЗ). */
-export default function StatusChip({ status, deliveryMethod, className = "" }: StatusChipProps) {
+export default function StatusChip({
+  status,
+  deliveryMethod,
+  size = "md",
+  className = "",
+}: StatusChipProps) {
   return (
     <span
       className={cn(
         "inline-flex h-6.5 items-center gap-1.75 rounded-full pr-2.75 pl-2.5 align-middle text-small font-semibold whitespace-nowrap before:size-1.5 before:shrink-0 before:rounded-full before:bg-current",
+        size === "sm" && "h-5 gap-1 pr-2 pl-1.75 text-nav",
         statusClasses[status],
         className,
       )}

@@ -1,15 +1,21 @@
 import { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/utils/cn";
-import { getIconButtonClassName } from "./buttonStyles";
+import LoaderIcon from "../icons/LoaderIcon";
+import { getIconButtonClassName, type IconButtonVariant } from "./buttonStyles";
 
 interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> {
   /** Підпис для екранних читалок. Кнопка без тексту без нього незрозуміла. */
   label: string;
   children: ReactNode;
-  /** `plain`: без рамки (типово), `outline`: з рамкою, `soft`: світле тло (закрити вікно). */
-  variant?: "plain" | "outline" | "soft";
+  /**
+   * `plain`: без рамки (типово), `outline`: з рамкою, `soft`: світле тло (закрити вікно), `fill`:
+   * головна дія рядка.
+   */
+  variant?: IconButtonVariant;
   /** `md`: 44 px, `sm`: 36 px з невидимою зоною натискання 44 px. */
   size?: "md" | "sm";
+  /** Дія виконується: замість іконки коліщатко, натиснути вдруге не можна. */
+  isLoading?: boolean;
   className?: string;
 }
 
@@ -20,6 +26,8 @@ export default function IconButton({
   type = "button",
   variant = "plain",
   size = "md",
+  isLoading = false,
+  disabled,
   className = "",
   ...rest
 }: IconButtonProps) {
@@ -27,10 +35,12 @@ export default function IconButton({
     <button
       type={type}
       aria-label={label}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       className={cn(getIconButtonClassName({ variant, size }), className)}
       {...rest}
     >
-      {children}
+      {isLoading ? <LoaderIcon className="size-5" /> : children}
     </button>
   );
 }

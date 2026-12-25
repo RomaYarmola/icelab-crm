@@ -12,6 +12,8 @@ interface TagProps {
    * `neutral`, `blue`, `green`, `amber`, `red`, `navy`: кольорова мітка («Нове», «Борг», роль).
    */
   variant?: TagVariant;
+  /** `sm`: дрібніша, щоб кілька міток стали в один рядок картки на телефоні (D404). */
+  size?: "md" | "sm";
   className?: string;
   /**
    * Хрестик «×» усередині мітки (D347), як «Нове ×» у цеху прототипу: знімає мітку з одного
@@ -43,6 +45,7 @@ const variants: Record<TagVariant, string> = {
 export default function Tag({
   children,
   variant = "outline",
+  size = "md",
   className = "",
   onDismiss,
   dismissLabel = "Прибрати",
@@ -52,6 +55,7 @@ export default function Tag({
       className={cn(
         "inline-flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap [&>svg]:size-3.5",
         variants[variant],
+        size === "sm" && "h-5 px-1.75 text-nav",
         className,
       )}
     >
