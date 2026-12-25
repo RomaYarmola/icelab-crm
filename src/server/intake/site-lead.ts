@@ -455,6 +455,7 @@ export async function receiveSiteLead(
             source: "site",
             unclear,
             isPlaceholder: draft.isPlaceholder,
+            npWarehouse: draft.npWarehouse,
             locationPending: true,
             repeat,
             siteLeadId: inserted[0]!.id,

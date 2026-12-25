@@ -18,6 +18,7 @@ import { getDb } from "@/db/client";
 import { requireUser } from "@/server/auth";
 import { getOrderFormPrices } from "@/server/order-form";
 import { getClientFormOptions } from "@/server/client-options";
+import { loadDraftWarehouse } from "@/server/intake/draft-warehouse";
 import { loadDraftForNewClient } from "@/server/intake/new-client";
 import { listActiveLocations } from "@/server/locations";
 import { editPolicy } from "@/server/order-rules";
@@ -100,6 +101,7 @@ export default async function EditOrderPage({
           ? "Клієнта створено й додано в чернетку. Перевірте решту полів і збережіть."
           : undefined
       }
+      draftWarehouse={order.status === "draft" ? await loadDraftWarehouse(db, id) : null}
       policy={policy}
       currentPrice={currentPrice}
       currentIcePrices={currentIcePrices}

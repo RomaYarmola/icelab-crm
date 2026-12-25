@@ -11,6 +11,7 @@ import { type AppUser, requirePermission } from "../guards";
 import { loadOrderBoxLines } from "../order-boxes";
 import { type UpdateOrderInput, updateOrder } from "../orders";
 import { composeDeliveryText } from "./draft";
+import { draftWarehouse } from "./draft-warehouse";
 import { siteLeadText } from "./drafts";
 import type { ParseResult } from "./schema";
 import { withoutMethodName } from "@/utils/delivery";
@@ -30,6 +31,9 @@ export type DraftAddress = {
   cityText: string | null;
   addressText: string | null;
   npWarehouseNumber: string | null;
+  /** Відділення з довідника, яке вибрав бот (D403). */
+  npCityRef?: string;
+  npWarehouseRef?: string;
 };
 
 /** Що з чернетки показує й підставляє форма «Новий клієнт». */
@@ -69,6 +73,17 @@ const clip = (value: string | null | undefined, max: number) => value?.trim().sl
 function draftAddress(order: OrderRow, parsed: ParseResult | undefined): DraftAddress | null {
   const method = order.deliveryMethod;
   if (order.addressId !== null || (method !== "np" && method !== "our_delivery")) return null;
+  const pick = draftWarehouse(order);
+  if (pick) {
+    return {
+      kind: "np_warehouse",
+      cityText: null,
+      addressText: null,
+      npWarehouseNumber: pick.number,
+      npCityRef: pick.cityRef,
+      npWarehouseRef: pick.warehouseRef,
+    };
+  }
   const full = order.deliveryText?.trim();
   const text = withoutMethodName(DELIVERY_METHOD_LABELS[method], full);
   if (!text) return null;
