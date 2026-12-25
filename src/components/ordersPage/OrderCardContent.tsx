@@ -9,7 +9,6 @@ import EntityHistory from "../auditPage/EntityHistory";
 import OrderBoxes from "../boxesPage/OrderBoxes";
 import type { ShipmentCard } from "@/server/np/shipments";
 import DeleteRecordForm from "../clientsPage/DeleteRecordForm";
-import StatusChip from "../shared/chips/StatusChip";
 import ButtonLink from "../shared/buttons/ButtonLink";
 import ListBackLink from "../shared/links/ListBackLink";
 import MainLink from "../shared/links/MainLink";
@@ -17,6 +16,7 @@ import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import OrderMoneyMark from "./OrderMoneyMark";
+import OrderStatusChips from "./OrderStatusChips";
 import type { OrderPaymentLinkResult } from "@/app/(app)/orders/payment-link-actions";
 import type { OrderPaymentLinkView } from "@/server/payment-links";
 import type { OrderCardActions } from "./orderActions";
@@ -123,11 +123,9 @@ export default function OrderCardContent({
           <SectionTitle id="order-title" className="min-w-0 break-words">
             Замовлення № {order.number ?? "—"}
           </SectionTitle>
-          <StatusChip
-            status={order.status}
-            deliveryMethod={order.deliveryMethod}
-            className="shrink-0"
-          />
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <OrderStatusChips order={order} />
+          </div>
         </div>
         <Text variant="muted">
           <MainLink href={`/clients/${order.clientId}`}>

@@ -50,6 +50,14 @@ export function toPayMark(
   return mark;
 }
 
+/**
+ * Чи показувати «Відправлено» поруч з «Оплачено» і «Закрито» (D405). Ці статуси про гроші й
+ * заступають «Відправлено», а час відправлення (`shipped_at`) лишається. В архівних замовленнях
+ * його немає, тож немає й мітки.
+ */
+export const isShippedBeforePaid = (order: Pick<OrderRow, "status" | "shippedAt">): boolean =>
+  (order.status === "paid" || order.status === "closed") && order.shippedAt !== null;
+
 /** Рядок списку замовлень. Сума лише для ролей з правом на гроші. */
 export type OrderListItem = {
   id: string;
@@ -67,6 +75,8 @@ export type OrderListItem = {
   deliveryMethod: OrderRow["deliveryMethod"];
   /** Створене за графіком (D292). */
   isScheduled?: true;
+  /** Оплачене чи закрите, і вже відправлене (D405): друга мітка поруч зі статусом. */
+  isShipped?: true;
   total?: string;
   /** Гроші вже є, а замовлення ще не «Оплачено» (D295). Лише для ролей з правом на суми. */
   moneyReceived?: MoneyReceived;
@@ -104,6 +114,7 @@ export function toOrderListItem(
   };
   // Саме замовлення, з якого зроблено графік, дати графіка не має й позначки теж.
   if (row.scheduleDate) item.isScheduled = true;
+  if (isShippedBeforePaid(row)) item.isShipped = true;
   if (can(role, "order_money", "read")) {
     item.total = row.total;
     if (moneyReceived) item.moneyReceived = moneyReceived;
@@ -199,6 +210,8 @@ export type OrderCardView = OrderView &
     iceLines: OrderIceLineView[];
     items: OrderItemView[];
     history: OrderHistoryItem[];
+    /** Як у рядку списку (D405). */
+    isShipped?: true;
     /** Є лише у ролей з правом на гроші. */
     priceChanges?: PriceChangeView[];
     /** Як у рядку списку (D295): лише для ролей з правом на суми. */
@@ -244,6 +257,7 @@ export function toOrderCardView(
     items: items.map((item) => toOrderItemView(item, role)),
     history,
   };
+  if (isShippedBeforePaid(order)) view.isShipped = true;
   // Подвійний захист: зміни ціни додаємо лише коли роль має право, навіть якщо їх передали.
   if (priceChanges && can(role, "order_money", "read")) view.priceChanges = priceChanges;
   if (moneyReceived && sawMoney) view.moneyReceived = moneyReceived;

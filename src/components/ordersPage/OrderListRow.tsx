@@ -5,10 +5,10 @@ import { formatMoney, formatNumber } from "@/utils/formatNumber";
 import { cn } from "@/utils/cn";
 import { formatIsoDate } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
-import StatusChip from "../shared/chips/StatusChip";
 import Text from "../shared/texts/Text";
 import SubTitle from "../shared/titles/SubTitle";
 import OrderMoneyMark from "./OrderMoneyMark";
+import OrderStatusChips from "./OrderStatusChips";
 import { getCardClassName } from "@/components/shared/cards/cardStyles";
 import CheckboxMark from "@/components/shared/customizedInput/CheckboxMark";
 
@@ -77,7 +77,7 @@ export default function OrderListRow({
         {meta.length > 0 ? ` · ${meta.join(" · ")}` : ""}
       </Text>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-grey-border pt-3">
-        <StatusChip status={order.status} deliveryMethod={order.deliveryMethod} />
+        <OrderStatusChips order={order} />
         <OrderMoneyMark order={order} />
         <span className="ml-auto text-caption whitespace-nowrap text-grey-muted tabular-nums">
           {showClient ? `${number}` : ""}

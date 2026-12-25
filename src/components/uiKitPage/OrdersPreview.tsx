@@ -114,7 +114,10 @@ function orderRow(status: OrderStatus, overrides: Partial<OrderRow> = {}): Order
     confirmedBy: null,
     producedAt: null,
     packedAt: null,
-    shippedAt: null,
+    shippedAt:
+      status === "shipped" || status === "paid" || status === "closed"
+        ? at("2026-11-13T09:00:00Z")
+        : null,
     paidAt: status === "paid" || status === "closed" ? at("2026-11-13T15:00:00Z") : null,
     closedAt: status === "closed" ? at("2026-11-13T15:00:01Z") : null,
     seenByProductionAt: null,
@@ -255,6 +258,13 @@ const LIST_ROWS: [OrderStatus, string, string, string, Partial<OrderRow>][] = [
     "ice-16",
     { number: 3469, deliveryMethod: "our_delivery", total: "1875.00" },
   ],
+  [
+    "paid",
+    "АС3",
+    "Лабораторія «Північ»",
+    "ice-16",
+    { number: 3468, kgSold: "10.000", kgToProduce: "10.000", total: "650.00" },
+  ],
 ];
 
 function listItems(role: UserRole): OrderListItem[] {
@@ -266,7 +276,7 @@ function listItems(role: UserRole): OrderListItem[] {
       // Перше оплачене повністю, останнє частково: видно мітки про гроші (D295, D377).
       index === 0
         ? { amount: "2400.00", full: true }
-        : index === LIST_ROWS.length - 1
+        : index === 3
           ? { amount: "500.00", full: false }
           : undefined,
     ),
