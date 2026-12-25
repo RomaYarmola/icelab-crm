@@ -113,9 +113,11 @@ export default function Modal({
       {/* `flex-auto`, а не `flex-1`: висота вікна не задана, і Safari на iPhone рахував основу 0 і
           стискав вміст до нуля, лишаючи від нижнього вікна саму шапку. `min-h-0` дає прокрутку.
           `relative`: приховані поля (`sr-only` у перемикачах) прокручуються разом із вмістом. Без
-          нього вони розтягували саме вікно, і клік по перемикачу відкривав порожнечу (D398). */}
-      <div className="relative min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 py-4.5">
-        {children}
+          нього вони розтягували саме вікно, і клік по перемикачу відкривав порожнечу (D398).
+          Прокрутка лише вгору-вниз (D402): `overflow-x-clip` на вмісті не дає зсунути вікно вбік ні
+          пальцем, ні фокусом, навіть якщо щось усередині ширше за нього. */}
+      <div className="min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain">
+        <div className="relative overflow-x-clip px-5 py-4.5 wrap-break-word">{children}</div>
       </div>
       {footer ? (
         <footer className="flex shrink-0 flex-wrap gap-2.5 border-t border-grey-border px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] *:flex-1 md:justify-end md:*:flex-none">

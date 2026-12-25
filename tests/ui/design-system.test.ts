@@ -267,10 +267,19 @@ describe("курсор і фокус", () => {
     expect(layout).toContain("font-brand");
   });
 
+  it("вікно прокручується лише вгору-вниз, поле дати на iPhone не ширше за контейнер (D402)", () => {
+    expect(read("src/components/shared/modal/Modal.tsx")).toContain("relative overflow-x-clip");
+    expect(read("src/components/shared/customizedInput/CustomizedInput.tsx")).toContain(
+      "min-w-0 max-w-full appearance-none",
+    );
+  });
+
   it("приховані поля прокручуються разом із вмістом вікна, а не розтягують його (D398)", () => {
     const read = (file: string) =>
       readFileSync(join(ROOT, `src/components/shared/${file}`), "utf8");
-    expect(read("modal/Modal.tsx")).toMatch(/className="relative [^"]*overflow-y-auto/);
+    expect(read("modal/Modal.tsx")).toMatch(
+      /overflow-y-auto overscroll-contain">\s*<div className="relative /,
+    );
     expect(read("customizedInput/Switch.tsx")).toContain('"relative flex min-h-11');
     expect(read("customizedInput/ChoiceGroup.tsx")).toContain('cn("relative"');
   });
@@ -314,7 +323,7 @@ describe("курсор і фокус", () => {
     expect(modal).toContain("md:animate-modal-in");
     expect(modal).toContain('aria-label="Закрити"');
     // Вміст вікна з основою auto: з `flex-1` Safari на iPhone стискав його до нуля (D369).
-    expect(modal).toContain("min-h-0 flex-auto overflow-y-auto");
+    expect(modal).toContain("min-h-0 flex-auto overflow-x-hidden overflow-y-auto");
     expect(modal).not.toContain("min-h-0 flex-1 overflow-y-auto");
     // «Ще» на телефоні відкриває саме це вікно з розділами картками.
     const bar = read("src/components/shared/navigation/BottomNav.tsx");

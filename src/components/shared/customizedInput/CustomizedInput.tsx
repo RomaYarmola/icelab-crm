@@ -111,7 +111,9 @@ export default function CustomizedInput({
     className: cn(
       (isPassword || isDate) && "pr-12",
       // Системну кнопку календаря ховаємо: замість неї наш календар (D317).
-      isDate && "[&::-webkit-calendar-picker-indicator]:hidden",
+      // iPhone малює поле дати системним: ширшим за вікно й з датою по центру (D402).
+      isDate &&
+        "min-w-0 max-w-full appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-date-and-time-value]:text-left",
       unit && as === "input" && "pr-12",
       icon && as === "input" && "pl-11.5",
       fieldClassName,
