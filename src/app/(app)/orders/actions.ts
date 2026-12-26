@@ -91,6 +91,7 @@ const ORDER_FIELD_NAMES = [
   "kgToProduce",
   "sourceId",
   "deliveryMethod",
+  "npPayer",
   "addressId",
   "deliveryText",
   "timeWindow",
@@ -242,6 +243,7 @@ function readUpdateFields(formData: FormData): UpdateOrderInput {
     "kgSold",
     "kgToProduce",
     "deliveryMethod",
+    "npPayer",
     "boxOwnership",
     "paymentKind",
   ];

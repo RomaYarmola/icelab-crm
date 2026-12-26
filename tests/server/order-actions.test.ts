@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -208,6 +209,50 @@ describe("серверні дії розділу «Замовлення»", () =
       expect(await save({ id, recipientPhone: "0501234567" })).toMatchObject({
         status: "success",
       });
+    });
+
+    it("платник доставки зберігається при створенні й зміні, решта полів його не скидає (D408)", async () => {
+      await redirectOf(
+        run(createOrderAction, {
+          ...base(),
+          recipientPhone: "0501234567",
+          npPayer: "ThirdPerson",
+          comment: "платник",
+        }),
+      );
+      const [created] = await t.db.select().from(orders).where(eq(orders.comment, "платник"));
+      expect(created!.npPayer).toBe("ThirdPerson");
+      const id = created!.id;
+      for (const npPayer of ["Sender", "Recipient", "ThirdPerson"]) {
+        expect(await save({ id, deliveryMethod: "np", npPayer })).toMatchObject({
+          status: "success",
+        });
+        expect((await row(id)).npPayer).toBe(npPayer);
+      }
+      expect(await save({ id, kgSold: "40" })).toMatchObject({ status: "success" });
+      expect((await row(id)).npPayer).toBe("ThirdPerson");
+      expect((await save({ id, npPayer: "Хтось" })).message).toBe(
+        "Оберіть, хто платить за доставку.",
+      );
+    });
+
+    it("зміна замовлення читає кожне поле, яке надсилає форма (D408)", () => {
+      const read = (path: string) => readFileSync(path, "utf8");
+      const formNames = [
+        ...read("src/components/ordersPage/OrderForm.tsx").matchAll(/\bname="(\w+)"/g),
+      ].map((match) => match[1]!);
+      expect(formNames).toContain("npPayer");
+      const source = read("src/app/(app)/orders/actions.ts");
+      const update = source.slice(
+        source.indexOf("function readUpdateFields"),
+        source.indexOf("export async function createOrderAction"),
+      );
+      // Ці три читає сама дія `updateOrderAction`.
+      const byAction = ["id", "note", "npAddressPending"];
+      const missed = formNames.filter(
+        (name) => !byAction.includes(name) && !update.includes(`"${name}"`),
+      );
+      expect(missed).toEqual([]);
     });
 
     it("Нова Пошта: адресу прибирають лише з позначкою, телефон береться з нової адреси", async () => {
