@@ -100,7 +100,9 @@ export default async function OrderPage({
     <OrderCardContent
       order={order}
       schedule={schedule}
-      transitions={transitionOptions(order.status, user.role)}
+      transitions={transitionOptions(order.status, user.role, {
+        wasShipped: order.shippedAt !== null,
+      })}
       permissions={{
         canOverridePrice: can(user.role, "order_price_override", "write"),
         canDeleteDraft: canDeleteDraft(order.status, user.role),

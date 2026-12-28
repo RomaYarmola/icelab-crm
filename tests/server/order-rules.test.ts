@@ -98,7 +98,7 @@ describe("кроки вперед: хто що може", () => {
   it("той самий статус і невідомі пари відхиляються", () => {
     for (const status of ALL_STATUSES)
       expect(checkTransition(status, status, "owner").ok).toBe(false);
-    expect(checkTransition("cancelled", "draft", "owner").ok).toBe(false);
+    expect(checkTransition("cancelled", "confirmed", "owner").ok).toBe(false);
     expect(checkTransition("closed", "cancelled", "owner").ok).toBe(false);
   });
 });
@@ -166,9 +166,23 @@ describe("крок назад", () => {
     expect(checkTransition("shipped", "packed", "location_lead").ok).toBe(false);
   });
 
-  it("з чернетки і зі скасованого назад нікуди", () => {
+  it("скасоване повертають у чернетку власник і менеджер, відправлене лише власник (D410)", () => {
+    for (const role of USER_ROLES) {
+      expect(checkTransition("cancelled", "draft", role).ok, role).toBe(
+        role === "owner" || role === "manager",
+      );
+      expect(checkTransition("cancelled", "draft", role, { wasShipped: true }).ok, role).toBe(
+        role === "owner",
+      );
+    }
+    expect(checkTransition("cancelled", "confirmed", "owner").ok).toBe(false);
+  });
+
+  it("з чернетки назад нікуди, зі скасованого лише в чернетку", () => {
     expect(checkTransition("draft", "cancelled", "owner").ok).toBe(true);
-    expect(allowedTransitions("cancelled", "owner")).toEqual([]);
+    expect(allowedTransitions("cancelled", "owner")).toEqual([
+      { from: "cancelled", to: "draft", kind: "restore" },
+    ]);
     expect(allowedTransitions("closed", "owner")).toEqual([
       { from: "closed", to: "paid", kind: "back" },
     ]);
@@ -349,7 +363,11 @@ describe("кнопки переходів із приміткою", () => {
 
   it("бухгалтер і закрите замовлення: кнопок немає", () => {
     expect(transitionOptions("confirmed", "accountant")).toEqual([]);
-    expect(transitionOptions("cancelled", "owner")).toEqual([]);
+    expect(transitionOptions("cancelled", "manager")).toEqual([
+      { to: "draft", kind: "restore", needsNote: false },
+    ]);
+    expect(transitionOptions("cancelled", "manager", { wasShipped: true })).toEqual([]);
+    expect(transitionOptions("cancelled", "production")).toEqual([]);
   });
 });
 

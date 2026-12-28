@@ -167,6 +167,8 @@ export const STATUS_FILTER_LABELS: Record<OrderStatus, string> = {
 
 export const BACK_BUTTON_LABEL = "Повернути на крок назад";
 export const CANCEL_BUTTON_LABEL = "Скасувати замовлення";
+/** Скасоване знову стає чернеткою (D410). */
+export const RESTORE_BUTTON_LABEL = "Повернути замовлення";
 
 /** Підпис поля примітки для переходу, що її потребує. */
 export const NOTE_LABELS = {

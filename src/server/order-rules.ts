@@ -27,7 +27,13 @@ export const STATUS_FLOW = [
 
 export type FlowStatus = (typeof STATUS_FLOW)[number];
 
-export type TransitionKind = "forward" | "back" | "cancel";
+export type TransitionKind = "forward" | "back" | "cancel" | "restore";
+
+/** Що ще, крім статусу, впливає на перехід. */
+export type TransitionContext = {
+  /** Замовлення встигли відправити до скасування (`shipped_at` заповнено). */
+  wasShipped?: boolean;
+};
 
 /** Місце статусу в ланцюжку: старе «У виробництві» стоїть там, де «Підтверджено» (D384). */
 const flowPosition = (status: OrderStatus): OrderStatus =>
@@ -82,6 +88,13 @@ const BACK_PERFORMERS: readonly Performer[] = ["owner"];
  */
 const BACK_FROM_PACKED_PERFORMERS: readonly Performer[] = ["owner", "location_lead"];
 
+/**
+ * «Повернути замовлення» (D410): скасоване знову стає чернеткою. Хто міг скасувати, той і повертає:
+ * власник і менеджер, а відправлене до скасування лише власник.
+ */
+const restorePerformers = ({ wasShipped }: TransitionContext): readonly Performer[] =>
+  wasShipped ? CANCEL_AFTER_SHIPPED : CANCEL_BEFORE_SHIPPED;
+
 export type Transition = { from: OrderStatus; to: OrderStatus; kind: TransitionKind };
 
 export type TransitionCheck =
@@ -100,14 +113,27 @@ const NOT_FOR_ROLE = "Ця роль не може виконати цей пер
 /**
  * Чи можна перевести замовлення зі статусу `from` у `to`. Кроки вперед лише на один статус, без
  * пропусків; скасування з будь-якого незавершеного; назад лише власник (з «Запаковано» ще й старший
- * локації, D73). Повертає, чи потрібна примітка.
+ * локації, D73); зі скасованого лише в чернетку (D410). Повертає, чи потрібна примітка.
  */
 export function checkTransition(
   from: OrderStatus,
   to: OrderStatus,
   performer: Performer,
+  context: TransitionContext = {},
 ): TransitionCheck {
   if (from === to) return { ok: false, reason: NOT_ALLOWED, code: "invalid" };
+
+  if (from === "cancelled" && to === "draft") {
+    return restorePerformers(context).includes(performer)
+      ? { ok: true, kind: "restore", needsNote: false }
+      : {
+          ok: false,
+          reason: context.wasShipped
+            ? "Замовлення було відправлене до скасування: повернути його може лише власник."
+            : "Повернути скасоване замовлення може лише власник або менеджер.",
+          code: "forbidden",
+        };
+  }
 
   if (to === "cancelled") {
     if (CANCELLABLE_BEFORE_SHIPPED.includes(from)) {
@@ -191,16 +217,20 @@ export function canBulkChange(performer: Performer): boolean {
 }
 
 /** Усі переходи, доступні виконавцю зі статусу (для кнопок на картці). */
-export function allowedTransitions(from: OrderStatus, performer: Performer): Transition[] {
+export function allowedTransitions(
+  from: OrderStatus,
+  performer: Performer,
+  context: TransitionContext = {},
+): Transition[] {
   const targets: OrderStatus[] = [];
   const next = nextStatus(from);
   const previous = previousStatus(from);
   if (next) targets.push(next);
   if (previous) targets.push(previous);
-  targets.push("cancelled");
+  targets.push(from === "cancelled" ? "draft" : "cancelled");
 
   return targets.flatMap((to) => {
-    const check = checkTransition(from, to, performer);
+    const check = checkTransition(from, to, performer, context);
     return check.ok ? [{ from, to, kind: check.kind }] : [];
   });
 }
@@ -210,11 +240,15 @@ export type TransitionOption = { to: OrderStatus; kind: TransitionKind; needsNot
 
 /**
  * Кнопки переходів, доступні виконавцю зі статусу (D51): куди можна перейти, чи це крок вперед,
- * назад чи скасування і чи треба писати причину. Права на локацію сервер перевіряє окремо.
+ * назад, скасування чи повернення скасованого і чи треба писати причину. Права на локацію сервер перевіряє окремо.
  */
-export function transitionOptions(from: OrderStatus, performer: Performer): TransitionOption[] {
-  return allowedTransitions(from, performer).flatMap((transition) => {
-    const check = checkTransition(transition.from, transition.to, performer);
+export function transitionOptions(
+  from: OrderStatus,
+  performer: Performer,
+  context: TransitionContext = {},
+): TransitionOption[] {
+  return allowedTransitions(from, performer, context).flatMap((transition) => {
+    const check = checkTransition(transition.from, transition.to, performer, context);
     return check.ok ? [{ to: transition.to, kind: check.kind, needsNote: check.needsNote }] : [];
   });
 }

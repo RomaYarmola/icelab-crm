@@ -3,6 +3,7 @@ import {
   CANCEL_BUTTON_LABEL,
   forwardButtonLabel,
   NOTE_LABELS,
+  RESTORE_BUTTON_LABEL,
 } from "@/constants/orders";
 import type { OrderDeliveryMethod } from "@/constants/constants";
 import type { TransitionOption } from "@/server/order-rules";
@@ -43,13 +44,15 @@ export default function OrderTransitions({
             action={action}
             needsNote={option.needsNote}
             variant={isForward && !option.needsNote ? "fill" : "outline"}
-            noteLabel={NOTE_LABELS[option.kind]}
+            noteLabel={option.kind === "restore" ? undefined : NOTE_LABELS[option.kind]}
             label={
               option.kind === "cancel"
                 ? CANCEL_BUTTON_LABEL
                 : option.kind === "back"
                   ? BACK_BUTTON_LABEL
-                  : (forwardButtonLabel(option.to, deliveryMethod) ?? "Далі")
+                  : option.kind === "restore"
+                    ? RESTORE_BUTTON_LABEL
+                    : (forwardButtonLabel(option.to, deliveryMethod) ?? "Далі")
             }
           />
         );

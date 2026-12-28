@@ -50,7 +50,9 @@ export async function transitionOrder(
   options: TransitionOptions = {},
 ): Promise<{ status: OrderStatus }> {
   const order = await loadOrderRow(db, orderId);
-  const check = checkTransition(order.status, to, actor.role);
+  const check = checkTransition(order.status, to, actor.role, {
+    wasShipped: order.shippedAt !== null,
+  });
   if (!check.ok) {
     throw check.code === "forbidden"
       ? new ForbiddenError(check.reason)
@@ -66,7 +68,8 @@ export async function transitionOrder(
   });
 
   const note = options.note?.trim() ?? "";
-  if (check.needsNote && note === "") throw new ValidationError(NOTE_MESSAGES[check.kind]);
+  if (check.needsNote && check.kind !== "restore" && note === "")
+    throw new ValidationError(NOTE_MESSAGES[check.kind]);
 
   let settledByCash = false as boolean;
   await withActor(
@@ -224,6 +227,15 @@ export async function transitionOrder(
           set.pricePerKgSnapshot = null;
           set.confirmedBy = null;
         }
+      } else if (check.kind === "restore") {
+        // Скасоване знову чернетка (D410): мітки кроків знімаємо, ціну розморожуємо, при
+        // підтвердженні вона береться наново. Причина скасування лишається в історії статусів.
+        for (const column of Object.values(STATUS_TIMESTAMP_COLUMN)) set[column] = null;
+        set.producedAt = null;
+        set.confirmedBy = null;
+        set.pricePerKgSnapshot = null;
+        set.cancelReason = null;
+        set.duplicateOf = null;
       } else {
         set.cancelReason = note;
         if (options.duplicateOf) set.duplicateOf = options.duplicateOf;
