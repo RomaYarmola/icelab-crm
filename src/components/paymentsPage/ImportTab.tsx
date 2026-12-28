@@ -103,7 +103,7 @@ export default function ImportTab({ actions }: { actions: PaymentActions }) {
           onChange={() => runPreview(null)}
           className={getFieldClassName({
             className:
-              "py-2 file:mr-3 file:rounded-full file:border-0 file:bg-blue-soft file:px-3 file:py-1.5 file:text-button file:text-blue",
+              "py-2 text-body file:mr-3 file:rounded-full file:border-0 file:bg-blue-soft file:px-3 file:py-1.5 file:text-button file:text-blue",
           })}
         />
       </label>
