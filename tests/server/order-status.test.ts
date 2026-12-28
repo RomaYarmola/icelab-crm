@@ -372,10 +372,53 @@ describe("замовлення: переходи статусів і зміна 
       expect((await row(id)).status).toBe("cancelled");
     });
 
-    it("скасоване й закрите далі не рухаються", async () => {
+    it("скасоване менеджер повертає в чернетку й підтверджує знову (D410)", async () => {
+      const id = await draft();
+      const { number } = await row(id);
+      await transitionOrder(t.db, t.users.manager, id, "confirmed");
+      await transitionOrder(t.db, t.users.manager, id, "cancelled", { note: "Помилково" });
+      await expect(transitionOrder(t.db, t.users.production, id, "draft")).rejects.toThrow(
+        ForbiddenError,
+      );
+      await transitionOrder(t.db, t.users.manager, id, "draft");
+      expect(await row(id)).toMatchObject({
+        number,
+        status: "draft",
+        cancelReason: null,
+        pricePerKgSnapshot: null,
+        confirmedAt: null,
+        confirmedBy: null,
+      });
+      // Причина скасування не губиться: вона в історії.
+      expect((await getOrder(t.db, t.users.manager, id))!.history).toContainEqual(
+        expect.objectContaining({ toStatus: "cancelled", note: "Помилково" }),
+      );
+      await transitionOrder(t.db, t.users.manager, id, "confirmed");
+      expect((await row(id)).pricePerKgSnapshot).not.toBeNull();
+    });
+
+    it("відправлене до скасування повертає лише власник, мітки кроків знято (D410)", async () => {
+      const id = await draft();
+      await transitionOrder(t.db, t.users.manager, id, "confirmed");
+      await transitionOrder(t.db, t.users.production, id, "packed");
+      await transitionOrder(t.db, t.users.manager, id, "shipped");
+      await transitionOrder(t.db, t.users.owner, id, "cancelled", { note: "Повернення" });
+      await expect(transitionOrder(t.db, t.users.manager, id, "draft")).rejects.toThrow(
+        "лише власник",
+      );
+      await transitionOrder(t.db, t.users.owner, id, "draft");
+      expect(await row(id)).toMatchObject({
+        status: "draft",
+        packedAt: null,
+        producedAt: null,
+        shippedAt: null,
+      });
+    });
+
+    it("скасоване не йде далі повз чернетку", async () => {
       const id = await draft();
       await transitionOrder(t.db, t.users.owner, id, "cancelled", { note: "х" });
-      for (const to of ["draft", "confirmed", "cancelled"] as const) {
+      for (const to of ["confirmed", "cancelled"] as const) {
         await expect(transitionOrder(t.db, t.users.owner, id, to, { note: "х" })).rejects.toThrow(
           ValidationError,
         );

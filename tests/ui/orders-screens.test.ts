@@ -96,7 +96,7 @@ describe("екрани замовлень: гроші й права", () => {
 
   it("кнопки переходів беруться з правил за роллю, а не вигадуються на екрані", () => {
     const page = read("src/app/(app)/orders/[id]/page.tsx");
-    expect(page).toContain("transitionOptions(order.status, user.role)");
+    expect(page).toContain("transitionOptions(order.status, user.role, {");
     expect(page).toContain('can(user.role, "order_price_override", "write")');
     expect(page).toContain("canDeleteDraft(order.status, user.role)");
   });
