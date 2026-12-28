@@ -80,6 +80,14 @@ describe("курсор і фокус", () => {
     expect(input).toContain("focus:shadow-focus-error");
   });
 
+  it("на сенсорних екранах текст поля 16 px, дрібніший лише для миші (D409)", () => {
+    expect(css).toMatch(/--fs-field:\s*1rem/);
+    expect(css).toMatch(
+      /\(min-width: 48rem\) and \(pointer: fine\)\s*{\s*:root\s*{\s*--fs-field:\s*var\(--fs-body\)/,
+    );
+    expect(css.match(/--fs-field:/g)).toHaveLength(2);
+  });
+
   it("поле пароля має кнопку «показати / сховати» всередині поля", () => {
     const input = readFileSync(
       join(ROOT, "src/components/shared/customizedInput/CustomizedInput.tsx"),
