@@ -151,7 +151,7 @@ export default function CustomizedSelect({
           onKeyDown={onTriggerKeyDown}
           className={getFieldClassName({
             hasError: Boolean(error),
-            className: "flex items-center pr-12 text-left",
+            className: "flex items-center pr-12 text-left text-body",
           })}
         >
           <span className="truncate">{selected?.label ?? ""}</span>
