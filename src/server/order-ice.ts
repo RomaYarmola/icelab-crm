@@ -179,6 +179,10 @@ export type IceLineChange = {
   price?: string | number | null;
 };
 
+/** Рядок без льоду: виду чи кілограмів немає, ціни теж. */
+const isEmptyIce = (line: IceLine) =>
+  line.iceTypeId === null || (parseDecimal(line.kgSold) === 0 && !(parseDecimal(line.price) > 0));
+
 /**
  * Нові рядки льоду замовлення з кількома видами (D269) за тими самими правилами, що й для одного:
  * ціна чернетки без ручної береться з прайсу (D52), після підтвердження ціни не рухаються, а
@@ -268,7 +272,9 @@ export async function planIceLines(
       const fromList =
         !priceManual &&
         line.iceTypeId !== null &&
-        (isDraft ? typeChanged || input.reprice || line.price === null : !old);
+        // Підтверджене замовлення без льоду (лише бокси чи товар) має порожній перший рядок: лід у
+        // ньому новий, тож ціна теж із прайсу.
+        (isDraft ? typeChanged || input.reprice || line.price === null : !old || isEmptyIce(old));
       if (fromList) {
         const resolved = await resolvePrice(db, {
           clientId: input.clientId,

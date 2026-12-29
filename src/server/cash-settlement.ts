@@ -1,12 +1,14 @@
 import { eq, sql } from "drizzle-orm";
-import { cashEntries, orders, paymentMatches, settings } from "@/db/schema";
+import { orders, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import {
   canSettleByCash,
   type CashSummary,
   DEFAULT_CASH_TOLERANCE_UAH,
+  kopecksToUah,
   summarizeCash,
 } from "./cash-rules";
+import { loadReceivedKopecks } from "./order-money";
 
 /**
  * Зв'язок готівки зі статусом замовлення (D67, ТЗ 5.1): коли прийнято всю суму, а замовлення вже
@@ -35,20 +37,19 @@ export async function loadCashTolerance(db: AnyPgDatabase): Promise<number> {
     : DEFAULT_CASH_TOLERANCE_UAH;
 }
 
-/** Підсумок готівки по замовленню за записами в базі (сторновані не рахуються). */
-export async function loadCashSummary(
+/**
+ * Підсумок грошей по замовленню: готівка й платежі з банку разом. Після зміни способу оплати
+ * отримане раніше лишається отриманим, і з клієнта не просять його вдруге.
+ */
+export async function loadOrderMoney(
   db: AnyPgDatabase,
   order: Pick<OrderRow, "id" | "total">,
-  toleranceUah?: number,
 ): Promise<CashSummary> {
-  const rows = await db
-    .select({ amount: cashEntries.amount, reversedAt: cashEntries.reversedAt })
-    .from(cashEntries)
-    .where(eq(cashEntries.orderId, order.id));
+  const received = (await loadReceivedKopecks(db, [order.id])).get(order.id) ?? 0;
   return summarizeCash(
     order.total,
-    rows.map((row) => ({ amount: row.amount, reversed: row.reversedAt !== null })),
-    toleranceUah ?? (await loadCashTolerance(db)),
+    [{ amount: kopecksToUah(received), reversed: false }],
+    await loadCashTolerance(db),
   );
 }
 
@@ -60,7 +61,7 @@ export async function loadCashSummary(
 export async function settleCashPayment(db: AnyPgDatabase, order: OrderRow): Promise<boolean> {
   if (order.deletedAt || order.paymentKind !== "cash") return false;
   if (!canSettleByCash(order.status, order.deliveryMethod)) return false;
-  const summary = await loadCashSummary(db, order);
+  const summary = await loadOrderMoney(db, order);
   if (!summary.paid) return false;
   // Запис в історії статусів: чому замовлення оплачене (примітку читає тригер бази).
   await db.execute(sql`select set_config('app.change_note', ${CASH_PAID_NOTE}, true)`);
@@ -74,23 +75,6 @@ export async function settleCashPayment(db: AnyPgDatabase, order: OrderRow): Pro
 /** Примітка в історії статусів, коли «Оплачено» поставив платіж з банку (B13). */
 export const BANK_PAID_NOTE = "Оплачено автоматично: платіж з банку покрив суму замовлення";
 
-/** Підсумок банківських платежів по замовленню: скільки прив'язано й чи покрито суму з допуском. */
-export async function loadBankSummary(
-  db: AnyPgDatabase,
-  order: Pick<OrderRow, "id" | "total">,
-  toleranceUah?: number,
-): Promise<CashSummary> {
-  const rows = await db
-    .select({ amount: paymentMatches.amount })
-    .from(paymentMatches)
-    .where(eq(paymentMatches.orderId, order.id));
-  return summarizeCash(
-    order.total,
-    rows.map((row) => ({ amount: row.amount, reversed: false })),
-    toleranceUah ?? (await loadCashTolerance(db)),
-  );
-}
-
 /**
  * Ставить «Оплачено», якщо платежі з банку покрили суму (з допуском) і замовлення вже «Відправлено».
  * Лише для оплати ФОП і компанії. Викликати в транзакції після блокування замовлення.
@@ -100,7 +84,7 @@ export async function settleBankPayment(db: AnyPgDatabase, order: OrderRow): Pro
     return false;
   }
   if (order.status !== "shipped") return false;
-  const summary = await loadBankSummary(db, order);
+  const summary = await loadOrderMoney(db, order);
   if (!summary.paid) return false;
   await db.execute(sql`select set_config('app.change_note', ${BANK_PAID_NOTE}, true)`);
   await db

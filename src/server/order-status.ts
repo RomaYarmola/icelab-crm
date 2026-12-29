@@ -226,6 +226,8 @@ export async function transitionOrder(
         if (current.status === "confirmed") {
           set.pricePerKgSnapshot = null;
           set.confirmedBy = null;
+          // У чернетці замовлення могли змінити: після підтвердження для цеху воно знову «Нове».
+          set.seenByProductionAt = null;
         }
       } else if (check.kind === "restore") {
         // Скасоване знову чернетка (D410): мітки кроків знімаємо, ціну розморожуємо, при
@@ -236,6 +238,7 @@ export async function transitionOrder(
         set.pricePerKgSnapshot = null;
         set.cancelReason = null;
         set.duplicateOf = null;
+        set.seenByProductionAt = null;
       } else {
         set.cancelReason = note;
         if (options.duplicateOf) set.duplicateOf = options.duplicateOf;

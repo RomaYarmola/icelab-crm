@@ -13,7 +13,7 @@ import { resolveBoxPrice } from "./product-prices";
  */
 
 const MAX_RENT = 1_000_000;
-const TITLE = "Оренда бокса";
+export const RENT_TITLE = "Оренда бокса";
 
 /** Порожнє чи нуль: оренду прибираємо (`null`); інакше сума з копійками. */
 export function parseRentPrice(input: string | number | null | undefined): string | null {
@@ -63,7 +63,7 @@ export async function saveBoxRent(
   await tx.insert(orderItems).values({
     orderId,
     kind: "other",
-    title: current.length === 1 ? first.title : TITLE,
+    title: current.length === 1 ? first.title : RENT_TITLE,
     qty: "1",
     unit: first.unit,
     price,
@@ -123,7 +123,7 @@ export async function planBoxRent(
       (await resolveBoxPrice(db, boxTypeId, input.date, "box_rent")) ??
       (fallback && fallback > 0 ? fallback.toFixed(2) : null);
     lines.push({
-      title: `${TITLE} ${type.name}`,
+      title: `${RENT_TITLE} ${type.name}`,
       qty,
       price: price ?? "0.00",
       boxTypeId,
@@ -133,11 +133,11 @@ export async function planBoxRent(
   const sum = lines.reduce((total, line) => total + line.qty * Number(line.price), 0);
   const total = input.total ?? null;
   if (total !== null && Math.abs(sum - Number(total)) >= 0.005) {
-    return [{ title: TITLE, qty: 1, price: total, boxTypeId: lines[0]!.boxTypeId }];
+    return [{ title: RENT_TITLE, qty: 1, price: total, boxTypeId: lines[0]!.boxTypeId }];
   }
   const missing = lines.filter((line) => !line.known);
   if (missing.length > 0) {
-    const names = missing.map((line) => `«${line.title.slice(TITLE.length + 1)}»`).join(", ");
+    const names = missing.map((line) => `«${line.title.slice(RENT_TITLE.length + 1)}»`).join(", ");
     throw new ValidationError(
       `Немає ціни оренди для ${names}: внесіть її на «Прайсі» або вкажіть суму оренди.`,
     );

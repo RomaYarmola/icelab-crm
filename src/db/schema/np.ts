@@ -137,6 +137,8 @@ export const shipments = pgTable(
     seats: integer("seats").notNull().default(1),
     description: text("description"),
     createdInNpAt: timestamp("created_in_np_at", { withTimezone: true }),
+    /** Коли почали створювати ТТН у Новій Пошті; порожньо, коли відповідь уже записано. */
+    creatingSince: timestamp("creating_since", { withTimezone: true }),
     lastTrackedAt: timestamp("last_tracked_at", { withTimezone: true }),
     errorText: text("error_text"),
     /** Реєстр відправлень, у який увійшла ТТН (D366); порожньо, доки не ввійшла. */

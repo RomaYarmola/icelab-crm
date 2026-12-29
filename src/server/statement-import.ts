@@ -4,6 +4,7 @@ import { bankAccounts, payments, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { kopecksToUah, toKopecks } from "./cash-rules";
 import { type AppUser, requirePermission } from "./guards";
+import { findSameOperation, searchWindow } from "./payment-duplicates";
 import { matchNewPayments } from "./payments";
 import {
   applyMapping,
@@ -18,12 +19,12 @@ import {
 /**
  * Імпорт файла виписки (B13, ТЗ 6.10): запасний шлях, коли API банку недоступний чи треба догнати
  * період. Попередній перегляд нічого не пише. Дублі відсікаємо за відбитком (дата, сума, опис) і за
- * схожістю на платіж, що вже прийшов з API (та сама сума в межах хвилини). Повторне завантаження
+ * схожістю на платіж, що вже прийшов з API (та сама сума в межах хвилини, а для файла без часу того
+ * самого дня). Повторне завантаження
  * того самого файла нічого не додає. Лише власник і бухгалтер.
  */
 
 export const MAPPING_KEY = "payment.import_mapping";
-const NEAR_MS = 60_000;
 
 export type ImportPreview = {
   headers: string[];
@@ -60,7 +61,10 @@ async function loadTemplate(db: AnyPgDatabase): Promise<ColumnMapping | null> {
   };
 }
 
-/** Які рядки вже є в базі: за відбитком чи як схожий платіж (та сама сума, час у межах хвилини). */
+/**
+ * Які рядки вже є в базі: за відбитком чи як та сама операція з API. Кожен записаний платіж
+ * відповідає одному рядку, тож два однакові платежі за день не зливаються в один.
+ */
 async function findDuplicates(db: AnyPgDatabase, rows: ImportRow[]): Promise<Set<string>> {
   const duplicates = new Set<string>();
   if (rows.length === 0) return duplicates;
@@ -72,26 +76,27 @@ async function findDuplicates(db: AnyPgDatabase, rows: ImportRow[]): Promise<Set
       .where(inArray(payments.dedupeHash, hashes.slice(i, i + 500)));
     for (const item of found) if (item.hash) duplicates.add(item.hash);
   }
-  const times = rows.map((row) => row.occurredAt.getTime());
+  const { from, to } = searchWindow(rows.map((row) => row.occurredAt));
   const existing = await db
-    .select({ occurredAt: payments.occurredAt, amount: payments.amount })
+    .select({
+      occurredAt: payments.occurredAt,
+      amount: payments.amount,
+      description: payments.description,
+      hash: payments.dedupeHash,
+    })
     .from(payments)
-    .where(
-      and(
-        gte(payments.occurredAt, new Date(Math.min(...times) - NEAR_MS)),
-        lte(payments.occurredAt, new Date(Math.max(...times) + NEAR_MS)),
-      ),
-    );
-  const byAmount = new Map<number, number[]>();
-  for (const item of existing) {
-    const key = toKopecks(item.amount);
-    byAmount.set(key, [...(byAmount.get(key) ?? []), item.occurredAt.getTime()]);
-  }
+    .where(and(gte(payments.occurredAt, from), lte(payments.occurredAt, to)));
+  const free = new Set(
+    existing
+      .filter((item) => !item.hash || !duplicates.has(item.hash))
+      .map((item) => ({ ...item, amountKopecks: toKopecks(item.amount) })),
+  );
   for (const row of rows) {
-    const near = byAmount.get(row.amountKopecks) ?? [];
-    if (near.some((time) => Math.abs(time - row.occurredAt.getTime()) <= NEAR_MS)) {
-      duplicates.add(row.hash);
-    }
+    if (duplicates.has(row.hash)) continue;
+    const same = findSameOperation(row, [...free]);
+    if (!same) continue;
+    free.delete(same);
+    duplicates.add(row.hash);
   }
   return duplicates;
 }

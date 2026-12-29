@@ -145,4 +145,40 @@ describe("список замовлень на завтра о 18:00 для Ки
       true,
     );
   });
+
+  it("довгий список іде кількома повідомленнями; збій посередині не повторює початок", async () => {
+    const day = "2034-10-05";
+    const at = new Date("2034-10-04T15:30:00Z");
+    for (let i = 0; i < 35; i += 1) {
+      await make({
+        orderDate: day,
+        deliveryMethod: "our_delivery",
+        timeWindow: "09:00-11:00",
+        deliveryText: `Київ, вул. Академіка Заболотного, ${i + 1}, корпус 2, прохідна з боку вулиці Метрологічної, другий поверх`,
+      });
+    }
+    const parts: string[] = [];
+    const send = async (_chat: number, _thread: number, text: string) => {
+      if (text.length > 4096) throw new Error("message is too long");
+      parts.push(text);
+    };
+    expect(await runTomorrowList(t.db, { now: at, send })).toMatchObject({ sent: true });
+    expect(parts.length).toBeGreaterThan(1);
+    const all = parts.join("\n");
+    for (let i = 1; i <= 35; i += 1) expect(all).toContain(`\n${i}. `);
+
+    const next = new Date("2034-10-05T15:30:00Z");
+    await t.db.update(orders).set({ orderDate: "2034-10-06" }).where(eq(orders.orderDate, day));
+    let calls = 0;
+    const breaking = async () => {
+      calls += 1;
+      if (calls === 2) throw new Error("net");
+    };
+    expect(await runTomorrowList(t.db, { now: next, send: breaking })).toMatchObject({
+      reason: "failed",
+    });
+    expect(await runTomorrowList(t.db, { now: next, send: breaking })).toMatchObject({
+      reason: "already",
+    });
+  });
 });

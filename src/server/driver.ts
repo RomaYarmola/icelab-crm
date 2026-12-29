@@ -4,7 +4,7 @@ import { clientAddresses, clients, orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { todayIso } from "@/utils/isoDate";
 import { parseDecimal } from "@/utils/orderMath";
-import { loadCashSummary, settlePayment } from "./cash-settlement";
+import { loadOrderMoney, settlePayment } from "./cash-settlement";
 import { recordCashEntry, type RecordCashResult } from "./cash";
 import { kopecksToUah } from "./cash-rules";
 import { loadClientPhones } from "./client-phones";
@@ -128,7 +128,7 @@ async function selectDriverOrders(
     };
     let cashDue: string | null = null;
     if (order.paymentKind === "cash") {
-      const summary = await loadCashSummary(db, order);
+      const summary = await loadOrderMoney(db, order);
       if (!summary.paid && summary.remaining > 0) cashDue = kopecksToUah(summary.remaining);
     }
     const contact = order.recipientPhone ? undefined : contacts.get(order.clientId!);
@@ -212,7 +212,7 @@ export async function driverMarkDelivered(
   const [latest] = await db.select().from(orders).where(eq(orders.id, order.id));
   let cashDue: string | null = null;
   if (latest && latest.paymentKind === "cash" && latest.status === "shipped") {
-    const summary = await loadCashSummary(db, latest);
+    const summary = await loadOrderMoney(db, latest);
     if (summary.remaining > 0 && !summary.paid) cashDue = kopecksToUah(summary.remaining);
   }
   return { already, askCash: cashDue !== null, cashDue };

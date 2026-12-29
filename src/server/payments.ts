@@ -7,6 +7,7 @@ import { CASH_RECEIVING_STATUSES, kopecksToUah, parseCashAmount, toKopecks } fro
 import { loadCashTolerance, settlePayment } from "./cash-settlement";
 import { parseInput, ValidationError } from "./errors";
 import { type AppUser, requirePermission } from "./guards";
+import { loadReceivedKopecks } from "./order-money";
 import { closeIfDone } from "./order-status";
 import {
   decideAutoMatch,
@@ -31,20 +32,18 @@ type PaymentRow = typeof payments.$inferSelect;
 const OPEN_STATUSES = [...CASH_RECEIVING_STATUSES];
 const BANK_KINDS = ["fop", "company"] as const;
 
-export async function allocatedKopecks(
-  db: AnyPgDatabase,
-  where: { paymentId?: string; orderId?: string },
-): Promise<number> {
+/** Скільки з платежу вже розкладено на замовлення. */
+export async function allocatedKopecks(db: AnyPgDatabase, paymentId: string): Promise<number> {
   const [row] = await db
     .select({ sum: sql<string>`coalesce(sum(${paymentMatches.amount}), 0)` })
     .from(paymentMatches)
-    .where(
-      where.paymentId
-        ? eq(paymentMatches.paymentId, where.paymentId)
-        : eq(paymentMatches.orderId, where.orderId!),
-    );
+    .where(eq(paymentMatches.paymentId, paymentId));
   return toKopecks(row?.sum ?? 0);
 }
+
+/** Скільки вже отримано по замовленню з банку й готівкою. */
+const receivedKopecks = async (db: AnyPgDatabase, orderId: string): Promise<number> =>
+  (await loadReceivedKopecks(db, [orderId])).get(orderId) ?? 0;
 
 /** Оновлює статус платежу за його зіставленнями: повністю розкладений стає «само» чи «вручну». */
 async function refreshStatus(
@@ -87,20 +86,10 @@ export async function loadCandidates(db: AnyPgDatabase): Promise<MatchOrder[]> {
       ),
     );
   if (rows.length === 0) return [];
-  const paid = await db
-    .select({
-      orderId: paymentMatches.orderId,
-      sum: sql<string>`sum(${paymentMatches.amount})`,
-    })
-    .from(paymentMatches)
-    .where(
-      inArray(
-        paymentMatches.orderId,
-        rows.map((row) => row.id),
-      ),
-    )
-    .groupBy(paymentMatches.orderId);
-  const paidBy = new Map(paid.map((row) => [row.orderId, toKopecks(row.sum)]));
+  const paidBy = await loadReceivedKopecks(
+    db,
+    rows.map((row) => row.id),
+  );
   return rows
     .map((row) => ({
       id: row.id,
@@ -145,8 +134,10 @@ export async function tryAutoMatch(
         .from(payments)
         .where(eq(payments.id, paymentId))
         .for("update");
-      if (!payment || payment.matchStatus !== "unmatched") return { matched: false };
-      if ((await allocatedKopecks(tx, { paymentId })) > 0) return { matched: false };
+      if (!payment || payment.matchStatus !== "unmatched" || payment.autoMatchOff) {
+        return { matched: false };
+      }
+      if ((await allocatedKopecks(tx, paymentId)) > 0) return { matched: false };
 
       const decision = decideAutoMatch(
         toMatchPayment(payment),
@@ -169,8 +160,7 @@ export async function tryAutoMatch(
         if (order.deletedAt || !OPEN_STATUSES.includes(order.status as never)) {
           return { matched: false };
         }
-        const remaining =
-          toKopecks(order.total) - (await allocatedKopecks(tx, { orderId: order.id }));
+        const remaining = toKopecks(order.total) - (await receivedKopecks(tx, order.id));
         if (item.appliedKopecks <= 0 || remaining < item.appliedKopecks) {
           return { matched: false };
         }
@@ -208,7 +198,7 @@ export async function matchNewPayments(
   const rows = await db
     .select()
     .from(payments)
-    .where(eq(payments.matchStatus, "unmatched"))
+    .where(and(eq(payments.matchStatus, "unmatched"), eq(payments.autoMatchOff, false)))
     .orderBy(payments.occurredAt, payments.id);
   if (rows.length === 0) return { checked: 0, matched: 0 };
   const tolerance = Math.round((await loadCashTolerance(db)) * 100);
@@ -260,7 +250,7 @@ export async function matchPaymentManually(
         throw new ValidationError("Платіж ігноровано. Спершу поверніть його в чергу.");
       }
       const amountK = toKopecks(payment.amount);
-      const already = await allocatedKopecks(tx, { paymentId: id });
+      const already = await allocatedKopecks(tx, id);
       const requested = parsed.reduce((sum, item) => sum + item.kopecks, 0);
       if (already + requested > amountK) {
         throw new ValidationError(
@@ -289,8 +279,7 @@ export async function matchPaymentManually(
           .from(paymentMatches)
           .where(and(eq(paymentMatches.paymentId, id), eq(paymentMatches.orderId, order.id)));
         if (duplicate) throw new ValidationError("Платіж уже прив'язано до цього замовлення.");
-        const remaining =
-          toKopecks(order.total) - (await allocatedKopecks(tx, { orderId: order.id }));
+        const remaining = toKopecks(order.total) - (await receivedKopecks(tx, order.id));
         if (remaining <= 0) throw new ValidationError("По цьому замовленню все вже сплачено.");
         if (item.kopecks > remaining + tolerance) {
           throw new ValidationError(
@@ -341,7 +330,7 @@ export async function ignorePayment(
       const [payment] = await tx.select().from(payments).where(eq(payments.id, id)).for("update");
       if (!payment) throw new ValidationError("Платіж не знайдено.");
       if (payment.matchStatus === "ignored") throw new ValidationError("Платіж уже ігноровано.");
-      if ((await allocatedKopecks(tx, { paymentId: id })) > 0) {
+      if ((await allocatedKopecks(tx, id)) > 0) {
         throw new ValidationError(
           "Платіж уже зіставлено із замовленням: ігнорувати його не можна.",
         );
@@ -417,7 +406,11 @@ export async function unmatchPayment(
         );
       }
       await tx.delete(paymentMatches).where(eq(paymentMatches.paymentId, id));
-      await tx.update(payments).set({ matchStatus: "unmatched" }).where(eq(payments.id, id));
+      // Правила знову дали б ту саму відповідь: далі цей платіж розкладає лише людина.
+      await tx
+        .update(payments)
+        .set({ matchStatus: "unmatched", autoMatchOff: true })
+        .where(eq(payments.id, id));
     },
     { note: why },
   );
@@ -456,7 +449,7 @@ async function allocateToOrders(
       if (payment.matchStatus === "ignored") {
         throw new ValidationError("Платіж ігноровано. Спершу поверніть його в чергу.");
       }
-      let left = toKopecks(payment.amount) - (await allocatedKopecks(tx, { paymentId: id }));
+      let left = toKopecks(payment.amount) - (await allocatedKopecks(tx, id));
       if (left <= 0) throw new ValidationError("Платіж уже розкладено повністю.");
 
       const picked = [...(await pick(tx, payment))].sort(
@@ -466,8 +459,7 @@ async function allocateToOrders(
       for (const order of picked) {
         const problem = orderPaymentProblem(order);
         if (problem) throw new ValidationError(`Замовлення №${order.number}: ${problem}`);
-        const remaining =
-          toKopecks(order.total) - (await allocatedKopecks(tx, { orderId: order.id }));
+        const remaining = toKopecks(order.total) - (await receivedKopecks(tx, order.id));
         if (remaining <= 0) throw new ValidationError(`Замовлення №${order.number} уже сплачене.`);
         const applied = Math.min(remaining, left);
         if (applied > 0) planned.push({ order, applied });

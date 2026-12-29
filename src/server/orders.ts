@@ -64,10 +64,12 @@ import { assertDeliveryPriceAllowed, parseDeliveryPrice, saveDeliveryItem } from
 import {
   assertDeliveryAllowed,
   existingProductLines,
+  productIdsOf,
   prepareProductLines,
   saveProductLines,
 } from "./order-products";
 import { loadMoneyReceived } from "./order-received";
+import { loadRentTerms } from "./order-rent-copy";
 import { productIdByCode } from "./product-prices";
 import {
   type BoxLine,
@@ -1053,7 +1055,12 @@ export async function updateOrder(
   // Бокси на продаж: позиції замовлення замінюємо повністю (ціни з прайсу боксів на дату замовлення).
   const productsPrepared =
     "products" in changed
-      ? await prepareProductLines(db, changed.products ?? [], orderDate)
+      ? await prepareProductLines(
+          db,
+          changed.products ?? [],
+          orderDate,
+          await productIdsOf(db, order.id),
+        )
       : undefined;
   // Азот поштою не відправляємо: перевіряємо нові позиції й наявні, якщо змінюють спосіб доставки.
   if (productsPrepared !== undefined || touches("deliveryMethod")) {
@@ -1079,28 +1086,36 @@ export async function updateOrder(
   // Оренда боксів (D268, D363): `undefined` означає, що форма її не надсилала. Рядки оренди з
   // форми перераховують її за ціною клієнта чи прайсом; сама сума лише виправляє записану.
   const rentPrice = "rentPrice" in changed ? parseRentPrice(changed.rentPrice) : undefined;
-  const rentItems =
-    "rentBoxes" in changed
-      ? await planBoxRent(db, {
-          clientId,
-          date: changed.orderDate ?? order.orderDate,
-          boxes: changed.rentBoxes ?? [],
-          total: rentPrice ?? null,
-        })
-      : undefined;
+  // У чернетці змінили клієнта чи дату, а оренду не надіслали: умови оренди в кожного клієнта свої,
+  // тож рахуємо її наново, крім сум, вписаних вручну.
+  const ownRent =
+    order.status === "draft" && touches("clientId", "orderDate") && !("rentBoxes" in changed)
+      ? await loadRentTerms(db, order, boxLines ?? (await loadOrderBoxLines(db, order.id)))
+      : null;
+  const rentBoxes = "rentBoxes" in changed ? (changed.rentBoxes ?? []) : ownRent?.rentBoxes;
+  // Сума без рядків оренди лише виправляє записану (`saveBoxRent`, `saveBoxDepositTotal`).
+  const plansRent = rentBoxes !== undefined && !(ownRent && rentPrice !== undefined);
+  const rentItems = plansRent
+    ? await planBoxRent(db, {
+        clientId,
+        date: orderDate,
+        boxes: rentBoxes,
+        total: rentPrice ?? ownRent?.rentPrice ?? null,
+      })
+    : undefined;
   // Застава (D365) іде за орендованими боксами: рядки оренди з форми перераховують і її, а сама
   // сума лише виправляє записану.
   const depositPrice =
     "depositPrice" in changed ? parseDepositPrice(changed.depositPrice) : undefined;
-  const depositItems =
-    "rentBoxes" in changed
-      ? await planBoxDeposit(db, {
-          clientId,
-          date: changed.orderDate ?? order.orderDate,
-          boxes: changed.rentBoxes ?? [],
-          total: depositPrice ?? null,
-        })
-      : undefined;
+  const plansDeposit = rentBoxes !== undefined && !(ownRent && depositPrice !== undefined);
+  const depositItems = plansDeposit
+    ? await planBoxDeposit(db, {
+        clientId,
+        date: orderDate,
+        boxes: rentBoxes,
+        total: depositPrice ?? ownRent?.depositPrice ?? null,
+      })
+    : undefined;
 
   // Ціна: вручну або за прайсом, доки замовлення чернетка (D52).
   let priceManual = order.priceManual;
@@ -1122,6 +1137,32 @@ export async function updateOrder(
       ? await resolvePrice(db, { clientId, iceTypeId, locationId, date: orderDate })
       : null;
     itemPrice = resolved?.pricePerKg ?? "0.00";
+  }
+  // Лід додали в уже підтверджене замовлення, де його не було (лише бокси чи товар): фіксованої ціни
+  // ще немає, тож беремо її з прайсу одразу, як для доданого виду льоду (D269, D384).
+  const hadIce =
+    order.iceTypeId !== null &&
+    (parseDecimal(order.kgSold) > 0 || parseDecimal(order.pricePerKgSnapshot ?? "0") > 0);
+  if (
+    !severalIce &&
+    order.status !== "draft" &&
+    !hadIce &&
+    iceTypeId !== null &&
+    parseDecimal(kgSold) > 0
+  ) {
+    const manual = priceManual ? currentIce[0]?.price : undefined;
+    const price =
+      manual && parseDecimal(manual) > 0
+        ? manual
+        : (await resolvePrice(db, { clientId, iceTypeId, locationId, date: orderDate }))
+            ?.pricePerKg;
+    if (!price || !(parseDecimal(price) > 0)) {
+      throw new ValidationError(
+        "Немає ціни для цього типу льоду: внесіть її в прайс чи в картку клієнта.",
+      );
+    }
+    itemPrice = price;
+    set.pricePerKgSnapshot = price;
   }
   if ("price" in changed) set.priceManual = priceManual;
   // Чернетка з сайту: щойно менеджер зберіг форму з обраним складом, позначку знято (D152).

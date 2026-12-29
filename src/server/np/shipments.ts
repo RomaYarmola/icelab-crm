@@ -15,6 +15,7 @@ import {
 import type { AnyPgDatabase } from "@/db/types";
 import { SHIPMENT_STATUS_LABELS, type ShipmentStatus } from "@/constants/np";
 import { todayIso } from "@/utils/isoDate";
+import { reportError } from "../error-log";
 import { parseInput, ValidationError } from "../errors";
 import { type AppUser, requirePermission } from "../guards";
 import { can, canAccessLocation } from "../permissions";
@@ -260,11 +261,6 @@ type SaveCounterparty = {
 };
 
 /**
- * Контрагент і контактна особа одержувача. Якщо їхні посилання вже збережені в контакті клієнта з
- * цим телефоном, нових викликів немає; інакше створюємо (Нова Пошта сама повертає наявного, якщо
- * такий уже є) і запам'ятовуємо в контакті.
- */
-/**
  * ЄДРПОУ одержувача-юрособи: з адреси (D307), інакше клієнта-ТОВ чи ФОП. `null`: одержувач людина.
  */
 function recipientEdrpou(ctx: Context): string | null {
@@ -276,6 +272,17 @@ function recipientEdrpou(ctx: Context): string | null {
   return addressEdrpou ?? clientEdrpou;
 }
 
+const samePerson = (a: string | null, b: string | null): boolean => {
+  const key = (value: string | null) => (value ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  return key(a) !== "" && key(a) === key(b);
+};
+
+/**
+ * Контрагент і контактна особа одержувача. Якщо в клієнта є контакт із цим телефоном та ім'ям і його
+ * посилання вже збережені, нових викликів немає; інакше створюємо (Нова Пошта сама повертає
+ * наявного, якщо такий уже є) і запам'ятовуємо в контакті. Одержувача з іншим ім'ям і юрособу не
+ * запам'ятовуємо: за телефоном самого контакту їх потім не відрізнити.
+ */
 async function ensureRecipient(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -288,15 +295,15 @@ async function ensureRecipient(
     .select()
     .from(clientContacts)
     .where(eq(clientContacts.clientId, ctx.client.id));
-  // Юрособа-отримувач з адреси (D307): її збережених посилань на контакт клієнта не беремо й туди
-  // не пишемо, бо контакт належить самому клієнту, а не філії чи іншій фірмі.
-  const addressEdrpou = ctx.address?.recipientEdrpou?.trim() || null;
-  const known = addressEdrpou ? undefined : contacts.find((c) => c.phone === e164);
+  const edrpou = recipientEdrpou(ctx);
+  const withPhone = contacts.filter((c) => c.phone === e164);
+  const recipientName = ctx.order.recipientName ?? withPhone[0]?.name ?? ctx.client.name;
+  const known = edrpou ? undefined : withPhone.find((c) => samePerson(c.name, recipientName));
   if (known?.npCounterpartyRef && known.npContactRef) {
     return { counterpartyRef: known.npCounterpartyRef, contactRef: known.npContactRef };
   }
 
-  const name = splitRecipientName(ctx.order.recipientName ?? known?.name ?? ctx.client.name);
+  const name = splitRecipientName(recipientName);
   if (!name) {
     throw new ValidationError("Вкажіть одержувача як «Прізвище Ім'я» (Нова Пошта вимагає обидва).");
   }
@@ -307,7 +314,6 @@ async function ensureRecipient(
     Phone: phone,
   };
   let recipient: Recipient;
-  const edrpou = recipientEdrpou(ctx);
   if (edrpou) {
     const counterparty = await callNp<SaveCounterparty>(
       db,
@@ -522,9 +528,21 @@ type SaveDocument = {
 };
 
 /**
+ * Скільки спроба створення вважається живою. Довша за всі виклики Нової Пошти разом із повторами;
+ * після неї замовлення знову вільне, навіть якщо сервер зупинили посеред роботи.
+ */
+const CREATING_TTL_MS = 3 * 60_000;
+
+const isBeingCreated = (shipment: { creatingSince: Date | null } | undefined, now: Date) =>
+  Boolean(
+    shipment?.creatingSince && now.getTime() - shipment.creatingSince.getTime() < CREATING_TTL_MS,
+  );
+
+/**
  * Створює ТТН для замовлення (D124, D128). Помилку Нової Пошти записуємо в накладну зі статусом
  * `error` і показуємо текстом; повтор оновлює той самий запис. Якщо `np_ref` уже є, повертаємо
- * наявну накладну без нового виклику.
+ * наявну накладну без нового виклику. Замовлення «займаємо» до виклику: друга вкладка чи масове
+ * створення не зроблять другої ТТН.
  */
 export async function createShipment(
   db: AnyPgDatabase,
@@ -554,27 +572,40 @@ export async function createShipment(
     seats: params.seats,
     description: common.Description,
   };
-  const shipmentId = await withActor(db, actor.id, async (tx) => {
-    if (ctx.shipment) {
-      await tx
-        .update(shipments)
-        .set({ ...base, status: "draft", errorText: null })
-        .where(eq(shipments.id, ctx.shipment.id));
-      return ctx.shipment.id;
+  const claim = await withActor(db, actor.id, async (tx) => {
+    await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.id, ctx.order.id))
+      .for("update");
+    const [current] = await tx.select().from(shipments).where(eq(shipments.orderId, ctx.order.id));
+    if (current?.npRef && current.ttnNumber) {
+      return { id: current.id, ttnNumber: current.ttnNumber };
     }
-    const [created] = await tx
-      .insert(shipments)
-      .values({ ...base, status: "draft" })
-      .returning({ id: shipments.id });
-    return created!.id;
+    if (isBeingCreated(current, now)) {
+      throw new ValidationError(
+        "ТТН для цього замовлення вже створюється. Зачекайте хвилину й оновіть сторінку.",
+      );
+    }
+    const values = { ...base, status: "draft" as const, errorText: null, creatingSince: now };
+    if (current) {
+      await tx.update(shipments).set(values).where(eq(shipments.id, current.id));
+      return { id: current.id, ttnNumber: null };
+    }
+    const [created] = await tx.insert(shipments).values(values).returning({ id: shipments.id });
+    return { id: created!.id, ttnNumber: null };
   });
+  if (claim.ttnNumber !== null) {
+    return { id: claim.id, ttnNumber: claim.ttnNumber, duplicate: true };
+  }
+  const shipmentId = claim.id;
 
   const fail = async (error: unknown): Promise<never> => {
     const message = error instanceof NpError ? error.message : "Не вдалося створити ТТН.";
     await withActor(db, actor.id, (tx) =>
       tx
         .update(shipments)
-        .set({ status: "error", errorText: message })
+        .set({ status: "error", errorText: message, creatingSince: null })
         .where(eq(shipments.id, shipmentId)),
     );
     throw error;
@@ -618,26 +649,38 @@ export async function createShipment(
       throw new NpError("Нова Пошта не повернула номер накладної.");
     }
     const cost = Number(document.CostOnSite);
-    await withActor(db, actor.id, (tx) =>
-      tx
-        .update(shipments)
-        .set({
-          status: "created",
-          npRef: document.Ref,
-          weightKg: weightKg.toFixed(3),
-          ttnNumber: document.IntDocNumber,
-          costUah: Number.isFinite(cost) ? cost.toFixed(2) : null,
-          recipientCounterpartyRef: recipient.counterpartyRef,
-          recipientContactRef: recipient.contactRef,
-          createdInNpAt: now,
-          errorText: null,
-          statusText: null,
-          requestPayload: properties,
-          responsePayload: { ...document, warnings: result.warnings },
-        })
-        .where(eq(shipments.id, shipmentId)),
-    );
-    return { id: shipmentId, ttnNumber: document.IntDocNumber, duplicate: false };
+    const ttnNumber = document.IntDocNumber;
+    const record = () =>
+      withActor(db, actor.id, (tx) =>
+        tx
+          .update(shipments)
+          .set({
+            status: "created",
+            npRef: document.Ref,
+            creatingSince: null,
+            weightKg: weightKg.toFixed(3),
+            ttnNumber,
+            costUah: Number.isFinite(cost) ? cost.toFixed(2) : null,
+            recipientCounterpartyRef: recipient.counterpartyRef,
+            recipientContactRef: recipient.contactRef,
+            createdInNpAt: now,
+            errorText: null,
+            statusText: null,
+            requestPayload: properties,
+            responsePayload: { ...document, warnings: result.warnings },
+          })
+          .where(eq(shipments.id, shipmentId)),
+      );
+    // ТТН уже є в Новій Пошті: короткий збій бази не повинен її загубити.
+    try {
+      await record().catch(record);
+    } catch (error) {
+      await reportError({ source: "route", error });
+      throw new NpError(
+        `ТТН № ${ttnNumber} створено в Новій Пошті, але CRM її не записала. Другу не створюйте: видаліть цю в кабінеті Нової Пошти чи зверніться до розробника.`,
+      );
+    }
+    return { id: shipmentId, ttnNumber, duplicate: false };
   } catch (error) {
     return fail(error);
   }
@@ -681,6 +724,9 @@ export async function deleteShipment(
   assertCanWrite(actor, ctx.order.locationId);
   const shipment = ctx.shipment;
   if (!shipment) throw new ValidationError("ТТН для цього замовлення немає.");
+  if (!shipment.npRef && isBeingCreated(shipment, new Date())) {
+    throw new ValidationError("ТТН саме створюється. Зачекайте хвилину й оновіть сторінку.");
+  }
   if (shipment.npRef) {
     try {
       await callNp(

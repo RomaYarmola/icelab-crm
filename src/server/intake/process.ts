@@ -125,6 +125,9 @@ export function addUsage(a: ClaudeUsage, b: ClaudeUsage): ClaudeUsage {
 const SEVERAL_ICE_DAYS_NOTE =
   "У повідомленні кілька видів льоду й кілька днів: перевірте види льоду в кожному дні.";
 
+const SEVERAL_GOODS_DAYS_NOTE =
+  "Бокси й товари на продаж додано лише в перше замовлення з повідомлення: перевірте, чи потрібні тут.";
+
 const EMPTY_PARSE: ParseResult = {
   client: { code: null, name_guess: null, confidence: 0 },
   order_date: null,
@@ -425,9 +428,17 @@ export async function processIntakeMessage(
             delivery_price: null,
             // Кілограми наступного дня названі одним числом: інші види льоду туди не переносимо.
             extra_ice: [],
-            unclear: parsed.extra_ice?.length
-              ? [...parsed.unclear, SEVERAL_ICE_DAYS_NOTE]
-              : parsed.unclear,
+            // «Фактично», бокси й товари теж названі один раз: лишаються в першому замовленні.
+            kg_to_produce: null,
+            box_sales: [],
+            extra_products: [],
+            unclear: [
+              ...parsed.unclear,
+              ...(parsed.extra_ice?.length ? [SEVERAL_ICE_DAYS_NOTE] : []),
+              ...(parsed.box_sales?.length || parsed.extra_products?.length
+                ? [SEVERAL_GOODS_DAYS_NOTE]
+                : []),
+            ],
           },
           { ...context, previous: sameClient },
         );

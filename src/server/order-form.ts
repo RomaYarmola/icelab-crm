@@ -203,6 +203,8 @@ export async function getOrderPricing(
 export async function getOrderFormPrices(
   db: AnyPgDatabase,
   actor: AppUser,
+  /** Товари замовлення, яке змінюють: вимкнені теж потрібні формі. */
+  keepProductIds: readonly string[] = [],
 ): Promise<{
   boxPrices: Record<string, string>;
   /** Прайс оренди боксів на сьогодні: вид бокса → ціна за відправку (D363). */
@@ -212,7 +214,7 @@ export async function getOrderFormPrices(
   products: OrderProductOption[];
 }> {
   requirePermission(actor, "orders", "write", { anyLocation: true });
-  const products = await listOrderProducts(db);
+  const products = await listOrderProducts(db, undefined, keepProductIds);
   if (!can(actor.role, "default_prices", "read")) {
     return {
       boxPrices: {},

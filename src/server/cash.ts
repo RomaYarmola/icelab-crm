@@ -12,10 +12,12 @@ import {
   parseCashAmount,
   reversalBlockedHint,
   summarizeCash,
+  toKopecks,
 } from "./cash-rules";
-import { loadCashSummary, loadCashTolerance, settleCashPayment } from "./cash-settlement";
+import { loadCashTolerance, loadOrderMoney, settleCashPayment } from "./cash-settlement";
 import { parseInput, ValidationError } from "./errors";
 import { ForbiddenError, type AppUser, locationScope, requirePermission } from "./guards";
+import { loadReceivedKopecks } from "./order-money";
 import { closeIfDone } from "./order-status";
 import { loadOrderRow } from "./orders";
 import { isBotOnly } from "./permissions";
@@ -93,7 +95,7 @@ export async function recordCashEntry(
     const problem = cashReceivingProblem(current);
     if (problem) throw new ValidationError(problem);
 
-    const summary = await loadCashSummary(tx, current);
+    const summary = await loadOrderMoney(tx, current);
     const amountProblem = cashAmountProblem(amount.kopecks, summary.remaining);
     if (amountProblem) throw new ValidationError(amountProblem);
 
@@ -112,7 +114,7 @@ export async function recordCashEntry(
       .returning({ id: cashEntries.id });
 
     settled = await settleCashPayment(tx, current);
-    const after = await loadCashSummary(tx, current);
+    const after = await loadOrderMoney(tx, current);
     const [latest] = await tx
       .select({ status: orders.status })
       .from(orders)
@@ -195,7 +197,10 @@ export type CashOrderView = {
   status: OrderStatus;
   orderDate: string;
   deliveryMethod: "pickup" | "our_delivery" | "np" | "bus" | "other";
-  /** Сума до сплати: загальна сума замовлення (D68), без цін за кг і складу суми. */
+  /**
+   * Сума до сплати готівкою: загальна сума замовлення (D68), без цін за кг і складу суми, мінус те,
+   * що вже прийшло через банк.
+   */
   amountDue: string;
   receivedSum: string;
   remainingSum: string;
@@ -385,6 +390,13 @@ async function loadCashOrders(
         .orderBy(asc(cashEntries.createdAt))
     : [];
 
+  // Частину могли заплатити через банк, доки замовлення було з іншим способом оплати: готівкою
+  // лишається прийняти решту.
+  const receivedBy = await loadReceivedKopecks(
+    db,
+    rows.map((row) => row.id),
+  );
+
   const toEntryView = (entry: (typeof entryRows)[number]): CashEntryView => ({
     id: entry.id,
     sumReceived: entry.amount,
@@ -398,16 +410,22 @@ async function loadCashOrders(
 
   return rows.map((row) => {
     const own = entryRows.filter((entry) => entry.orderId === row.id);
+    const received = receivedBy.get(row.id) ?? 0;
     const summary = summarizeCash(
       row.total,
-      own.map((entry) => ({ amount: entry.amount, reversed: entry.reversedAt !== null })),
+      [{ amount: kopecksToUah(received), reversed: false }],
       tolerance,
     );
+    const cash = own.reduce(
+      (sum, entry) => (entry.reversedAt ? sum : sum + toKopecks(entry.amount)),
+      0,
+    );
+    const due = Math.max(summary.total - (received - cash), 0);
     // Оплачено вручну (статус «Оплачено» чи «Закрито», а в обліку готівки менше суми): залишок не борг.
     const paidManually = (row.status === "paid" || row.status === "closed") && !summary.paid;
     return {
-      expectedKopecks: paidManually ? summary.received : summary.total,
-      receivedKopecks: summary.received,
+      expectedKopecks: paidManually ? cash : due,
+      receivedKopecks: cash,
       id: row.id,
       number: row.number,
       clientCode: row.clientCode,
@@ -417,8 +435,8 @@ async function loadCashOrders(
       status: row.status,
       orderDate: row.orderDate,
       deliveryMethod: row.deliveryMethod,
-      amountDue: kopecksToUah(summary.total),
-      receivedSum: kopecksToUah(summary.received),
+      amountDue: kopecksToUah(due),
+      receivedSum: kopecksToUah(cash),
       remainingSum: kopecksToUah(paidManually ? 0 : summary.remaining),
       isPaid: summary.paid || paidManually,
       isPartial: summary.partial && !paidManually,

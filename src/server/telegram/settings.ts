@@ -1,6 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { withActor } from "@/db/actor";
-import { settings } from "@/db/schema";
+import { profiles, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 
 /**
@@ -53,6 +53,26 @@ export async function getTelegramSettings(db: AnyPgDatabase): Promise<TelegramSe
         ? (byKey.get(TELEGRAM_KEYS.botUsername) as string)
         : null,
   };
+}
+
+/**
+ * Приватний чат власника для зведення й сповіщень. Номер чату запам'ятали під час прив'язки, тож
+ * перевіряємо, що це й досі активний власник: вимкнений чи відв'язаний суми не отримує.
+ */
+export async function getOwnerChatId(db: AnyPgDatabase): Promise<number | null> {
+  const { ownerChatId } = await getTelegramSettings(db);
+  if (ownerChatId === null) return null;
+  const [owner] = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.telegramUserId, ownerChatId),
+        eq(profiles.role, "owner"),
+        eq(profiles.isActive, true),
+      ),
+    );
+  return owner ? ownerChatId : null;
 }
 
 /** Записує одне або кілька налаштувань однією транзакцією від імені користувача (чи системи). */

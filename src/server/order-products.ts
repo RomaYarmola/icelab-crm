@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { orderItems, products } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { parseDecimal } from "@/utils/orderMath";
+import { visible } from "./client-options";
 import { ValidationError } from "./errors";
 import { parsePricePerKg } from "./price-rules";
 import { resolveProductPrice } from "./product-prices";
@@ -33,9 +34,12 @@ export async function prepareProductLine(
   code: string,
   input: ProductLineInput,
   date: string,
+  /** Товари, що вже стоять у замовленні: вимкнений у довіднику тут дозволено (як D247). */
+  keepIds: readonly string[] = [],
 ): Promise<PreparedProductLine> {
   const [product] = await db.select().from(products).where(eq(products.code, code));
-  if (!product || !product.isActive) throw new ValidationError("Товар не знайдено.");
+  if (!product || (!product.isActive && !keepIds.includes(product.id)))
+    throw new ValidationError("Товар не знайдено.");
   const qty = typeof input.qty === "number" ? input.qty : parseDecimal(input.qty);
   if (!Number.isFinite(qty) || qty <= 0) {
     throw new ValidationError(`Вкажіть кількість: ${product.unit}, більше нуля.`);
@@ -78,15 +82,25 @@ export async function prepareProductLines(
   db: AnyPgDatabase,
   inputs: (ProductLineInput & { code: string })[],
   date: string,
+  keepIds: readonly string[] = [],
 ): Promise<PreparedProductLine[]> {
   const merged = new Map<string, PreparedProductLine>();
   for (const input of inputs) {
-    const line = await prepareProductLine(db, input.code, input, date);
+    const line = await prepareProductLine(db, input.code, input, date, keepIds);
     const existing = merged.get(line.code);
     if (existing) existing.qty = (Number(existing.qty) + Number(line.qty)).toFixed(3);
     else merged.set(line.code, line);
   }
   return [...merged.values()];
+}
+
+/** Ідентифікатори товарів, що вже стоять у замовленні. */
+export async function productIdsOf(db: AnyPgDatabase, orderId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ id: orderItems.productId })
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, orderId), isNotNull(orderItems.productId)));
+  return rows.flatMap((row) => (row.id ? [row.id] : []));
 }
 
 /** Замінює позиції товарів без типів у замовленні (лід і бокси на продаж не чіпає). */
@@ -179,15 +193,19 @@ export type OrderProductOption = {
   allowedDeliveryMethods: string[] | null;
 };
 
-/** Активні товари без типів для форми замовлення (рідкий азот та майбутні) з чинними цінами. */
+/**
+ * Активні товари без типів для форми замовлення (рідкий азот та майбутні) з чинними цінами. `keepIds`:
+ * товари замовлення, яке змінюють: вимкнений лишається у формі, інакше збереження стерло б позицію.
+ */
 export async function listOrderProducts(
   db: AnyPgDatabase,
   date?: string,
+  keepIds: readonly string[] = [],
 ): Promise<OrderProductOption[]> {
   const rows = await db
     .select()
     .from(products)
-    .where(and(eq(products.kind, "other"), eq(products.isActive, true)))
+    .where(and(eq(products.kind, "other"), visible(products.isActive, products.id, keepIds)))
     .orderBy(asc(products.sort), asc(products.name));
   const result: OrderProductOption[] = [];
   for (const row of rows) {

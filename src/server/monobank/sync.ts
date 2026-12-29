@@ -1,10 +1,11 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { bankAccounts, integrationLogs, payments, settings } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import { findSameOperation, searchWindow } from "../payment-duplicates";
 import { matchNewPayments } from "../payments";
 import { sendMessage } from "../telegram/client";
-import { getTelegramSettings } from "../telegram/settings";
+import { getOwnerChatId } from "../telegram/settings";
 import {
   fetchClientInfo,
   fetchStatement,
@@ -72,6 +73,55 @@ export async function syncAccounts(db: AnyPgDatabase, fetchers: Fetchers = {}): 
   return fops.length;
 }
 
+/**
+ * Операція вже є з файла виписки (файл завантажують, коли API не працює): дописуємо їй номер банку
+ * замість другого платежу. Зіставлення й відбиток файла лишаються.
+ */
+async function adoptFilePayment(
+  db: AnyPgDatabase,
+  accountId: string,
+  item: MonobankStatementItem,
+): Promise<boolean> {
+  const [known] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.bankAccountId, accountId), eq(payments.externalId, item.id)));
+  if (known) return true;
+  const occurredAt = new Date(item.time * 1000);
+  const { from, to } = searchWindow([occurredAt]);
+  const fromFile = await db
+    .select()
+    .from(payments)
+    .where(
+      and(
+        eq(payments.importedVia, "file"),
+        isNull(payments.externalId),
+        eq(payments.amount, kopecksToUah(item.amount)),
+        gte(payments.occurredAt, from),
+        lte(payments.occurredAt, to),
+      ),
+    );
+  const same = findSameOperation(
+    { amountKopecks: item.amount, occurredAt, description: item.description ?? null },
+    fromFile.map((row) => ({ ...row, amountKopecks: item.amount })),
+  );
+  if (!same) return false;
+  const adopted = await db
+    .update(payments)
+    .set({
+      bankAccountId: accountId,
+      externalId: item.id,
+      occurredAt,
+      counterName: same.counterName ?? item.counterName ?? null,
+      counterIban: same.counterIban ?? item.counterIban ?? null,
+      comment: same.comment ?? item.comment ?? null,
+      raw: item,
+    })
+    .where(and(eq(payments.id, same.id), isNull(payments.externalId)))
+    .returning({ id: payments.id });
+  return adopted.length > 0;
+}
+
 export type SyncResult = {
   accounts: number;
   /** Скільки нових платежів зіставлено автоматично після виписки. */
@@ -105,6 +155,7 @@ export async function syncStatements(
       const items = await (fetchers.statement ?? fetchStatement)(db, account.accountId, from, to);
       result.fetched += items.length;
       for (const item of items.filter(isIncomingUah)) {
+        if (await adoptFilePayment(db, account.id, item)) continue;
         const inserted = await db
           .insert(payments)
           .values({
@@ -154,7 +205,7 @@ export async function alertTokenFailure(
   await withActor(db, null, (tx) =>
     tx.insert(settings).values({ key: ALERT_KEY, value: { at: new Date().toISOString() } }),
   );
-  const { ownerChatId } = await getTelegramSettings(db);
+  const ownerChatId = await getOwnerChatId(db);
   if (ownerChatId === null && !fetchers.notify) return false;
   const text = `Токен monobank не працює. ${message}`;
   try {
