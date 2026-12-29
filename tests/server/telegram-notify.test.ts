@@ -351,6 +351,20 @@ describe("сповіщення менеджерам і вечірнє зведе
         reason: "no_chat",
       });
       await setTelegramSettings(t.db, owner().id, { ownerChatId: 8800 });
+      const link = (values: Partial<typeof profiles.$inferInsert>) =>
+        t.db.update(profiles).set(values).where(eq(profiles.id, owner().id));
+      // Вимкнений власник сум не отримує, хоча чат у налаштуваннях лишився.
+      await link({ telegramUserId: 8800, isActive: false });
+      expect(await runDailyReport(t.db, { now: NOW, send: capture })).toEqual({
+        sent: false,
+        reason: "no_chat",
+      });
+      await link({ isActive: true, role: "manager" });
+      expect(await runDailyReport(t.db, { now: NOW, send: capture })).toEqual({
+        sent: false,
+        reason: "no_chat",
+      });
+      await link({ role: "owner" });
       expect(await runDailyReport(t.db, { now: NOW, send: capture })).toEqual({
         sent: true,
         day: DAY,

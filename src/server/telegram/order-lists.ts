@@ -1,3 +1,4 @@
+import { splitText } from "./split-text";
 import { and, asc, eq } from "drizzle-orm";
 import { orderStatusLabel } from "@/constants/constants";
 import { locations } from "@/db/schema";
@@ -5,7 +6,7 @@ import type { AnyPgDatabase } from "@/db/types";
 import { formatMoney } from "@/utils/formatNumber";
 import { addDays, formatIsoDate, todayIso } from "@/utils/isoDate";
 import { kopecksToUah } from "../cash-rules";
-import { loadCashSummary } from "../cash-settlement";
+import { loadOrderMoney } from "../cash-settlement";
 import { loadClientPhones } from "../client-phones";
 import { isLocationBound, type UserRole } from "../permissions";
 import type { SendMessageParams } from "./client";
@@ -25,9 +26,6 @@ import {
  * беремо з бази в мить натискання. Старший локації, виробництво й водій бачать свою локацію, решта
  * всі, кожне місто окремим повідомленням.
  */
-
-/** Межа Telegram 4096 символів; лишаємо запас. */
-const MAX_TEXT = 4000;
 
 const TITLES: Record<ListScope, string> = { all: "Замовлення", deliveries: "Доставки" };
 const EMPTY: Record<ListScope, string> = {
@@ -61,7 +59,7 @@ async function withDetails(db: AnyPgDatabase, rows: DayOrder[]): Promise<ListOrd
     const clientPhone = row.recipientPhone ? null : (phones.get(row.clientId)?.phone ?? null);
     let cashDue = 0;
     if (row.paymentKind === "cash" && meetsClient(row)) {
-      const summary = await loadCashSummary(db, row);
+      const summary = await loadOrderMoney(db, row);
       if (!summary.paid && summary.remaining > 0) cashDue = Number(kopecksToUah(summary.remaining));
     }
     result.push({
@@ -131,23 +129,6 @@ export function formatOrderList(
   summary.push(...draftsLine(data));
   if (summary.length > 0) blocks.push(summary.join("\n"));
   return blocks.join("\n\n");
-}
-
-/** Ділить довгий список між замовленнями, щоб Telegram його прийняв. */
-export function splitText(text: string, max: number = MAX_TEXT): string[] {
-  const parts: string[] = [];
-  let current = "";
-  for (const block of text.split("\n\n")) {
-    const next = current === "" ? block : `${current}\n\n${block}`;
-    if (next.length > max && current !== "") {
-      parts.push(current);
-      current = block;
-    } else {
-      current = next;
-    }
-  }
-  if (current !== "") parts.push(current);
-  return parts;
 }
 
 type Viewer = { role: UserRole; locationId: string | null };

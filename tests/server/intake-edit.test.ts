@@ -364,6 +364,25 @@ describe("змінене повідомлення заявки через под
     expect(requests.at(-1)!.user).toContain(describeDay("2034-06-20"));
   });
 
+  it("кілька днів: «фактично» й бокси на продаж лишаються лише в першому замовленні", async () => {
+    const { orderId, extraOrderIds } = await draft(
+      parsed({
+        kg_sold: 25,
+        kg_to_produce: 27,
+        box_sales: [{ type_code: "mini_9", count: 2 }],
+        additional_days: [{ order_date: "2034-07-05", kg_sold: 40 }],
+      }),
+    );
+    expect((await orderOf(orderId)).kgToProduce).toBe("27.000");
+    expect(await itemsOf(orderId, "box_sale")).toHaveLength(1);
+    const extra = await orderOf(extraOrderIds[0]!);
+    expect(extra).toMatchObject({ kgSold: "40.000", kgToProduce: "40.000" });
+    expect(await itemsOf(extra.id, "box_sale")).toHaveLength(0);
+    expect((extra.draftPayload as { unclear: string[] }).unclear.join()).toContain(
+      "лише в перше замовлення",
+    );
+  });
+
   it("кілька днів у повідомленні: оновлюється перша чернетка, про інші попереджаємо", async () => {
     const days = (first: number) =>
       parsed({ kg_sold: first, additional_days: [{ order_date: "2034-07-05", kg_sold: 6 }] });

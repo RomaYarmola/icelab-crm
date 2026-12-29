@@ -145,6 +145,10 @@ export async function updateContact(
         name,
         phone,
         role: blankToNull(data.role),
+        // Одержувач у Новій Пошті належить попередній людині: наступна ТТН створить його заново.
+        ...(name === contact.name && phone === contact.phone
+          ? {}
+          : { npCounterpartyRef: null, npContactRef: null }),
         // Зняти «основний» з єдиного контакту не можна: хтось має бути основним.
         ...(data.isPrimary === undefined ? {} : { isPrimary: data.isPrimary || contact.isPrimary }),
       })

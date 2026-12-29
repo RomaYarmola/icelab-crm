@@ -60,7 +60,11 @@ export default async function EditOrderPage({
       ...order.boxLines.map((line) => line.boxTypeId),
     ]),
     listActiveLocations(db),
-    getOrderFormPrices(db, user),
+    getOrderFormPrices(
+      db,
+      user,
+      order.items.flatMap((item) => (item.productId ? [item.productId] : [])),
+    ),
     getEditProduceContext(db, user, order.id),
   ]);
   // Чернетка з «Новим клієнтом»: його створюють із даних заявки (D294).

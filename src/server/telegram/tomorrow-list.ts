@@ -7,6 +7,8 @@ import { formatIsoDate } from "@/utils/isoDate";
 import { kyivDay } from "../intake/prompt";
 import { getTelegramToken, sendMessage } from "./client";
 import { claimDay } from "./day-claim";
+import { reportError } from "../error-log";
+import { splitText } from "./split-text";
 import { getTelegramSettings } from "./settings";
 import { withoutMethodName } from "@/utils/delivery";
 import { describePlaceText } from "../production-rules";
@@ -218,12 +220,19 @@ export async function runTomorrowList(
   const claim = await claimDay(db, STATE_KEY, now, today);
   if (!claim) return { sent: false, reason: "already" };
 
+  let sentParts = 0;
   try {
     const day = nextKyivDay(today);
-    await send(groupChatId, topicKyiv, formatTomorrowList(day, await collectTomorrow(db, day)));
+    const text = formatTomorrowList(day, await collectTomorrow(db, day));
+    for (const part of splitText(text)) {
+      await send(groupChatId, topicKyiv, part);
+      sentParts += 1;
+    }
     return { sent: true, day };
-  } catch {
-    await claim.release();
+  } catch (error) {
+    await reportError({ source: "route", error });
+    // Початок уже в групі: повтор надіслав би його вдруге.
+    if (sentParts === 0) await claim.release();
     return { sent: false, reason: "failed" };
   }
 }

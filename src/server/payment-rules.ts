@@ -48,14 +48,16 @@ function sameWords(a: string, b: string): boolean {
 }
 
 /**
- * Платник збігається з клієнтом: рівні після нормалізації, одна назва повністю входить в іншу або це
- * ті самі слова в іншому порядку.
+ * Платник збігається з клієнтом: рівні після нормалізації, одна назва цілими словами входить в іншу
+ * або це ті самі слова в іншому порядку.
  */
 export function namesMatch(payer: string | null | undefined, client: string): boolean {
   const a = normalizeName(payer);
   const b = normalizeName(client);
   if (a.length < 4 || b.length < 4) return false;
-  return a === b || a.includes(b) || b.includes(a) || sameWords(a, b);
+  // Цілими словами: «Роман» не збігається з «Романенко».
+  const [inA, inB] = [` ${a} `, ` ${b} `];
+  return inA.includes(inB) || inB.includes(inA) || sameWords(a, b);
 }
 
 export type MatchPayment = {

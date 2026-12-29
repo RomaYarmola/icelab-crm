@@ -67,6 +67,8 @@ export const payments = pgTable(
     /** Чому платіж ігноровано (обов'язково для статусу «ігноровано»). */
     ignoredReason: text("ignored_reason"),
     importedVia: paymentImportedVia("imported_via").notNull().default("api"),
+    /** Людина скасувала зіставлення: автоматичні правила цей платіж більше не чіпають. */
+    autoMatchOff: boolean("auto_match_off").notNull().default(false),
     ...timestamps,
   },
   (t) => [

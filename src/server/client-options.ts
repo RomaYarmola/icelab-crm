@@ -34,7 +34,11 @@ export type ClientFormOptions = {
 };
 
 /** Видимі значення та ті приховані, що вже стоять у записі. */
-function visible(isActive: Parameters<typeof eq>[0], id: Parameters<typeof eq>[0], keep: string[]) {
+export function visible(
+  isActive: Parameters<typeof eq>[0],
+  id: Parameters<typeof eq>[0],
+  keep: readonly string[],
+) {
   const ids = keep.filter(Boolean);
   return (ids.length > 0 ? or(eq(isActive, true), inArray(id, ids)) : eq(isActive, true)) as SQL;
 }

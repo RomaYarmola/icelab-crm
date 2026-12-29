@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
-import { cashEntries, clients, orders, paymentMatches, payments, settings } from "@/db/schema";
+import { clients, orders, paymentMatches, payments, settings } from "@/db/schema";
 import { withActor } from "@/db/actor";
 import { todayIso } from "@/utils/isoDate";
 import { ValidationError } from "./errors";
@@ -7,6 +7,7 @@ import type { AnyPgDatabase } from "@/db/types";
 import type { PaymentParams } from "@/utils/paymentParams";
 import { toKopecks, kopecksToUah } from "./cash-rules";
 import { loadCashTolerance } from "./cash-settlement";
+import { loadReceivedKopecks } from "./order-money";
 import { type AppUser, locationScope, requirePermission } from "./guards";
 import { namesMatch, suggestOrders, type OrderSuggestion } from "./payment-rules";
 import { loadCandidates, orderPaymentProblem, numbersOfPayment } from "./payments";
@@ -245,22 +246,10 @@ async function describeNamedOrders(
     .from(orders)
     .innerJoin(clients, eq(clients.id, orders.clientId))
     .where(and(inArray(orders.number, all), isNull(orders.deletedAt)));
-  const paid = rows.length
-    ? await db
-        .select({
-          orderId: paymentMatches.orderId,
-          sum: sql<string>`sum(${paymentMatches.amount})`,
-        })
-        .from(paymentMatches)
-        .where(
-          inArray(
-            paymentMatches.orderId,
-            rows.map((row) => row.order.id),
-          ),
-        )
-        .groupBy(paymentMatches.orderId)
-    : [];
-  const paidBy = new Map(paid.map((row) => [row.orderId, toKopecks(row.sum)]));
+  const paidBy = await loadReceivedKopecks(
+    db,
+    rows.map((row) => row.order.id),
+  );
   for (const [paymentId, numbers] of wanted) {
     if (numbers.length === 0) continue;
     result.set(
@@ -437,22 +426,11 @@ export async function listDebts(
       ),
     );
   if (rows.length === 0) return [];
-  const orderIds = rows.map((row) => row.id);
-  const bankPaid = await db
-    .select({ orderId: paymentMatches.orderId, sum: sql<string>`sum(${paymentMatches.amount})` })
-    .from(paymentMatches)
-    .where(inArray(paymentMatches.orderId, orderIds))
-    .groupBy(paymentMatches.orderId);
   // Часткова готівка теж зменшує борг; сторнована не рахується.
-  const cashPaid = await db
-    .select({ orderId: cashEntries.orderId, sum: sql<string>`sum(${cashEntries.amount})` })
-    .from(cashEntries)
-    .where(and(inArray(cashEntries.orderId, orderIds), isNull(cashEntries.reversedAt)))
-    .groupBy(cashEntries.orderId);
-  const paidBy = new Map<string, number>();
-  for (const row of [...bankPaid, ...cashPaid]) {
-    paidBy.set(row.orderId, (paidBy.get(row.orderId) ?? 0) + toKopecks(row.sum));
-  }
+  const paidBy = await loadReceivedKopecks(
+    db,
+    rows.map((row) => row.id),
+  );
   const today = dayNumber(todayIso(now));
 
   const byClient = new Map<string, ClientDebt & { totalK: number }>();

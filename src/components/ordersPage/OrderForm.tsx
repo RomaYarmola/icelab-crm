@@ -197,6 +197,11 @@ export default function OrderForm({
   const hasValidDate = isIsoDate(values.orderDate);
   const clientId = client?.id ?? "";
 
+  // Лід додають у замовлення, де його ціни ще немає (лише бокси чи товар): сервер візьме її з прайсу
+  // (D412), тож показуємо її в сумі ще до збереження.
+  const addsFirstIce =
+    !isCreate && canSeeMoney && values.iceTypeId !== "" && !(parseDecimal(currentPrice ?? "0") > 0);
+  const needsPricing = isCreate || clientChanged || addsFirstIce;
   const pricingKey = JSON.stringify([
     clientId,
     values.iceTypeId,
@@ -209,7 +214,7 @@ export default function OrderForm({
     data: OrderPricing | null;
   } | null>(null);
   useEffect(() => {
-    if (!(isCreate || clientChanged) || !clientId || !hasValidDate || !values.locationId) return;
+    if (!needsPricing || !clientId || !hasValidDate || !values.locationId) return;
     let isCurrent = true;
     const timer = setTimeout(() => {
       actions
@@ -227,8 +232,7 @@ export default function OrderForm({
       clearTimeout(timer);
     };
   }, [
-    isCreate,
-    clientChanged,
+    needsPricing,
     clientId,
     hasValidDate,
     values.iceTypeId,
@@ -238,7 +242,7 @@ export default function OrderForm({
     pricingKey,
     actions,
   ]);
-  const pricing = pricingResult?.key === pricingKey ? pricingResult.data : null;
+  const pricing = needsPricing && pricingResult?.key === pricingKey ? pricingResult.data : null;
 
   const [addressesResult, setAddressesResult] = useState<{
     key: string;
@@ -387,11 +391,13 @@ export default function OrderForm({
         )
       : "";
   const [rentTouched, setRentTouched] = useState(false);
-  const rentChanged = rentKey !== initialRentKey;
-  // Не правили ні суми, ні орендованих боксів: показуємо записану суму й нічого не надсилаємо.
+  // Умови оренди в кожного клієнта свої: з іншим клієнтом рахуємо її наново, як і ціну льоду.
+  const rentChanged = rentKey !== initialRentKey || (clientChanged && rentedBoxes.length > 0);
+  // Не правили ні суми, ні орендованих боксів, ні клієнта: показуємо записану суму й нічого не
+  // надсилаємо. Немає ціни в прайсі (замовлення із сайту): записана сума теж лишається.
   const rentShown = rentTouched
     ? values.rentPrice
-    : !rentChanged && !isCreate
+    : !isCreate && (!rentChanged || (rentKey === initialRentKey && missingRent.length > 0))
       ? defaults.rentPrice
       : computedRent;
   // Застава (D365) за тими самими орендованими боксами: прайс застави, клієнт «Без застави» — нуль.
@@ -414,7 +420,7 @@ export default function OrderForm({
   const [depositTouched, setDepositTouched] = useState(false);
   const depositShown = depositTouched
     ? values.depositPrice
-    : !rentChanged && !isCreate
+    : !isCreate && (!rentChanged || (rentKey === initialRentKey && missingDeposit.length > 0))
       ? defaults.depositPrice
       : computedDeposit;
   const sendsRentBoxes =

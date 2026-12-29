@@ -4,7 +4,7 @@ import { maskPhone, maskPhonesInText } from "@/utils/phone";
 
 /**
  * Клієнт API Нової Пошти 2.0 (B10, D122, D123, ТЗ 8.4): один POST-запит на метод. Таймаут 15 секунд,
- * повтор лише на мережевих помилках (обрив, таймаут), текст помилки Нової Пошти повертаємо як є
+ * повтор лише на мережевих помилках (обрив, таймаут) і не для створення ТТН, текст помилки Нової Пошти повертаємо як є
  * українською. Кожен виклик пишемо в `integration_logs` без ключа й без самих даних відповіді (лише
  * кількість записів, помилки й попередження): довідники великі, а персональні дані в журнал не йдуть.
  */
@@ -13,6 +13,15 @@ export const NP_API_URL = "https://api.novaposhta.ua/v2.0/json/";
 const TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 400;
+
+/**
+ * Обрив під час створення накладної не означає, що її немає: Нова Пошта могла створити ТТН, а
+ * відповідь не дійшла. Повтор дав би другу, тож вирішує людина.
+ */
+const isDocumentCreation = (call: NpCall) =>
+  call.modelName === "InternetDocument" && call.calledMethod === "save";
+const UNCLEAR_CREATION_MESSAGE =
+  "Нова Пошта не підтвердила створення, але ТТН могла з'явитися. Перевірте в кабінеті Нової Пошти: якщо її там немає, створіть ще раз.";
 
 /** Обмеження частоти Нова Пошта пише англійською й з одруком («To many requests»). */
 const RATE_LIMIT_PATTERN = /too? many requests/i;
@@ -161,9 +170,11 @@ export async function callNp<T = Record<string, unknown>>(
     methodProperties: call.methodProperties ?? {},
   });
 
+  const isCreation = isDocumentCreation(call);
+  const maxAttempts = isCreation ? 1 : MAX_ATTEMPTS;
   const started = Date.now();
   let lastNetworkError = "";
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response;
     try {
       response = await doFetch(NP_API_URL, {
@@ -178,7 +189,7 @@ export async function callNp<T = Record<string, unknown>>(
         error instanceof Error && error.name === "TimeoutError"
           ? "Нова Пошта не відповіла вчасно."
           : "Немає зв'язку з Новою Поштою.";
-      if (attempt < MAX_ATTEMPTS) {
+      if (attempt < maxAttempts) {
         await sleep(delay * attempt);
         continue;
       }
@@ -189,7 +200,10 @@ export async function callNp<T = Record<string, unknown>>(
         response: null,
         errorText: lastNetworkError,
       });
-      throw new NpError(`${lastNetworkError} Спробуйте ще раз.`, { isNetwork: true });
+      throw new NpError(
+        isCreation ? UNCLEAR_CREATION_MESSAGE : `${lastNetworkError} Спробуйте ще раз.`,
+        { isNetwork: true },
+      );
     }
 
     let raw: NpRawResponse | null = null;
@@ -217,6 +231,10 @@ export async function callNp<T = Record<string, unknown>>(
     if (!ok) {
       const isRateLimit =
         response.status === 429 || errors.some((error) => RATE_LIMIT_PATTERN.test(error));
+      // Збій без пояснення (наприклад, 502 замість відповіді): чи створено ТТН, невідомо.
+      if (isCreation && !isRateLimit && errors.length === 0) {
+        throw new NpError(UNCLEAR_CREATION_MESSAGE, { isNetwork: true });
+      }
       // У журналі лишається текст Нової Пошти, користувачеві показуємо зрозумілий.
       throw new NpError(isRateLimit ? RATE_LIMIT_MESSAGE : errorText!, { errors, isRateLimit });
     }

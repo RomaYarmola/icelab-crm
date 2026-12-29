@@ -10,6 +10,7 @@ import {
   orders,
   shipments,
 } from "@/db/schema";
+import { updateContact } from "@/server/client-details";
 import { ForbiddenError } from "@/server/guards";
 import { NpError } from "@/server/np/client";
 import { saveLocationSender, saveLocationThirdParty } from "@/server/np/settings";
@@ -292,10 +293,10 @@ describe("накладні Нової Пошти із замовлення (B10,
     await saveLocationSender(t.db, owner(), { ...sender, senderRef: "s1" });
   });
 
-  it("контрагент запам'ятовується в контакті з тим самим телефоном і вдруге не створюється", async () => {
+  it("контрагент запам'ятовується в контакті з тим самим ім'ям і телефоном і вдруге не створюється", async () => {
     await t.db.insert(clientContacts).values({
       clientId: t.client.id,
-      name: "Олена",
+      name: "Коваль Олена",
       phone: "+380501234567",
     });
     const first = fakeNp(HAPPY);
@@ -306,6 +307,109 @@ describe("накладні Нової Пошти із замовлення (B10,
     const second = fakeNp(HAPPY);
     await createShipment(t.db, owner(), { orderId }, second.api);
     expect(second.calls.some((c) => c.method === "Counterparty/save")).toBe(false);
+  });
+
+  it("обрив під час створення: другої ТТН немає, накладна пояснює, що перевірити", async () => {
+    let created = 0;
+    const np = fakeNp((method) => {
+      if (method !== "InternetDocument/save") return HAPPY(method, {});
+      created += 1;
+      return Object.assign(new Error("timeout"), { name: "TimeoutError" });
+    });
+    await expect(createShipment(t.db, owner(), { orderId }, np.api)).rejects.toThrow(
+      "Перевірте в кабінеті",
+    );
+    expect(created).toBe(1);
+    const [row] = await t.db.select().from(shipments);
+    expect(row).toMatchObject({ status: "error", creatingSince: null });
+    // Після перевірки в кабінеті можна створити ще раз.
+    await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+  });
+
+  it("поки ТТН створюється, друга вкладка її не створює й не видаляє", async () => {
+    let second: unknown = null;
+    let removal: unknown = null;
+    const base = fakeNp(HAPPY);
+    const fetchImpl = async (url: string, init: RequestInit) => {
+      const isSave = String(init.body).includes('"InternetDocument"');
+      if (isSave && second === null) {
+        second = await createShipment(t.db, t.users.manager, { orderId }, base.api).catch(
+          (error: unknown) => error,
+        );
+        removal = await deleteShipment(t.db, owner(), orderId, base.api).catch(
+          (error: unknown) => error,
+        );
+      }
+      return (base.api.fetchImpl as unknown as (u: string, i: RequestInit) => unknown)(url, init);
+    };
+    await createShipment(
+      t.db,
+      owner(),
+      { orderId },
+      { ...base.api, fetchImpl: fetchImpl as never },
+    );
+    expect(second).toBeInstanceOf(ValidationError);
+    expect(removal).toBeInstanceOf(ValidationError);
+    expect(base.calls.filter((c) => c.method === "InternetDocument/save")).toHaveLength(1);
+    const [row] = await t.db.select().from(shipments);
+    expect(row).toMatchObject({ status: "created", creatingSince: null });
+  });
+
+  it("покинута спроба (сервер зупинили) за кілька хвилин не заважає", async () => {
+    await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+    await t.db
+      .update(shipments)
+      .set({ npRef: null, ttnNumber: null, status: "draft", creatingSince: new Date(0) });
+    const again = await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+    expect(again.duplicate).toBe(false);
+  });
+
+  const byName: Handler = (method, props) => {
+    const id = String(props.EDRPOU ?? props.LastName);
+    if (method === "Counterparty/save") {
+      return [{ Ref: `cp-${id}`, ContactPerson: { data: [{ Ref: `cn-${id}` }] } }];
+    }
+    if (method === "ContactPerson/save") return [{ Ref: `cn-${id}` }];
+    return HAPPY(method, props);
+  };
+  const lastSave = (np: ReturnType<typeof fakeNp>) =>
+    np.calls.filter((c) => c.method === "InternetDocument/save").at(-1)!.props;
+
+  it("інше ім'я з тим самим телефоном: одержувач новий, а не запам'ятований", async () => {
+    await t.db.insert(clientContacts).values({
+      clientId: t.client.id,
+      name: "Коваль Олена",
+      phone: "+380501234567",
+    });
+    const np = fakeNp(byName);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    await deleteShipment(t.db, owner(), orderId, np.api);
+    await updateOrder(t.db, t.users.manager, orderId, { recipientName: "Петренко Іван" });
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    expect(lastSave(np).ContactRecipient).toBe("cn-Петренко");
+  });
+
+  it("зміна контакту забуває одержувача, а клієнт-ТОВ отримує накладну на організацію", async () => {
+    const [contact] = await t.db
+      .insert(clientContacts)
+      .values({ clientId: t.client.id, name: "Коваль Олена", phone: "+380501234567" })
+      .returning();
+    const np = fakeNp(byName);
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    await deleteShipment(t.db, owner(), orderId, np.api);
+    await t.db
+      .update(clients)
+      .set({ legalType: "company", edrpou: "12345678" })
+      .where(eq(clients.id, t.client.id));
+    await createShipment(t.db, owner(), { orderId }, np.api);
+    expect(lastSave(np)).toMatchObject({ Recipient: "cp-12345678", PaymentMethod: "NonCash" });
+    await updateContact(t.db, owner(), contact!.id, {
+      name: "Петренко Іван",
+      phone: "+380501234567",
+      role: null,
+    });
+    const [after] = await t.db.select().from(clientContacts);
+    expect(after).toMatchObject({ npCounterpartyRef: null, npContactRef: null });
   });
 
   it("повторне створення не робить нового виклику і не дублює накладну", async () => {

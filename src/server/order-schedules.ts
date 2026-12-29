@@ -33,8 +33,10 @@ import { isoWeekday, previousWeek, scheduleDates } from "@/utils/schedule";
 import { reportError } from "./error-log";
 import { parseInput, ValidationError } from "./errors";
 import { type AppUser, requirePermission, requireRole } from "./guards";
+import { DEPOSIT_PRODUCT_CODE } from "./order-box-deposit";
 import { loadOrderBoxLines } from "./order-boxes";
 import { loadOrderIceLines } from "./order-ice";
+import { loadRentTerms, restoreRentTerms } from "./order-rent-copy";
 import { transitionOrder } from "./order-status";
 import { type CreateOrderInput, createOrder, loadOrderRow } from "./orders";
 
@@ -48,6 +50,18 @@ export type ScheduleTemplate = Omit<CreateOrderInput, "orderDate">;
 
 type OrderRow = typeof orders.$inferSelect;
 type ScheduleRow = typeof orderSchedules.$inferSelect;
+
+/**
+ * Зліпок графіка з його чинним клієнтом і локацією. Їх тримають колонки графіка: об'єднання
+ * клієнтів (D46) міняє колонку, а в самому зліпку лишається прихований дубль.
+ */
+const templateOf = (
+  schedule: Pick<ScheduleRow, "template" | "clientId" | "locationId">,
+): ScheduleTemplate => ({
+  ...(schedule.template as ScheduleTemplate),
+  clientId: schedule.clientId,
+  locationId: schedule.locationId,
+});
 
 const uuid = z.uuid("Некоректний ідентифікатор.");
 
@@ -92,10 +106,10 @@ export async function templateFromOrder(
       : [],
   );
   const goods = items.flatMap(({ item, code }) =>
-    item.kind === "other" && code ? [{ code, qty: item.qty }] : [],
+    item.kind === "other" && code && code !== DEPOSIT_PRODUCT_CODE ? [{ code, qty: item.qty }] : [],
   );
   const extras = items.flatMap(({ item, code }) =>
-    item.kind === "other" && !code
+    item.kind === "other" && !code && !item.boxTypeId
       ? [
           {
             kind: "other" as const,
@@ -122,6 +136,7 @@ export async function templateFromOrder(
     sourceId: order.sourceId,
     deliveryMethod: order.deliveryMethod,
     ...(order.npDeliveryKind ? { npDeliveryKind: order.npDeliveryKind } : {}),
+    ...(order.deliveryMethod === "np" ? { npPayer: order.npPayer } : {}),
     addressId: order.addressId,
     deliveryText: order.deliveryText,
     timeWindow: order.timeWindow,
@@ -129,6 +144,7 @@ export async function templateFromOrder(
     recipientPhone: order.recipientPhone,
     ...(boxes.length > 0 ? { boxes } : { boxTypeId: order.boxTypeId, boxCount: order.boxCount }),
     boxOwnership: order.boxOwnership,
+    ...(await loadRentTerms(db, order, boxes)),
     ...(boxSales.length > 0 ? { boxSales } : {}),
     ...(goods.length > 0 ? { products: goods } : {}),
     ...(extras.length > 0 ? { items: extras } : {}),
@@ -178,7 +194,7 @@ async function generate(
   today: string,
 ): Promise<number> {
   if (schedule.pausedAt || schedule.deletedAt) return 0;
-  const template = schedule.template as ScheduleTemplate;
+  const template = await restoreRentTerms(db, templateOf(schedule));
   const taken = new Set(
     (
       await db
@@ -513,7 +529,7 @@ export async function listSchedules(
     .orderBy(asc(orders.orderDate));
 
   return rows.map(({ schedule, ...names }) => {
-    const template = schedule.template as ScheduleTemplate;
+    const template = templateOf(schedule);
     const kg =
       Number(template.kgSold ?? 0) +
       (template.extraIce ?? []).reduce((sum, line) => sum + Number(line.kgSold), 0);
@@ -623,7 +639,9 @@ function stable(value: unknown): string {
 /** Однакові замовлення: усе, крім коментаря й джерела (у заявках із Telegram вони щоразу свої). */
 function sameOrderKey(template: ScheduleTemplate): string {
   // Невизначені поля `stable` пропускає.
-  return stable({ ...template, comment: undefined, sourceId: undefined });
+  // Графіки до появи платника в зліпку створювали замовлення з типовим платником.
+  const npPayer = template.deliveryMethod === "np" ? (template.npPayer ?? "Recipient") : undefined;
+  return stable({ ...template, npPayer, comment: undefined, sourceId: undefined });
 }
 
 /** Що з минулого тижня клієнта можна зробити графіком. Нічого не записує. */
@@ -661,7 +679,7 @@ export async function planFromLastWeek(
   const today = todayIso(now);
   for (const schedule of schedules) {
     if (schedule.untilDate && schedule.untilDate < today) continue;
-    const key = sameOrderKey(schedule.template as ScheduleTemplate);
+    const key = sameOrderKey(await restoreRentTerms(db, templateOf(schedule)));
     const days = covered.get(key) ?? new Set<number>();
     for (const day of schedule.weekdays) days.add(day);
     covered.set(key, days);

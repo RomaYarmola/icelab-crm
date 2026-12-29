@@ -15,7 +15,7 @@ import { getPublicUrl } from "../box-labels";
 import { kyivDay } from "../intake/prompt";
 import { claimDay } from "./day-claim";
 import { getTelegramToken, sendMessage } from "./client";
-import { getTelegramSettings } from "./settings";
+import { getOwnerChatId } from "./settings";
 
 /**
  * Вечірнє зведення власнику в Telegram (B11, ТЗ 8.3, D150): за день по кожній локації кількість
@@ -296,7 +296,7 @@ export async function runDailyReport(
   const day = kyivDay(now);
   if (kyivTime(now) < (await getReportTime(db))) return { sent: false, reason: "not_yet" };
 
-  const { ownerChatId } = await getTelegramSettings(db);
+  const ownerChatId = await getOwnerChatId(db);
   if (!ownerChatId) return { sent: false, reason: "no_chat" };
   const send =
     deps.send ??
