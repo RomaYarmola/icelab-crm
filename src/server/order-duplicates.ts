@@ -2,7 +2,7 @@ import { type BoxLine, loadOrderBoxLines } from "./order-boxes";
 import { loadOrderIceLines } from "./order-ice";
 import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
-import { orderItems, orders, products } from "@/db/schema";
+import { clientAddresses, orderItems, orders, products } from "@/db/schema";
 import type { OrderStatus } from "@/constants/constants";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate } from "@/utils/isoDate";
@@ -104,6 +104,17 @@ export type OrderTemplate = {
   otherItems: string[];
 };
 
+/** Адреса минулого замовлення, якщо її не видалили з картки (D457): інакше форма візьме типову. */
+async function activeAddressId(db: AnyPgDatabase, id: string | null): Promise<string | null> {
+  if (!id) return null;
+  const [row] = await db
+    .select({ id: clientAddresses.id })
+    .from(clientAddresses)
+    .where(and(eq(clientAddresses.id, id), isNull(clientAddresses.removedAt)))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 /**
  * «Як минулого разу» (D57): дані останнього не скасованого замовлення клієнта для нового замовлення.
  * Дата й ціни не копіюються: дата нова, ціни за чинним прайсом, «виготовити» рахується заново.
@@ -154,7 +165,7 @@ export async function repeatLastOrder(
     deliveryMethod: last.deliveryMethod,
     npPayer: last.npPayer,
     deliveryPrice: parseDecimal(delivery) > 0 ? delivery : null,
-    addressId: last.addressId,
+    addressId: await activeAddressId(db, last.addressId),
     deliveryText: last.deliveryText,
     timeWindow: last.timeWindow,
     recipientName: last.recipientName,

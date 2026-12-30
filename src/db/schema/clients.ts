@@ -192,6 +192,11 @@ export const clientAddresses = pgTable(
     isDefault: boolean("is_default").notNull().default(false),
     /** Реквізити Нової Пошти зіставлено зі довідниками. */
     isResolved: boolean("is_resolved").notNull().default(false),
+    /**
+     * Адресу видалили з картки, але вона записана в замовленнях (D457): рядок лишається для них, а
+     * вибрати її вже не можна.
+     */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdBy: createdBy(),
     ...timestamps,
   },

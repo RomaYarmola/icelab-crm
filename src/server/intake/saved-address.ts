@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { clientAddresses } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 
@@ -86,6 +86,7 @@ export async function pickSavedAddress(
         eq(clientAddresses.clientId, clientId),
         eq(clientAddresses.kind, "delivery"),
         isNotNull(clientAddresses.label),
+        isNull(clientAddresses.removedAt),
       ),
     )
     .orderBy(asc(clientAddresses.createdAt));

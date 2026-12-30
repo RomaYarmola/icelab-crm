@@ -246,7 +246,7 @@ export async function getClient(
     db
       .select()
       .from(clientAddresses)
-      .where(eq(clientAddresses.clientId, id))
+      .where(and(eq(clientAddresses.clientId, id), isNull(clientAddresses.removedAt)))
       .orderBy(sql`${clientAddresses.isDefault} desc`, asc(clientAddresses.createdAt)),
     // Ціни запитуємо лише тим, хто має на них право (інакше listClientPrices кинув би відмову).
     actorCanSeePrices(actor) ? listClientPrices(db, actor, id) : Promise.resolve(null),

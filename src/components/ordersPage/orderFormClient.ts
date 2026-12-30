@@ -7,7 +7,7 @@ import type { OrderFormValues } from "./orderFormTypes";
  * коли клієнта в наявному замовленні змінили, і коли там рахується нове «виготовити».
  */
 
-type Address = { id: string; kind: string };
+type Address = { id: string; kind: string; isRemoved?: boolean };
 
 /** Чи годиться збережена адреса для способу: Нова Пошта й своя доставка мають свої види адрес. */
 function fitsMethod(kind: string, method: string): boolean {
@@ -18,14 +18,15 @@ function fitsMethod(kind: string, method: string): boolean {
 
 /**
  * Адреси для вибору. `savedId`: адреса, записана в замовленні, доки спосіб і клієнт ті самі; вона
- * лишається, навіть коли її вид не підходить (старі замовлення редагуються далі).
+ * лишається, навіть коли її вид не підходить чи її видалили з картки (старі замовлення редагуються
+ * далі, D457).
  */
 export function addressesFor<T extends Address>(
   addresses: T[],
   method: string,
   savedId: string,
 ): T[] {
-  return addresses.filter((a) => fitsMethod(a.kind, method) || a.id === savedId);
+  return addresses.filter((a) => (fitsMethod(a.kind, method) && !a.isRemoved) || a.id === savedId);
 }
 
 /** Вибрана адреса: яку вибрали під інший спосіб, ту знімаємо. */

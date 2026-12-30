@@ -518,6 +518,7 @@ export const AUDIT_TABLES: Record<string, AuditTable> = {
       time_window: text("Вікно часу"),
       is_default: bool("Основна"),
       is_resolved: bool("Дані Нової Пошти звірено"),
+      removed_at: timestamp("Видалено з картки"),
       created_by: hidden("Автор"),
       ...SYSTEM_FIELDS,
     },

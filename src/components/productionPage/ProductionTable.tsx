@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import type { ProductionCard } from "@/server/production";
 import { cn } from "@/utils/cn";
 import StatusChip from "../shared/chips/StatusChip";
-import Tag from "../shared/chips/Tag";
 import DataTable, { type TableColumn } from "../shared/table/DataTable";
+import IceTypeTag from "./IceTypeTag";
 import ProductionCardActions from "./ProductionCardActions";
 import {
   BoxesAndComment,
@@ -76,7 +76,7 @@ export default function ProductionTable({
                 kg={line.kgToProduce}
                 className={wall ? "min-w-24 text-wall-title" : "min-w-18 text-h2"}
               />
-              {line.iceTypeName ? <Tag variant="blue">{line.iceTypeName}</Tag> : null}
+              <IceTypeTag name={line.iceTypeName} />
               <CellNote>{soldNote(line)}</CellNote>
             </span>
           )),

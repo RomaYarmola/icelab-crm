@@ -1,9 +1,17 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
-import { clientAddresses, clientContacts, clientOwnBoxes, clients } from "@/db/schema";
+import {
+  clientAddresses,
+  clientContacts,
+  clientOwnBoxes,
+  clients,
+  orders,
+  orderSchedules,
+} from "@/db/schema";
 import { addressKind } from "@/db/schema/enums";
 import type { AnyPgDatabase } from "@/db/types";
+import { todayIso } from "@/utils/isoDate";
 import { normalizePhone } from "@/utils/phone";
 import { parseInput, ValidationError } from "./errors";
 import { courierAddressText, lookupNpRefs, streetFields, streetFieldsSchema } from "./np/addresses";
@@ -309,7 +317,7 @@ export async function addAddress(
     const existing = await tx
       .select({ id: clientAddresses.id })
       .from(clientAddresses)
-      .where(eq(clientAddresses.clientId, id));
+      .where(and(eq(clientAddresses.clientId, id), isNull(clientAddresses.removedAt)));
     const isDefault = data.isDefault === true || existing.length === 0;
     if (isDefault) {
       await tx
@@ -338,7 +346,7 @@ export async function updateAddress(
   const [address] = await db
     .select()
     .from(clientAddresses)
-    .where(eq(clientAddresses.id, id))
+    .where(and(eq(clientAddresses.id, id), isNull(clientAddresses.removedAt)))
     .limit(1);
   if (!address) throw new ValidationError("Адресу не знайдено.");
   await assertEditableClient(db, address.clientId);
@@ -360,6 +368,10 @@ export async function updateAddress(
   });
 }
 
+/**
+ * Видаляє адресу з картки. Якщо вона записана в замовленнях, рядок лишається для них прихованим
+ * (D457): у старих замовленнях і накладних адреса видна, а в картці й у виборі її немає.
+ */
 export async function deleteAddress(
   db: AnyPgDatabase,
   actor: AppUser,
@@ -370,18 +382,54 @@ export async function deleteAddress(
   const [address] = await db
     .select()
     .from(clientAddresses)
-    .where(eq(clientAddresses.id, id))
+    .where(and(eq(clientAddresses.id, id), isNull(clientAddresses.removedAt)))
     .limit(1);
   if (!address) throw new ValidationError("Адресу не знайдено.");
   await assertEditableClient(db, address.clientId);
 
   await withActor(db, actor.id, async (tx) => {
-    await tx.delete(clientAddresses).where(eq(clientAddresses.id, id));
+    // Замок на адресу: поки вирішуємо, нове замовлення її не займе.
+    await tx
+      .select({ id: clientAddresses.id })
+      .from(clientAddresses)
+      .where(eq(clientAddresses.id, id))
+      .for("update");
+    const [scheduled] = await tx
+      .select({ id: orderSchedules.id })
+      .from(orderSchedules)
+      .where(
+        and(
+          isNull(orderSchedules.deletedAt),
+          or(isNull(orderSchedules.untilDate), gte(orderSchedules.untilDate, todayIso())),
+          sql`${orderSchedules.template}->>'addressId' = ${id}`,
+        ),
+      )
+      .limit(1);
+    if (scheduled) {
+      throw new ValidationError(
+        "На цю адресу є регулярні замовлення. Спершу видаліть їх у «Регулярних замовленнях».",
+      );
+    }
+    const [used] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.addressId, id))
+      .limit(1);
+    if (used) {
+      await tx
+        .update(clientAddresses)
+        .set({ removedAt: new Date(), isDefault: false })
+        .where(eq(clientAddresses.id, id));
+    } else {
+      await tx.delete(clientAddresses).where(eq(clientAddresses.id, id));
+    }
     if (address.isDefault) {
       const [next] = await tx
         .select({ id: clientAddresses.id })
         .from(clientAddresses)
-        .where(eq(clientAddresses.clientId, address.clientId))
+        .where(
+          and(eq(clientAddresses.clientId, address.clientId), isNull(clientAddresses.removedAt)),
+        )
         .orderBy(asc(clientAddresses.createdAt))
         .limit(1);
       if (next)

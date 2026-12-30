@@ -881,6 +881,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
       c.text("Вікно часу", (r) => r.timeWindow),
       c.flag("За замовчуванням", (r) => r.isDefault),
       c.flag("Розпізнано", (r) => r.isResolved),
+      c.flag("Видалено з картки", (r) => r.removedAt !== null),
     ]),
     sheet("Ціни клієнтів", clientPriceRows, (c) => [
       c.text("Клієнт", (r) => name("client", r.clientId)),

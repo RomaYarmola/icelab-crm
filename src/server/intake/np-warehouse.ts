@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { clientAddresses, npCities, npWarehouses, type orders } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { addAddress } from "../client-details";
@@ -203,6 +203,7 @@ async function savedWarehouses(db: AnyPgDatabase, clientId: string) {
         eq(clientAddresses.clientId, clientId),
         eq(clientAddresses.kind, "np_warehouse"),
         eq(clientAddresses.isResolved, true),
+        isNull(clientAddresses.removedAt),
         eq(npWarehouses.isActive, true),
       ),
     )

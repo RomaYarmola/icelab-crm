@@ -33,6 +33,12 @@ describe("форма замовлення: адреси за способом о
     });
   });
 
+  it("видалену з картки адресу видно лише там, де вона вже записана (D457)", () => {
+    const list = [...addresses, { id: "gone", kind: "np_warehouse", isRemoved: true }];
+    expect(ids(addressesFor(list, "np", ""))).toEqual(["post", "courier"]);
+    expect(ids(addressesFor(list, "np", "gone"))).toEqual(["post", "courier", "gone"]);
+  });
+
   it("записана в замовленні адреса лишається, доки спосіб і клієнт ті самі", () => {
     expect(choose("np", "own", "own")).toEqual({
       shown: ["own", "post", "courier"],

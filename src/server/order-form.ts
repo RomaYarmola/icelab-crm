@@ -114,6 +114,8 @@ export type ClientAddressOption = {
   kind: string;
   /** Відділення з довідника: форма впізнає за ним те, що вибрав бот (D403). */
   npWarehouseRef?: string | null;
+  /** Видалена з картки (D457): форма показує її лише в замовленні, де вона вже записана. */
+  isRemoved?: boolean;
 };
 
 /** Адреси клієнта для вибору в замовленні: вид і текст одним рядком, адреса за замовчуванням першою. */
@@ -146,6 +148,7 @@ export async function listClientAddressOptions(
       recipientEdrpou: row.recipientEdrpou,
       kind: row.kind,
       npWarehouseRef: row.npWarehouseRef,
+      ...(row.removedAt ? { isRemoved: true } : {}),
     };
   });
 }
