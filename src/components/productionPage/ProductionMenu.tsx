@@ -51,7 +51,14 @@ export default function ProductionMenu({
     items.push({ label: "Відкрити замовлення", icon: <OrdersIcon />, href: `/orders/${card.id}` });
   }
   if (showScan && canWork && card.status !== "packed" && card.boxesNeeded > 0) {
-    items.push({ label: "Сканувати бокси", icon: <ScanIcon />, href: `/scan?order=${card.id}` });
+    // Усі бокси вже видано: пункт потрібен, щоб виправити помилковий скан (D399), тож веде у
+    // звичайний сканер із «Поверненням»; сканер із замовлення лише видає (D456).
+    const isAllIssued = card.boxesIssued >= card.boxesNeeded;
+    items.push({
+      label: "Сканувати бокси",
+      icon: <ScanIcon />,
+      href: isAllIssued ? "/scan" : `/scan?order=${card.id}`,
+    });
   }
   if (showMap && card.mapQuery) {
     items.push({ label: "Карта", icon: <PinIcon />, href: mapSearchUrl(card.mapQuery) });

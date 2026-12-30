@@ -1,7 +1,15 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import BoxScanner from "@/components/boxesPage/BoxScanner";
 import { SCAN_CACHE_NAME } from "@/constants/boxes";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push() {} }),
+  usePathname: () => "/scan",
+}));
 
 /**
  * Охоронні перевірки екранів боксів (B9, PR 2): складені зі спільних цеглинок, без серверних бібліотек
@@ -104,6 +112,19 @@ describe("сканер боксів (B9, PR 3)", () => {
     // «Завершити» вимикає камеру й чекає, доки скани відправляться.
     expect(source).toMatch(/function finish\(\) \{\s+stopCamera\(\);/);
     expect(source).toContain("onClick={finish} disabled={summary.pending > 0}");
+  });
+
+  it("сканер із замовлення лише видає: без режимів, вибору й посилань (D456)", () => {
+    const render = (isForOrder: boolean) =>
+      renderToStaticMarkup(createElement(BoxScanner, { isForOrder }));
+    const extras = ["Повернення", "Знайдено", "Чекають на пошті", "До реєстру", "Є зв&#x27;язок"];
+    for (const text of extras) {
+      expect(render(true), text).not.toContain(text);
+      expect(render(false), text).toContain(text);
+    }
+    expect(render(true)).toContain("Сканування боксів");
+    expect(render(true)).toContain("Увімкнути камеру");
+    expect(read("src/app/(app)/@modal/(.)scan/page.tsx")).toContain("isForOrder={Boolean(order)}");
   });
 
   it("адреса подій вимагає вхід, перевіряє тіло, віддає 400 і 403, не кешується", () => {

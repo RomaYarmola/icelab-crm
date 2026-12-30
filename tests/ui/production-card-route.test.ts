@@ -87,7 +87,7 @@ describe("кнопка «Маршрут» на картці цеху (D368)", ()
 describe("«Сканувати бокси» на картці цеху (D399)", () => {
   /** Де саме лежить посилання на сканер: у меню «⋯» чи окремою кнопкою. */
   const places = (html: string) =>
-    [...html.matchAll(/<a [^>]*href="\/scan\?order=[^>]*>/g)].map(([tag]) =>
+    [...html.matchAll(/<a [^>]*href="\/scan[?"][^>]*>/g)].map(([tag]) =>
       tag.includes('role="menuitem"') ? "меню" : "кнопка",
     );
 
@@ -96,6 +96,9 @@ describe("«Сканувати бокси» на картці цеху (D399)", 
     expect(places(render(card({ boxesNeeded: 2, boxesIssued: 1 })))).toEqual(["кнопка"]);
     const done = render(card({ boxesNeeded: 2, boxesIssued: 2 }));
     expect(places(done)).toEqual(["меню"]);
+    // Сканер із замовлення лише видає, а тут треба «Повернення»: пункт веде у звичайний (D456).
+    expect(done).toContain('href="/scan"');
+    expect(done).not.toContain("/scan?order=");
     expect(done).toContain("Бокси: 2 з 2");
   });
 
