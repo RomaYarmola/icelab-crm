@@ -46,6 +46,7 @@ export async function resolveAppUser(
       role: profiles.role,
       locationId: profiles.locationId,
       locationName: locations.name,
+      locationCode: locations.code,
       isActive: profiles.isActive,
       isBookkeeper: profiles.isBookkeeper,
     })
@@ -65,6 +66,7 @@ export async function resolveAppUser(
     role: row.role,
     locationId: row.locationId,
     locationName: row.locationName,
+    locationCode: row.locationCode,
     isBookkeeper: row.isBookkeeper,
   };
 }

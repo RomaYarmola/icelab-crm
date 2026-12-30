@@ -188,6 +188,52 @@ describe("гроші вже є, а замовлення ще не «Оплаче
     expect(await mark(fop)).toBeUndefined();
   });
 
+  it("старший у Львові: оплата лише для самовивозу з ФОП чи готівкою (D454)", async () => {
+    const kyiv: AppUser = { ...t.users.location_lead, locationCode: "kyiv" };
+    const lviv: AppUser = { ...t.users.location_lead, locationCode: "lviv" };
+    const production: AppUser = { ...t.users.production, locationCode: "lviv" };
+    const order = async (
+      deliveryMethod: "pickup" | "our_delivery" | "np",
+      paymentKind: "fop" | "company" | "cash" | "unknown",
+    ) => {
+      const id = await confirmed();
+      await t.db.update(orders).set({ deliveryMethod, paymentKind }).where(eq(orders.id, id));
+      return id;
+    };
+    const settled = async (id: string, actor: AppUser) =>
+      (await listProductionQueue(t.db, actor, { date: (await row(id)).orderDate })).cards.find(
+        (entry) => entry.id === id,
+      )!.settled;
+
+    for (const kind of ["fop", "cash"] as const) {
+      const id = await order("pickup", kind);
+      expect((await listed(id, lviv)).payMark, kind).toMatchObject({ state: "unpaid", kind });
+      expect((await card(id, lviv)).payMark, kind).toMatchObject({ state: "unpaid", kind });
+      await (kind === "cash" ? cashPay : bankPay)(id, "2250");
+      expect(await settled(id, lviv), kind).toBe("full");
+    }
+    for (const [method, kind] of [
+      ["pickup", "company"],
+      ["pickup", "unknown"],
+      ["np", "fop"],
+      ["np", "company"],
+      ["our_delivery", "cash"],
+    ] as const) {
+      const id = await order(method, kind);
+      // Гроші вносимо, поки оплата на ФОП, а спосіб міняємо після: так перевіряємо лише показ.
+      await t.db.update(orders).set({ paymentKind: "fop" }).where(eq(orders.id, id));
+      await bankPay(id, "2250");
+      await t.db.update(orders).set({ paymentKind: kind }).where(eq(orders.id, id));
+      const label = `${method} ${kind}`;
+      expect(await listed(id, lviv), label).not.toHaveProperty("payMark");
+      expect(await card(id, lviv), label).not.toHaveProperty("payMark");
+      expect(await settled(id, lviv), label).toBeNull();
+      expect((await listed(id, kyiv)).payMark, label).toMatchObject({ state: "paid" });
+      expect(await settled(id, kyiv), label).toBe("full");
+      expect(await settled(id, production), label).toBe("full");
+    }
+  });
+
   it("екран цеху: лише «є / частково / немає», без сум (D377)", async () => {
     const full = await confirmed("fop");
     await bankPay(full, "2250");

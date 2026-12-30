@@ -43,6 +43,7 @@ describe("resolveAppUser: хто це", () => {
       role: "location_lead",
       locationId: location.id,
       locationName: "kyiv",
+      locationCode: "kyiv",
     });
   });
 
