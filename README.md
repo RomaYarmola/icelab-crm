@@ -35,7 +35,7 @@ npm run dev
 
 Секрети лежать тільки у Vercel (змінні для Production і Preview) та в локальному `.env.local`. У репозиторії їх немає.
 
-**Інше середовище для скриптів.** Скрипти й `drizzle-kit` за замовчуванням читають `.env.local` (dev). Іншу базу задає змінна `ENV_FILE`, наприклад `ENV_FILE=.env.staging.local npm run db:migrate`. Файли `.env.*.local` не потрапляють у git. З `ENV_FILE` значення беруться лише з цього файлу: `APP_ENV`, `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` і `SUPABASE_SECRET_KEY` з оболонки ігноруються, а `APP_ENV` у файлі обов'язковий. Скрипт відмовляється працювати, якщо `DATABASE_URL` і `NEXT_PUBLIC_SUPABASE_URL` вказують на різні проєкти Supabase: так видно, що змішано значення двох середовищ.
+**Інше середовище для скриптів.** Скрипти й `drizzle-kit` за замовчуванням читають `.env.local` (dev). Іншу базу задає змінна `ENV_FILE`, наприклад `ENV_FILE=.env.prod.local npm run db:migrate` (це бойова база). Файли `.env.*.local` не потрапляють у git. З `ENV_FILE` значення беруться лише з цього файлу: `APP_ENV`, `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` і `SUPABASE_SECRET_KEY` з оболонки ігноруються, а `APP_ENV` у файлі обов'язковий. Скрипт відмовляється працювати, якщо `DATABASE_URL` і `NEXT_PUBLIC_SUPABASE_URL` вказують на різні проєкти Supabase: так видно, що змішано значення двох середовищ.
 
 ## Скрипти
 
@@ -75,24 +75,23 @@ CI (GitHub Actions) на кожен PR запускає lint, typecheck, format:
 
 ## Середовища
 
-Окремих баз `icelab-staging` і `icelab-prod` поки немає, тому всі три середовища тимчасово працюють з однією базою `icelab-dev` (рішення D22 у [docs/decisions.md](docs/decisions.md)). Плани: Vercel Hobby і безкоштовний Supabase (D28).
+З 30.12.2026 CRM працює в production (D462 у [docs/decisions.md](docs/decisions.md)). Баз дві: бойова `icelab-prod` (колишній `icelab-staging`) і `icelab-dev`. Окремого staging немає: безкоштовний Supabase дає лише два активні проєкти. Плани: Vercel Hobby і безкоштовний Supabase (D28).
 
 | Середовище | Де працює | База | Де змінні |
 |---|---|---|---|
-| Локально | `http://localhost:3000` | Supabase `icelab-dev` | `.env.local` |
-| Preview | прев'ю кожного PR на Vercel | Supabase `icelab-dev` (тимчасово) | Vercel, Preview |
-| Production | `https://icelab-crm.vercel.app`, гілка `main` | Supabase `icelab-dev` (тимчасово) | Vercel, Production |
+| Локально | `http://localhost:3000` | Supabase `icelab-dev`, `APP_ENV=dev` | `.env.local` |
+| Preview | прев'ю кожного PR на Vercel | Supabase `icelab-dev`, `APP_ENV=dev` | Vercel, Preview |
+| Production | `https://icelab-crm.vercel.app`, гілка `main` | Supabase `icelab-prod`, `APP_ENV=prod` | Vercel, Production; для скриптів `.env.prod.local` |
 
 Кожен PR автоматично розгортається на Vercel як preview. Гілка `main` розгортається в Production. Регіон функцій Vercel: `dub1` (Дублін), база Supabase в Ірландії (`eu-west-1`). Вони мають бути поруч (D381): якщо база переїде, змінюємо й `regions` у `vercel.json`.
 
-Змінна `APP_ENV` (`dev`, `staging` або `prod`) потрібна захисним скриптам: `db:reset`, `user:seed-dev`, `clients:seed-dev` і `orders:seed-dev` працюють лише при `APP_ENV=dev`, а `user:create` в інших середовищах вимагає `--yes`.
+Змінна `APP_ENV` (`dev`, `staging` або `prod`) потрібна захисним скриптам: `db:reset`, `user:seed-dev`, `clients:seed-dev` і `orders:seed-dev` працюють лише при `APP_ENV=dev`, `staging:wipe` лише при `APP_ENV=staging`, а `user:create` в інших середовищах, ніж dev, вимагає `--yes`. **Для бойової бази `APP_ENV` завжди `prod`:** інше значення знімає цей захист.
 
-**Поки Production і Preview на `icelab-dev`:**
+**Міграції.** Vercel їх не запускає (`build` це лише `next build`). Порядок до злиття PR:
 
-- Справжніх даних клієнтів у систему не вносимо: `npm run db:reset` стирає dev-базу повністю.
-- Vercel міграції не запускає (`build` це лише `next build`). Міграції з PR застосовуємо до `icelab-dev` вручну командою `npm run db:migrate`, до злиття PR.
-- Коли з'явиться `icelab-prod` (безкоштовний проєкт в організації замовника, D28): замінити у Vercel для Production значення чотирьох змінних (`DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`), створити там власника (`npm run user:create -- ... --yes`), налаштувати Supabase (самореєстрація вимкнена, Google, Redirect URLs) і створити окремий OAuth-клієнт Google для бойової адреси.
-- `icelab-staging` (безкоштовний проєкт, у тій самій організації, що й `icelab-dev`: організація замовника) для Preview створимо до того, як у системі з'являться справжні дані. Безкоштовний план дає 2 активні проєкти (призупинені не рахуються), а `icelab-dev` уже займає один: `icelab-staging` і `icelab-prod` одночасно активними бути не можуть, один із них призупиняємо (D28).
+1. `npm run db:migrate` на `icelab-dev`, перевірка.
+2. Ручна копія бойової бази: GitHub → Actions → «Резервна копія бази» → Run workflow.
+3. `ENV_FILE=.env.prod.local npm run db:migrate`, лише за згодою розробника.
 
 ## Структура
 
