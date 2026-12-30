@@ -66,7 +66,7 @@ export function groupByDay(
  */
 export default function OrdersTable({ orders, dayTotals, selection }: OrdersTableProps) {
   const showMoney = orders.some((order) => order.total !== undefined);
-  // Старший локації сум не бачить: замість «Суми» колонка «Оплата» з міткою (D377).
+  // Старший локації сум не бачить: мітка оплати (D377) під статусом, а не окремою колонкою (D460).
   const showPayMark = orders.some((order) => order.payMark !== undefined);
   const columns: TableColumn<OrderListItem>[] = [
     {
@@ -140,25 +140,15 @@ export default function OrdersTable({ orders, dayTotals, selection }: OrdersTabl
     {
       key: "status",
       header: "Статус",
-      // Найдовша мітка («У виробництві», «Відправлено») не обрізається.
-      widthClassName: "w-48",
+      // Найдовша мітка («У виробництві», «Взяти готівкою 2 400 ₴») не обрізається.
+      widthClassName: showPayMark ? "w-60" : "w-48",
       cell: (order) => (
         <span className="flex flex-col items-start gap-1 whitespace-normal">
           <OrderStatusChips order={order} />
-          {showMoney ? <OrderMoneyMark order={order} /> : null}
+          {showMoney || showPayMark ? <OrderMoneyMark order={order} /> : null}
         </span>
       ),
     },
-    ...(showPayMark
-      ? [
-          {
-            key: "pay",
-            header: "Оплата",
-            widthClassName: "w-64",
-            cell: (order: OrderListItem) => <OrderMoneyMark order={order} />,
-          },
-        ]
-      : []),
     ...(showMoney
       ? [
           {
