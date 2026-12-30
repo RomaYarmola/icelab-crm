@@ -159,7 +159,7 @@ async function computeReport(
     ratesFor(db, month),
   ]);
 
-  const end = lastDay(month) < today ? lastDay(month) : today;
+  const end = lastDay(month);
   // Постійні суми діють щомісяця, доки їх не змінять; змінні складаються із записів місяця (D373).
   const fixed = fixedAmountsOn(
     fixedRows.map((row) => ({ ...row, kopecks: toKopecks(row.amount) })),
@@ -183,8 +183,12 @@ async function computeReport(
 
   const columns: ColumnInput[] = [];
   for (const city of cities) {
-    const ledger = await loadCo2Ledger(db, city.id, end);
-    const co2 = ledger.months.find((item) => item.month === month);
+    // Дохід і кілограми беруться за весь місяць, тож і CO2 рахуємо до його кінця, разом із
+    // замовленнями на наступні дні (D449). Нестача лише до сьогодні: приходи ще будуть.
+    const monthOn = async (asOf: string) =>
+      (await loadCo2Ledger(db, city.id, asOf)).months.find((item) => item.month === month);
+    const co2 = await monthOn(end);
+    const soFar = today < end ? await monthOn(today) : co2;
     columns.push({
       locationId: city.id,
       name: city.name,
@@ -198,7 +202,7 @@ async function computeReport(
       co2: {
         orders: co2?.orders.costKopecks ?? 0,
         writeoffs: co2?.writeoffs.costKopecks ?? 0,
-        shortageGrams: co2?.shortageGrams ?? 0,
+        shortageGrams: soFar?.shortageGrams ?? 0,
       },
       expenses: expenseLines(city.id),
       commissions: kgRows

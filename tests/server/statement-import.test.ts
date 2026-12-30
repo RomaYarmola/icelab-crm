@@ -76,6 +76,19 @@ describe("розбір файла виписки (B13, фаза 4)", () => {
     expect(parseStatementAmount("")).toBeNull();
   });
 
+  it("комісія, кешбек і залишок не стають сумою, а «і» в назві колонки не заважає", () => {
+    expect(guessMapping(["Дата", "Сума комісії", "Сума операції"]).amount).toBe("Сума операції");
+    expect(guessMapping(["Дата", "Комісія за картки, сума", "Залишок, сума"]).amount).toBeNull();
+    expect(guessMapping(["Дата", "Відправник", "Примітка", "Description", "Credit"])).toMatchObject(
+      {
+        counter: "Відправник",
+        comment: "Примітка",
+        description: "Description",
+        amount: "Credit",
+      },
+    );
+  });
+
   it("колонки: пропозиція за заголовками monobank і довільними", () => {
     const mono = guessMapping([
       "Дата i час операції",

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dataExports } from "@/db/schema";
 import { runExport } from "@/server/export-request";
+import { addCo2Receipt, setCo2Norm } from "@/server/finance/co2";
 import { addExpense, getVariablePage } from "@/server/finance/expenses";
 import { closeMonth, getMonthReport, setUsdRate } from "@/server/finance/month";
 import { buildReport, type ColumnInput } from "@/server/finance/month-rules";
@@ -150,5 +151,34 @@ describe("звіт і вивантаження в Excel", () => {
     );
     expect((await report()).report).toEqual(before);
     expect((await report()).closedAt).not.toBeNull();
+  });
+
+  it("поточний місяць: CO2 за ті самі дні, що й дохід; нестача лише до сьогодні (D449)", async () => {
+    await addCo2Receipt(
+      t.db,
+      t.users.owner,
+      { locationId: t.location, receivedOn: "2027-03-01", kg: 100, pricePerKg: 10 },
+      "2027-03-20",
+    );
+    await setCo2Norm(t.db, t.users.owner, {
+      locationId: t.location,
+      validFrom: "2027-03-01",
+      norm: 2,
+    });
+    // Замовлення на день після «сьогодні»: 60 кг CO2 є в партії, ще 60 докуплять.
+    for (const orderDate of ["2027-03-24", "2027-03-25"]) {
+      const { id } = await t.create({ kgSold: 30, orderDate });
+      await transitionOrder(t.db, t.users.owner, id, "confirmed");
+    }
+    const at = async (today: string) =>
+      (await getMonthReport(t.db, t.users.owner, { month: "2027-03", today })).report.columns.find(
+        (item) => item.locationId === t.location,
+      )!;
+    const [middle, end] = [await at("2027-03-20"), await at("2027-03-31")];
+    expect(middle.revenue.ice).toBe(450_000);
+    expect(middle.co2.orders).toBe(120_000);
+    expect(end.co2.orders).toBe(120_000);
+    expect(middle.co2.shortageGrams).toBe(0);
+    expect(end.co2.shortageGrams).toBe(20_000);
   });
 });
