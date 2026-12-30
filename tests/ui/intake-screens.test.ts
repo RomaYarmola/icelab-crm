@@ -86,7 +86,9 @@ describe("чернетка в Telegram (B11, PR 3)", () => {
     expect(route.indexOf("isTelegramRequest(request)")).toBeLessThan(route.indexOf("after("));
     expect(route).toContain("processAndReply(");
     const retry = read3("src/app/api/cron/intake-retry/route.ts");
-    expect(retry.indexOf("isCronRequest(request)")).toBeLessThan(retry.indexOf("processAndReply("));
+    expect(retry.indexOf("isCronRequest(request)")).toBeLessThan(
+      retry.indexOf("retryStuckMessage("),
+    );
     expect(retry).toContain("status: 401");
     expect(read3("src/lib/supabase/proxy.ts")).toContain('"/api/cron/"');
   });
