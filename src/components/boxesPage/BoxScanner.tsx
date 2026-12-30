@@ -116,9 +116,16 @@ function ScanEntryRow({ entry, canCreateBoxes }: { entry: ScanEntry; canCreateBo
  * питається за натисканням), ручний ввід коду, рядок про кожен скан і лічильник «3 з 4». Кожен
  * скан спершу пишеться в чергу на телефоні, потім летить на сервер: без зв'язку він лишається в
  * черзі й відправляється сам, коли зв'язок з'явиться. Останній скан, підказка «що далі» і
- * «Завершити» стоять одразу під камерою (D379), попередні скани внизу.
+ * «Завершити» стоять одразу під камерою (D379), попередні скани внизу. Відкритий із замовлення
+ * сканер лише видає бокси до нього (D456): без режимів і вибору замовлення, камера вгорі.
  */
-export default function BoxScanner() {
+export default function BoxScanner({
+  isForOrder: isOpenedForOrder = false,
+}: {
+  /** Вікно відкрито із замовлення: зайве не з'являється й на мить, поки список вантажиться. */
+  isForOrder?: boolean;
+}) {
+  const [isForOrder, setIsForOrder] = useState(isOpenedForOrder);
   const [mode, setMode] = useState<ScanMode>("issue");
   const [orders, setOrders] = useState<BoxIssueOrder[]>([]);
   const [ordersSource, setOrdersSource] = useState<OrdersSource>("none");
@@ -241,7 +248,10 @@ export default function BoxScanner() {
       setOrdersSource(source);
       setIssued(Object.fromEntries((list ?? []).map((o) => [o.id, o.issued])));
       const requested = new URLSearchParams(window.location.search).get("order");
-      if (requested && list?.some((o) => o.id === requested)) setOrderId(requested);
+      // Замовлення немає в списку (інше місто чи день): лишається звичайний сканер із вибором.
+      const isFound = Boolean(requested && list?.some((o) => o.id === requested));
+      if (requested && isFound) setOrderId(requested);
+      setIsForOrder(isFound);
       setOrdersLoading(false);
       void sync();
     })();
@@ -376,26 +386,33 @@ export default function BoxScanner() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h1 className="text-h1 text-navy">Сканер боксів</h1>
-        <div className="flex flex-wrap items-center gap-x-4">
-          <Link
-            href="/boxes/returns"
-            className="inline-flex min-h-11 items-center text-body font-semibold text-blue"
-          >
-            Чекають на пошті
-          </Link>
-          <Link
-            href="/boxes"
-            className="inline-flex min-h-11 items-center text-body font-semibold text-blue"
-          >
-            До реєстру
-          </Link>
-        </div>
+        <h1 className="text-h1 text-navy">{isForOrder ? "Сканування боксів" : "Сканер боксів"}</h1>
+        {isForOrder ? null : (
+          <div className="flex flex-wrap items-center gap-x-4">
+            <Link
+              href="/boxes/returns"
+              className="inline-flex min-h-11 items-center text-body font-semibold text-blue"
+            >
+              Чекають на пошті
+            </Link>
+            <Link
+              href="/boxes"
+              className="inline-flex min-h-11 items-center text-body font-semibold text-blue"
+            >
+              До реєстру
+            </Link>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Tag variant={online ? "green" : "amber"}>{online ? "Є зв'язок" : "Немає зв'язку"}</Tag>
-        {mode === "issue" && location ? <Tag variant="blue">{location.label}</Tag> : null}
+      {/* Із замовлення рядок з'являється, лише коли є що відправити; без мережі є попередження. */}
+      <div className="flex flex-wrap items-center gap-3 empty:hidden">
+        {isForOrder ? null : (
+          <>
+            <Tag variant={online ? "green" : "amber"}>{online ? "Є зв'язок" : "Немає зв'язку"}</Tag>
+            {mode === "issue" && location ? <Tag variant="blue">{location.label}</Tag> : null}
+          </>
+        )}
         {summary.pending > 0 ? (
           <>
             <Text variant="label">Не відправлено: {summary.pending}</Text>
@@ -427,18 +444,20 @@ export default function BoxScanner() {
       ) : null}
 
       {/* Кнопки за шириною підпису: на вузькому телефоні «Повернення» не вміщається в третину. */}
-      <ChoiceGroup
-        name="scanMode"
-        label="Режим"
-        isLabelHidden
-        size="lg"
-        options={(["issue", "return", "find"] as const).map((value) => ({
-          value,
-          label: MODE_LABELS[value],
-        }))}
-        value={mode}
-        onChange={(value) => setMode(value as typeof mode)}
-      />
+      {isForOrder ? null : (
+        <ChoiceGroup
+          name="scanMode"
+          label="Режим"
+          isLabelHidden
+          size="lg"
+          options={(["issue", "return", "find"] as const).map((value) => ({
+            value,
+            label: MODE_LABELS[value],
+          }))}
+          value={mode}
+          onChange={(value) => setMode(value as typeof mode)}
+        />
+      )}
 
       {mode === "issue" ? (
         ordersLoading ? (
@@ -456,19 +475,25 @@ export default function BoxScanner() {
                 Показано збережений список замовлень: зв&apos;язку немає.
               </Notification>
             ) : null}
-            <CustomizedSelect
-              name="order"
-              label="Замовлення"
-              options={[
-                { value: "", label: "Оберіть замовлення" },
-                ...orders.map((o) => ({
-                  value: o.id,
-                  label: `№ ${o.number ?? "—"} · ${o.clientName}${location?.isAll && o.locationName ? ` · ${o.locationName}` : ""}${o.needed ? ` · ${counterLabel(issued[o.id] ?? 0, o.needed)}` : ""}`,
-                })),
-              ]}
-              value={orderId}
-              onChange={(event) => setOrderId(event.target.value)}
-            />
+            {isForOrder && order ? (
+              <Text className="font-semibold">
+                № {order.number ?? "—"} · {order.clientName}
+              </Text>
+            ) : (
+              <CustomizedSelect
+                name="order"
+                label="Замовлення"
+                options={[
+                  { value: "", label: "Оберіть замовлення" },
+                  ...orders.map((o) => ({
+                    value: o.id,
+                    label: `№ ${o.number ?? "—"} · ${o.clientName}${location?.isAll && o.locationName ? ` · ${o.locationName}` : ""}${o.needed ? ` · ${counterLabel(issued[o.id] ?? 0, o.needed)}` : ""}`,
+                  })),
+                ]}
+                value={orderId}
+                onChange={(event) => setOrderId(event.target.value)}
+              />
+            )}
           </>
         )
       ) : mode === "return" ? (
