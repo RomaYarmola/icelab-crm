@@ -1,6 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import ShipmentDayPreview from "@/components/uiKitPage/ShipmentDayPreview";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push() {}, refresh() {} }),
+  usePathname: () => "/shipments",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 /** Охоронні перевірки екрана «Нова Пошта» (B10, PR 1): права, ключ, оформлення. */
 
@@ -69,5 +78,22 @@ describe("«ТТН на день» (B10, PR 4)", () => {
     expect(list).toContain('await import("pdf-lib")');
     expect(list).not.toMatch(/from "pdf-lib"/);
     expect(list).not.toMatch(/apiKey|NOVA_POSHTA|process\.env/);
+  });
+
+  it("стікери можна обрати галочками: друкуються обрані, без вибору всі (D455)", () => {
+    const html = renderToStaticMarkup(
+      createElement(ShipmentDayPreview, { createStep: vi.fn(), saveRecipient: vi.fn() }),
+    );
+    // Галочка для друку лише в рядках із ТТН, для створення лише в готових без ТТН.
+    expect(html.match(/name="sticker-s\d"/g)).toEqual([
+      'name="sticker-s4"',
+      'name="sticker-s5"',
+      'name="sticker-s6"',
+    ]);
+    expect(html.match(/name="order-o\d"/g)).toHaveLength(3);
+    expect(html).toContain("Обрати всі ТТН (3)");
+    expect(html).toContain("Стікери одним PDF (3)");
+    const list = read("src/components/shipmentsPage/ShipmentDayList.tsx");
+    expect(list).toContain("downloadStickers(pickedIds.length > 0 ? pickedIds : stickerIds)");
   });
 });

@@ -63,6 +63,7 @@ function downloadScanSheet(id: string) {
  * Підтвердження «Створити N ТТН» і результат «Готово: створено N ТТН» вікнами, як у прототипі
  * (D321); у вікні результату «Стікери одним PDF». Рядок, де ТТН не створиться, має мітку «Потрібна
  * дія» й кнопку «Виправити»: у вікні пояснення, «Дані отримувача» й «Підібрати адресу» (D343).
+ * У рядках із ТТН галочка обирає стікери для друку одним файлом; без вибору друкуються всі (D455).
  */
 export default function ShipmentDayList({
   rows,
@@ -72,6 +73,9 @@ export default function ShipmentDayList({
 }: ShipmentDayListProps) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Стікери для друку (D455): окремо від вибору для створення, за накладною, а не замовленням. Якщо
+  // ТТН видалили, рядок не лишиться обраним для створення нової.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<ShipmentStepResult[]>([]);
@@ -102,14 +106,20 @@ export default function ShipmentDayList({
     ]),
   ];
 
-  function toggle(orderId: string, isOn: boolean) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (isOn) next.add(orderId);
-      else next.delete(orderId);
-      return next;
-    });
-  }
+  const printable = rows.flatMap((row) => (row.shipment?.ttnNumber ? [row.shipment.id] : []));
+  const pickedIds = printable.filter((id) => picked.has(id));
+  const isAllPicked = pickedIds.length === printable.length;
+
+  const withToggled = (current: Set<string>, id: string, isOn: boolean) => {
+    const next = new Set(current);
+    if (isOn) next.add(id);
+    else next.delete(id);
+    return next;
+  };
+  const toggle = (orderId: string, isOn: boolean) =>
+    setSelected((current) => withToggled(current, orderId, isOn));
+  const togglePicked = (shipmentId: string, isOn: boolean) =>
+    setPicked((current) => withToggled(current, shipmentId, isOn));
 
   async function run() {
     const queue = [...selected].filter((id) => byId.get(id)?.selectable);
@@ -140,8 +150,8 @@ export default function ShipmentDayList({
     router.refresh();
   }
 
-  async function downloadStickers() {
-    setStickerState({ status: "loading", done: 0, total: stickerIds.length });
+  async function downloadStickers(ids: readonly string[]) {
+    setStickerState({ status: "loading", done: 0, total: ids.length });
     try {
       // Бібліотеку склеювання вантажимо лише тут, щоб не обтяжувати решту застосунку.
       const { PDFDocument } = await import("pdf-lib");
@@ -149,17 +159,17 @@ export default function ShipmentDayList({
       let index = 0;
       let done = 0;
       const worker = async () => {
-        while (index < stickerIds.length) {
+        while (index < ids.length) {
           const position = index++;
-          const response = await fetch(`/api/shipments/${stickerIds[position]}/sticker`);
+          const response = await fetch(`/api/shipments/${ids[position]}/sticker`);
           if (!response.ok) throw new Error(await response.text());
           pages[position] = new Uint8Array(await response.arrayBuffer());
           done += 1;
-          setStickerState({ status: "loading", done, total: stickerIds.length });
+          setStickerState({ status: "loading", done, total: ids.length });
         }
       };
       const pages: Uint8Array[] = [];
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, stickerIds.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker));
       for (const bytes of pages) {
         const document = await PDFDocument.load(bytes);
         const copied = await merged.copyPages(document, document.getPageIndices());
@@ -216,7 +226,8 @@ export default function ShipmentDayList({
     (row) => !row.shipment?.ttnNumber && (row.blockers.length > 0 || row.shipment?.errorText),
   ).length;
   // Поточний крок (D319): обрано щось → створити ТТН; усе готове вже з ТТН → друк стікерів.
-  const step = selected.size > 0 ? 2 : selectable.length === 0 && madeCount > 0 ? 3 : 1;
+  const isPrinting = pickedIds.length > 0 || (selectable.length === 0 && madeCount > 0);
+  const step = selected.size > 0 ? 2 : isPrinting ? 3 : 1;
   const stepState = (index: number) =>
     index === step ? ("current" as const) : index < step ? ("done" as const) : undefined;
 
@@ -237,7 +248,7 @@ export default function ShipmentDayList({
           },
           {
             title: "Роздрукуйте стікери",
-            hint: "один PDF на всі посилки",
+            hint: "один PDF на всі або обрані",
             state: stepState(3),
           },
         ]}
@@ -277,6 +288,17 @@ export default function ShipmentDayList({
                 : `Обрати всі готові (${selectable.length})`}
             </MainButton>
           ) : null}
+          {printable.length > 1 ? (
+            <MainButton
+              variant="outline"
+              size="sm"
+              fullWidth={false}
+              disabled={isRunning}
+              onClick={() => setPicked(isAllPicked ? new Set() : new Set(printable))}
+            >
+              {isAllPicked ? "Зняти вибір ТТН" : `Обрати всі ТТН (${printable.length})`}
+            </MainButton>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2.5 max-md:w-full max-md:*:flex-1">
           {selected.size > 0 ? (
@@ -302,9 +324,11 @@ export default function ShipmentDayList({
                 ? `Стікери ${stickerState.done} з ${stickerState.total}…`
                 : undefined
             }
-            onClick={downloadStickers}
+            onClick={() => downloadStickers(pickedIds.length > 0 ? pickedIds : stickerIds)}
           >
-            {`Стікери одним PDF (${stickerIds.length})`}
+            {pickedIds.length > 0
+              ? `Стікери обраних (${pickedIds.length})`
+              : `Стікери одним PDF (${stickerIds.length})`}
           </MainButton>
           {actions.createScanSheets && scanSheetReady > 0 ? (
             <MainButton
@@ -439,7 +463,7 @@ export default function ShipmentDayList({
                     ? `Стікери ${stickerState.done} з ${stickerState.total}…`
                     : undefined
                 }
-                onClick={downloadStickers}
+                onClick={() => downloadStickers(stickerIds)}
               >
                 Стікери одним PDF
               </MainButton>
@@ -485,6 +509,7 @@ export default function ShipmentDayList({
       <RowList label="Відправки Новою Поштою" storageKey="ttn" switchSlotId={SHIPMENTS_CONTROLS_ID}>
         {rows.map((row) => {
           const ttn = row.shipment?.ttnNumber;
+          const printId = ttn ? row.shipment!.id : null;
           const isReturning =
             row.shipment && ["refused", "returning", "returned"].includes(row.shipment.status);
           const hasError = Boolean(row.shipment?.errorText && !ttn);
@@ -530,7 +555,7 @@ export default function ShipmentDayList({
             <RowItem
               key={row.orderId}
               href={`/orders/${row.orderId}`}
-              isPicked={selected.has(row.orderId)}
+              isPicked={printId ? picked.has(printId) : selected.has(row.orderId)}
               control={
                 row.selectable ? (
                   <CheckboxMark
@@ -540,9 +565,17 @@ export default function ShipmentDayList({
                     disabled={isRunning}
                     onChange={(event) => toggle(row.orderId, event.target.checked)}
                   />
+                ) : printId ? (
+                  <CheckboxMark
+                    name={`sticker-${printId}`}
+                    aria-label={`Друкувати стікер: ${row.clientName}, ТТН ${ttn}`}
+                    checked={picked.has(printId)}
+                    disabled={isRunning}
+                    onChange={(event) => togglePicked(printId, event.target.checked)}
+                  />
                 ) : undefined
               }
-              avatar={row.selectable ? undefined : <ParcelIcon className="size-4.5" />}
+              avatar={row.selectable || printId ? undefined : <ParcelIcon className="size-4.5" />}
               title={row.clientName}
               code={row.number ? `№ ${row.number}` : undefined}
               // Куди, вага й місця жирним одним рядком; ТТН або коротко, чому не створиться (D343).
