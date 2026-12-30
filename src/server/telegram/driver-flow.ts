@@ -303,7 +303,8 @@ export async function handleDriverMessage(
   chatId: number,
   text: string,
   deps: DriverDeps = {},
-): Promise<BotDay | "start" | "cash" | "cash_error" | "hint"> {
+  isEdited = false,
+): Promise<BotDay | "start" | "cash" | "cash_error" | "hint" | "edited"> {
   const send = deps.send ?? ((params) => sendMessage(db, params));
   const edit = deps.edit ?? ((params) => editMessageText(db, params));
   const now = deps.now ?? new Date();
@@ -318,6 +319,17 @@ export async function handleDriverMessage(
     await clearSession(db, from.id);
     await greetUser(db, chatId, MENU_HINT, deps);
     return "start";
+  }
+
+  // Змінене старе повідомлення могло бути про іншу доставку: суму з нього нікуди не пишемо (D420).
+  if (isEdited) {
+    await safely(() =>
+      send({
+        chatId,
+        text: "Зміни у старому повідомленні не записую. Нову суму напишіть окремим повідомленням. Якщо вже записано не ту суму, скажіть власнику: він виправить її в CRM.",
+      }),
+    );
+    return "edited";
   }
 
   const session = await getSession(db, from.id, now);

@@ -15,6 +15,7 @@ import {
   orderStatusHistory,
   profiles,
   orderDepositOutcomes,
+  shipments,
 } from "@/db/schema";
 import {
   boxOwnership,
@@ -68,6 +69,7 @@ import {
   prepareProductLines,
   saveProductLines,
 } from "./order-products";
+import { loadReceivedKopecks } from "./order-money";
 import { loadMoneyReceived } from "./order-received";
 import { loadRentTerms } from "./order-rent-copy";
 import { productIdByCode } from "./product-prices";
@@ -1441,6 +1443,21 @@ export async function deleteDraftOrder(
       .for("update");
     if (!current || current.status !== "draft") {
       throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
+    }
+    // Гроші й ТТН видаленої чернетки не видно ніде (D418): спершу їх розв'язують.
+    if ((await loadReceivedKopecks(tx, [order.id])).get(order.id)) {
+      throw new ValidationError(
+        "По цьому замовленню вже прийнято гроші, тому видалити його не можна. Скасуйте замовлення: гроші лишаться видними в його картці.",
+      );
+    }
+    const [shipment] = await tx
+      .select({ npRef: shipments.npRef, creatingSince: shipments.creatingSince })
+      .from(shipments)
+      .where(eq(shipments.orderId, order.id));
+    if (shipment?.npRef || shipment?.creatingSince) {
+      throw new ValidationError(
+        "Для цього замовлення створено ТТН: спершу видаліть її на картці замовлення, потім чернетку.",
+      );
     }
     await tx.update(orders).set({ deletedAt: new Date() }).where(eq(orders.id, order.id));
   });

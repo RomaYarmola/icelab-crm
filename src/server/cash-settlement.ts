@@ -7,6 +7,7 @@ import {
   DEFAULT_CASH_TOLERANCE_UAH,
   kopecksToUah,
   summarizeCash,
+  toKopecks,
 } from "./cash-rules";
 import { loadReceivedKopecks } from "./order-money";
 
@@ -92,6 +93,34 @@ export async function settleBankPayment(db: AnyPgDatabase, order: OrderRow): Pro
     .set({ status: "paid", paidAt: new Date() })
     .where(eq(orders.id, order.id));
   return true;
+}
+
+/** Примітка в історії статусів, коли після зміни ціни отриманого вже не вистачає (D417). */
+export const UNDERPAID_NOTE =
+  "Знято «Оплачено»: після зміни ціни отримано менше за суму замовлення";
+
+/**
+ * Приводить статус до грошей після зміни суми (D417). Отримане вже покриває нову суму: «Оплачено».
+ * Отримане покривало стару суму, а нову ні: оплачене замовлення повертається на крок назад, і
+ * недоплата знову в боргах. «Оплачено», яке власник поставив вручну без записаних грошей, не чіпаємо.
+ * Викликати в транзакції після блокування; `order` це рядок уже з новою сумою.
+ */
+export async function resettleAfterTotalChange(
+  db: AnyPgDatabase,
+  order: OrderRow,
+  previousTotal: string,
+): Promise<"paid" | "reopened" | null> {
+  if (order.status !== "paid") return (await settlePayment(db, order)) ? "paid" : null;
+  const before = await loadOrderMoney(db, { id: order.id, total: previousTotal });
+  const now = await loadOrderMoney(db, order);
+  if (toKopecks(order.total) <= toKopecks(previousTotal) || !before.paid || now.paid) return null;
+  await db.execute(sql`select set_config('app.change_note', ${UNDERPAID_NOTE}, true)`);
+  // Самовивіз могли оплатити просто із «Запаковано»: «Відправлено» в нього не було.
+  await db
+    .update(orders)
+    .set({ status: order.shippedAt ? "shipped" : "packed", paidAt: null })
+    .where(eq(orders.id, order.id));
+  return "reopened";
 }
 
 /** Готівка чи банк за способом оплати замовлення: єдина точка «чи вже оплачене» для переходів статусів. */

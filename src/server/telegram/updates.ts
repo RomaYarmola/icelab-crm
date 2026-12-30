@@ -112,6 +112,7 @@ const START = /^\/start(?:@\w+)?(?:\s+(\S+))?\s*$/i;
 async function handlePrivate(
   db: AnyPgDatabase,
   message: TgMessage,
+  isEdited: boolean,
   deps: Deps,
 ): Promise<UpdateOutcome> {
   const chatId = message.chat.id;
@@ -138,7 +139,7 @@ async function handlePrivate(
   if (from && !match && text !== "") {
     const driver = await driverByTelegram(db, from.id);
     if (driver && (await isDriverMessage(db, driver, from.id, text, deps.now))) {
-      await handleDriverMessage(db, driver, from, chatId, text, deps);
+      await handleDriverMessage(db, driver, from, chatId, text, deps, isEdited);
       return { kind: "ignored", reason: "водій" };
     }
   }
@@ -489,7 +490,9 @@ export async function handleUpdate(
   }
   const message = update.message ?? update.edited_message;
   if (!message) return { kind: "ignored", reason: "це не повідомлення" };
-  if (message.chat.type === "private") return handlePrivate(db, message, deps);
+  if (message.chat.type === "private") {
+    return handlePrivate(db, message, Boolean(update.edited_message), deps);
+  }
   if (message.chat.type === "group" || message.chat.type === "supergroup") {
     return handleGroup(db, message, Boolean(update.edited_message), deps);
   }

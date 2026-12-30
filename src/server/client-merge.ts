@@ -238,12 +238,17 @@ export async function mergeClients(
         Object.assign(fill, { [field]: duplicate[field] });
       }
     }
+    // Домовленості-позначки не бувають порожніми: діють, якщо були хоч в одній картці (D419).
+    const terms = {
+      noBoxDeposit: main.noBoxDeposit || duplicate.noBoxDeposit,
+      fractionalKg: main.fractionalKg || duplicate.fractionalKg,
+    };
     const lines = [`Об'єднано з ${duplicate.code} «${duplicate.name}» (${formatIsoDate(today)}).`];
     if (duplicate.notes) lines.push(`Примітка з ${duplicate.code}: ${duplicate.notes}`);
     const notes = [main.notes, ...lines].filter(Boolean).join("\n");
     await tx
       .update(clients)
-      .set({ ...fill, notes })
+      .set({ ...fill, ...terms, notes })
       .where(eq(clients.id, main.id));
 
     // Дубль ховаємо з посиланням на головного (код лишається зайнятим).

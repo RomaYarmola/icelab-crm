@@ -228,6 +228,24 @@ describe("об'єднання дублів (D46)", () => {
     expect(kept?.usualPaymentKind).toBe("fop");
   });
 
+  it("«Без застави» й «Дробові кілограми» діють, якщо були хоч в одній картці (D419)", async () => {
+    const flags = { noBoxDeposit: true, fractionalKg: true };
+    const flagged = async (name: string) => {
+      const id = await newClient(name);
+      await db.update(clients).set(flags).where(eq(clients.id, id));
+      return id;
+    };
+    const main = await newClient("Головний без домовленостей");
+    await mergeClients(db, users.owner, main, await flagged("Дубль із домовленостями"));
+    const [taken] = await db.select().from(clients).where(eq(clients.id, main));
+    expect(taken).toMatchObject(flags);
+
+    const keeps = await flagged("Головний із домовленостями");
+    await mergeClients(db, users.owner, keeps, await newClient("Дубль без домовленостей"));
+    const [kept] = await db.select().from(clients).where(eq(clients.id, keeps));
+    expect(kept).toMatchObject(flags);
+  });
+
   it("заповнені поля головного не перезаписуються даними дубля", async () => {
     const main = await newClient("З типом", { legalType: "company", edrpou: "12345678" });
     const duplicate = await newClient("З іншим типом", { legalType: "person", edrpou: "87654321" });

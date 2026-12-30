@@ -315,6 +315,27 @@ describe("водій: доставки дня, «Доставив», готів�
       expect(entries).toHaveLength(1);
     });
 
+    it("змінене старе повідомлення із сумою не записує готівку за іншу доставку (D420)", async () => {
+      const [first, second] = [await delivery(), await delivery()];
+      await press(`drv:${first}:done`);
+      await say("200");
+      await press(`drv:${second}:done`);
+      const edited_message = {
+        message_id: 1,
+        chat: { id: CHAT, type: "private" },
+        from: { id: TG },
+        text: "250",
+      };
+      await handleUpdate(t.db, { update_id: 3, edited_message }, deps);
+      const entries = await t.db.select().from(cashEntries);
+      expect(entries.filter((entry) => entry.orderId === second)).toHaveLength(0);
+      expect(sent.at(-1)!.text).toContain("окремим повідомленням");
+      // Діалог про другу доставку триває: нове повідомлення записується.
+      await say("300");
+      const after = await t.db.select().from(cashEntries);
+      expect(after.filter((entry) => entry.orderId === second)).toHaveLength(1);
+    });
+
     it("«Отримав» до «Доставив» готівку не записує", async () => {
       const id = await delivery();
       await press(`drv:${id}:take:2250.00`);
