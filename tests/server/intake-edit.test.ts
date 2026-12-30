@@ -364,6 +364,16 @@ describe("змінене повідомлення заявки через под
     expect(requests.at(-1)!.user).toContain(describeDay("2034-06-20"));
   });
 
+  it("дата, що вже минула: чернетка просить перевірити день і рік (D434)", async () => {
+    const day = new Date("2026-12-30T10:00:00Z");
+    const past = await draft(parsed({ order_date: "2026-01-02" }), day);
+    expect((await notesOf(past.orderId)).join(" ")).toContain("02.01.2026 вже минула");
+    for (const orderDate of ["2026-12-30", "2027-01-02"]) {
+      const { orderId } = await draft(parsed({ order_date: orderDate }), day);
+      expect((await notesOf(orderId)).join(" "), orderDate).not.toContain("минула");
+    }
+  });
+
   it("кілька днів: «фактично» й бокси на продаж лишаються лише в першому замовленні", async () => {
     const { orderId, extraOrderIds } = await draft(
       parsed({

@@ -1,9 +1,10 @@
 import { desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { intakeMessages, orders, orderStatusHistory, profiles } from "@/db/schema";
 import type { ClaudeRequest } from "@/server/intake/claude";
 import { setConfirmer } from "@/server/intake/confirmers";
 import { CORRECTION_HINT, isCorrectionText } from "@/server/intake/correction";
+import { confirmIntakeDraft } from "@/server/intake/drafts";
 import type { ParseResult } from "@/server/intake/schema";
 import { callbackData, handleCallback, processAndReply } from "@/server/intake/telegram-flow";
 import { transitionOrder } from "@/server/order-status";
@@ -368,6 +369,161 @@ describe("поправка до замовлення через бота (D406)"
     // Наступна зміна рахується вже від застосованого тексту.
     await say({ ...m, text: "Тест 13.11 380 кг" }, { kg_sold: 380 }, true);
     expect(requests.at(-1)!.user).toContain("Тест 13.11 370 кг");
+  });
+
+  describe("чернетку обробили, поки правка чекала розбору (D433)", () => {
+    const base = () => ({
+      client: { code: clientCode, name_guess: null, confidence: 0.9 },
+      order_date: "2026-11-13",
+      kg_sold: 320,
+      ice_type: "16mm" as const,
+      delivery: delivery({ method: "pickup" as const }),
+      payment_hint: "fop" as const,
+    });
+    /** Чернетка, повідомлення якої змінили, а розбір ще не починався. */
+    const pendingEdit = async (result: Partial<ParseResult> = {}) => {
+      const m = message({ text: "Тест 13.11 320 кг самовивіз" });
+      await say(m, { ...base(), ...result });
+      const orderId = sent.find((s) => s.buttons)!.buttons![0]![0]!.callbackData.split(":")[1]!;
+      const event = await handleUpdate(
+        t.db,
+        { update_id: 1, edited_message: { ...m, text: "Тест 13.11 360 кг самовивіз" } },
+        deps,
+      );
+      if (event.kind !== "updated") throw new Error(event.kind);
+      return { m, orderId, messageId: event.id };
+    };
+    const process = (id: string, result: Partial<ParseResult>) =>
+      processAndReply(t.db, id, { ...deps, claude: claude(result) });
+
+    it("підтвердили кнопкою бота або в CRM: правка приходить карткою поправки", async () => {
+      for (const how of ["bot", "crm"] as const) {
+        reset();
+        const { orderId, messageId } = await pendingEdit();
+        if (how === "bot") await press(callbackData(orderId, "confirm"), 1);
+        else await confirmIntakeDraft(t.db, t.users.manager, orderId);
+        reset();
+        await process(messageId, { kg_sold: 360 });
+        // Різниця рахується від тексту, з якого зроблено чернетку; розбір лише один.
+        expect(requests, how).toHaveLength(1);
+        expect(requests[0]!.user, how).toContain("Тест 13.11 320 кг самовивіз");
+        expect(lastCard().text, how).toContain("було 320 кг, стане 360 кг");
+        expect(Number((await orderOf(orderId)).kgSold), how).toBe(320);
+        expect(await pressLast(0), how).toEqual({ kind: "callback", result: "applied" });
+        expect(Number((await orderOf(orderId)).kgSold), how).toBe(360);
+      }
+    });
+
+    it("підтвердили під час самого розбору: замовлення не змінюється мовчки", async () => {
+      const { orderId, messageId } = await pendingEdit();
+      reset();
+      // PGlite має одне з'єднання, тож підтвердження пишемо через транзакцію самого розбору.
+      let tx: typeof t.db | null = null;
+      const transaction = t.db.transaction.bind(t.db);
+      const spy = vi.spyOn(t.db, "transaction").mockImplementation(((
+        run: (inner: never) => never,
+      ) =>
+        transaction(async (inner) => {
+          tx ??= inner as unknown as typeof t.db;
+          return run(inner as never);
+        })) as never);
+      const ask = claude({ ...base(), kg_sold: 360 });
+      await processAndReply(t.db, messageId, {
+        ...deps,
+        claude: async (request) => {
+          if (requests.length === 0)
+            await tx!
+              .update(orders)
+              .set({ status: "confirmed", pricePerKgSnapshot: "75" })
+              .where(eq(orders.id, orderId));
+          return ask(request);
+        },
+      });
+      spy.mockRestore();
+      expect(Number((await orderOf(orderId)).kgSold)).toBe(320);
+      expect(lastCard().text).toContain("Поправка до №");
+      expect(lastCard().buttons).toBeDefined();
+    });
+
+    it("чернетку відхилили або днів кілька: бот каже, що правку не застосовано", async () => {
+      const rejected = await pendingEdit();
+      await press(callbackData(rejected.orderId, "reject"), 1);
+      reset();
+      await process(rejected.messageId, base());
+      expect(requests).toHaveLength(0);
+      expect(sent.map((s) => s.text).join()).toContain("не застосовано");
+
+      reset();
+      const several = await pendingEdit({
+        additional_days: [{ order_date: "2026-11-14", kg_sold: 100 }],
+      });
+      await press(callbackData(several.orderId, "confirm"), 1);
+      reset();
+      await process(several.messageId, base());
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.text).toContain("не застосовано");
+      expect(sent[0]!.text).toContain("100 кг");
+    });
+  });
+
+  it("номер дописали в саму поправку: бот розбирає її, без номера просить ще раз (D435)", async () => {
+    const { orderId } = await confirmed();
+    await t.db.update(orders).set({ number: 900777 }).where(eq(orders.id, orderId));
+    const m = message({ text: "корект 360" });
+    await say(m);
+    expect(sent.map((s) => s.text)).toEqual([CORRECTION_HINT]);
+    // Повтор тієї самої події мовчить, інший текст без номера дістає ту саму підказку.
+    expect((await say(m, {}, true)).kind).toBe("ignored");
+    expect(sent).toHaveLength(1);
+    expect((await say({ ...m, text: "корект 365" }, {}, true)).kind).toBe("ignored");
+    expect(sent.map((s) => s.text)).toEqual([CORRECTION_HINT, CORRECTION_HINT]);
+    const event = await say({ ...m, text: "корект № 900777: 360 кг" }, { kg_sold: 360 }, true);
+    expect(event.kind).toBe("updated");
+    expect(lastCard().text).toContain("Поправка до № 900777");
+    expect(await pressLast(0)).toEqual({ kind: "callback", result: "applied" });
+    expect(Number((await orderOf(orderId)).kgSold)).toBe(360);
+  });
+
+  it("Telegram не прийняв картку: поправка чекає повтору, після трьох спроб позначена помилкою (D436)", async () => {
+    const { m, orderId } = await confirmed();
+    const event = await handleUpdate(
+      t.db,
+      { update_id: 1, message: replyTo(m.message_id, "корект 360") },
+      deps,
+    );
+    if (event.kind !== "stored") throw new Error(event.kind);
+    const run = (isDown: boolean) =>
+      processAndReply(t.db, event.id, {
+        ...deps,
+        claude: claude({ kg_sold: 360 }),
+        ...(isDown
+          ? {
+              send: async () => {
+                throw new Error("429");
+              },
+            }
+          : {}),
+      });
+    const state = async () =>
+      (await t.db.select().from(intakeMessages).where(eq(intakeMessages.id, event.id)))[0]!;
+    await run(true);
+    expect((await state()).parseStatus).toBe("new");
+    await run(false);
+    expect(lastCard().text).toContain("було 320 кг, стане 360 кг");
+    expect(await state()).toMatchObject({ parseStatus: "parsed", parseError: null });
+    expect(await pressLast(0)).toEqual({ kind: "callback", result: "applied" });
+    expect(Number((await orderOf(orderId)).kgSold)).toBe(360);
+
+    await t.db
+      .update(intakeMessages)
+      .set({ parseStatus: "new", parseResult: { correction: { kind: "reply", orderId } } })
+      .where(eq(intakeMessages.id, event.id));
+    await t.db.update(orders).set({ kgSold: "320" }).where(eq(orders.id, orderId));
+    for (const expected of ["new", "new", "failed"]) {
+      await run(true);
+      expect((await state()).parseStatus).toBe(expected);
+    }
+    expect((await state()).parseError).toContain("Telegram не прийняв");
   });
 
   it("чернетку теж можна поправити: її картка показує нові дані", async () => {

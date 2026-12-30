@@ -1,8 +1,7 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { intakeMessages, locations, orders, profiles, telegramLinkCodes } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
-import { getPublicUrl } from "../box-labels";
 import {
   CORRECTION_HINT,
   type Correction,
@@ -15,9 +14,13 @@ import {
   withCorrection,
 } from "../intake/correction";
 import { handleCorrectionCallback } from "../intake/correction-callback";
-import { listOtherOrders } from "../intake/edit";
-import { NOT_DRAFT_NOTE, otherOrdersOf } from "../intake/process";
-import { handleCallback, type FlowDeps, type TgCallback } from "../intake/telegram-flow";
+import { appliedTextOf, NOT_DRAFT_NOTE } from "../intake/process";
+import {
+  handleCallback,
+  type FlowDeps,
+  notAppliedText,
+  type TgCallback,
+} from "../intake/telegram-flow";
 import { sendMessage, TelegramError } from "./client";
 import {
   driverByTelegram,
@@ -206,6 +209,18 @@ async function handlePrivate(
   }
 
   await withActor(db, row.profile.id, async (tx) => {
+    // Вимкнений користувач більше не тримає цей Telegram: інакше людину з новим профілем не
+    // підключити (D432).
+    await tx
+      .update(profiles)
+      .set({ telegramUserId: null })
+      .where(
+        and(
+          eq(profiles.telegramUserId, from.id),
+          eq(profiles.isActive, false),
+          ne(profiles.id, row.profile.id),
+        ),
+      );
     await tx
       .update(profiles)
       .set({ telegramUserId: from.id })
@@ -247,22 +262,6 @@ function topicOf(settings: TelegramSettings, threadId: number | undefined): "kyi
   return null;
 }
 
-/** Чому правку не застосовано, словами для групи (D272), разом з іншими днями (D273). */
-async function notAppliedText(
-  db: AnyPgDatabase,
-  message: typeof intakeMessages.$inferSelect,
-  order: { id: string; number: number | null; status: string; deletedAt: Date | null },
-): Promise<string> {
-  const base = await getPublicUrl(db);
-  const number = order.number ?? "—";
-  const state = order.status === "cancelled" ? "скасоване" : "вже підтверджене";
-  const first = order.deletedAt
-    ? `Чернетку № ${number} уже відхилено: зміни з повідомлення не застосовано. Якщо замовлення потрібне, створіть його в CRM: ${base}/orders/new`
-    : `Замовлення № ${number} ${state}: зміни з повідомлення не застосовано. Якщо треба, змініть у CRM: ${base}/orders/${order.id}`;
-  const rest = listOtherOrders(await otherOrdersOf(db, message, order.id));
-  return rest ? `${first}\nІнші замовлення з цього повідомлення теж не змінено: ${rest}.` : first;
-}
-
 /**
  * Змінене повідомлення заявки (D145). Ще не розібрану чи невдалу розбираємо з новим текстом, так
  * само заявку з чернеткою. Для підтвердженої, ще не запакованої, різниця текстів стає поправкою з
@@ -279,9 +278,16 @@ async function handleEdit(
   // Змінили саму поправку («корект 360» на «корект 370»): розбираємо її ще раз.
   if (correction?.kind === "reply") {
     if (text === message.text) return { kind: "ignored", reason: "текст не змінився" };
+    const { attempts: _attempts, ...next } = correction;
+    void _attempts;
     await db
       .update(intakeMessages)
-      .set({ text, parseStatus: "new", parseError: null })
+      .set({
+        text,
+        parseStatus: "new",
+        parseError: null,
+        parseResult: withCorrection(message, next),
+      })
       .where(eq(intakeMessages.id, message.id));
     return { kind: "updated", id: message.id };
   }
@@ -307,7 +313,7 @@ async function handleEdit(
       const next: Correction = {
         kind: "edit",
         orderId: order.id,
-        baseText: correction?.baseText ?? message.text,
+        baseText: correction?.baseText ?? appliedTextOf(message) ?? message.text,
         ...(correction?.card ? { card: correction.card } : {}),
       };
       await db
@@ -335,16 +341,86 @@ async function handleEdit(
     }
   }
   // Замовлення повернули в чернетки: далі правка знову йде звичайним розбором, а не поправкою.
-  const { correction: _closed, ...parseResult } = (message.parseResult ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const { correction: _closed, ...rest } = (message.parseResult ?? {}) as Record<string, unknown>;
   void _closed;
+  // Текст, який уже враховано в чернетці: якщо її підтвердять до кінця розбору, правка стане
+  // поправкою від нього (D433). Успішний розбір цей запис прибирає.
+  const parseResult = message.orderId
+    ? { ...rest, appliedText: correction?.baseText ?? appliedTextOf(message) ?? message.text }
+    : rest;
   await db
     .update(intakeMessages)
-    .set({ text, parseStatus: "new", parseError: null, ...(correction ? { parseResult } : {}) })
+    .set({
+      text,
+      parseStatus: "new",
+      parseError: null,
+      ...(correction || message.orderId ? { parseResult } : {}),
+    })
     .where(eq(intakeMessages.id, message.id));
   return { kind: "updated", id: message.id };
+}
+
+/** Чому поправку пропущено: за цим записом її можна розібрати, коли допишуть номер (D435). */
+const NO_TARGET_REASON = "поправка: замовлення не визначено або його вже не змінити";
+
+/** Якого замовлення стосується поправка, або відповідь у групу, чому її не прийнято. */
+async function resolveCorrection(
+  db: AnyPgDatabase,
+  message: TgMessage,
+  text: string,
+): Promise<{ correction: Correction } | { answer: string }> {
+  const replied = message.reply_to_message;
+  const target = await findCorrectionTarget(
+    db,
+    message.chat.id,
+    text,
+    replied && replied.message_id !== message.message_thread_id
+      ? {
+          messageId: replied.message_id,
+          text: replied.text ?? "",
+          isBot: replied.from?.is_bot === true,
+        }
+      : null,
+  );
+  if (target.kind === "none") return { answer: CORRECTION_HINT };
+  if (target.kind === "several") {
+    return {
+      answer: `З цього повідомлення кілька замовлень: ${target.numbers.map((n) => `№ ${n ?? "—"}`).join(", ")}. Відповідайте на моє повідомлення про потрібне або допишіть його номер.`,
+    };
+  }
+  if (!isCorrectable(target.order)) return { answer: await notCorrectableText(db, target.order) };
+  return { correction: { kind: "reply", orderId: target.order.id } };
+}
+
+/** Поправку без замовлення змінили: можливо, дописали номер, як просила підказка (D435). */
+async function retryCorrection(
+  db: AnyPgDatabase,
+  existing: typeof intakeMessages.$inferSelect,
+  message: TgMessage,
+  text: string,
+  deps: Deps,
+): Promise<UpdateOutcome> {
+  if (text === existing.text) return { kind: "ignored", reason: "текст не змінився" };
+  if (!isCorrectionText(text)) return { kind: "ignored", reason: "повідомлення вже записане" };
+  const resolved = await resolveCorrection(db, message, text);
+  if ("answer" in resolved) {
+    await db.update(intakeMessages).set({ text }).where(eq(intakeMessages.id, existing.id));
+    await reply(db, deps, message.chat.id, resolved.answer, {
+      threadId: message.message_thread_id,
+    });
+    return { kind: "ignored", reason: NO_TARGET_REASON };
+  }
+  await db
+    .update(intakeMessages)
+    .set({
+      text,
+      parseStatus: "new",
+      skipReason: null,
+      parseError: null,
+      parseResult: withCorrection(existing, resolved.correction),
+    })
+    .where(eq(intakeMessages.id, existing.id));
+  return { kind: "updated", id: existing.id };
 }
 
 async function handleGroup(
@@ -403,6 +479,9 @@ async function handleGroup(
       ),
     );
   if (existing) {
+    if (isEdit && existing.parseStatus === "skipped" && existing.skipReason === NO_TARGET_REASON) {
+      return retryCorrection(db, existing, message, text, deps);
+    }
     if (!isEdit || text === "" || existing.parseStatus === "skipped") {
       return { kind: "ignored", reason: "повідомлення вже записане" };
     }
@@ -421,25 +500,11 @@ async function handleGroup(
   let correction: Correction | null = null;
   let answer: string | null = null;
   if (!skipReason && isCorrectionText(text)) {
-    const replied = message.reply_to_message;
-    const target = await findCorrectionTarget(
-      db,
-      message.chat.id,
-      text,
-      replied && replied.message_id !== message.message_thread_id
-        ? {
-            messageId: replied.message_id,
-            text: replied.text ?? "",
-            isBot: replied.from?.is_bot === true,
-          }
-        : null,
-    );
-    if (target.kind === "none") answer = CORRECTION_HINT;
-    else if (target.kind === "several") {
-      answer = `З цього повідомлення кілька замовлень: ${target.numbers.map((n) => `№ ${n ?? "—"}`).join(", ")}. Відповідайте на моє повідомлення про потрібне або допишіть його номер.`;
-    } else if (!isCorrectable(target.order)) answer = await notCorrectableText(db, target.order);
-    else correction = { kind: "reply", orderId: target.order.id };
-    if (answer) skipReason = "поправка: замовлення не визначено або його вже не змінити";
+    const resolved = await resolveCorrection(db, message, text);
+    if ("answer" in resolved) {
+      answer = resolved.answer;
+      skipReason = NO_TARGET_REASON;
+    } else correction = resolved.correction;
   }
 
   const [created] = await db

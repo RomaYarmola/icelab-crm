@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import {
   boxTypes,
   clients,
@@ -211,7 +211,8 @@ export async function settleIntakeMessage(
   await db
     .update(intakeMessages)
     .set({ parseStatus: status })
-    .where(eq(intakeMessages.orderId, orderId));
+    // Правка, яка ще чекає розбору, не губиться: її покаже `processAndReply` (D433).
+    .where(and(eq(intakeMessages.orderId, orderId), ne(intakeMessages.parseStatus, "new")));
 }
 
 /** «Підтвердити» з CRM: ті самі правила, що й у кнопці Telegram (клієнт обов'язковий, ціна за прайсом). */
