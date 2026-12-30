@@ -30,8 +30,10 @@ import {
   ledgerFixedAmounts,
   locations,
   orderBoxes,
+  orderDepositOutcomes,
   orderItems,
   orderPriceChanges,
+  orderSchedules,
   orders,
   orderSources,
   orderStatusHistory,
@@ -39,6 +41,7 @@ import {
   payments,
   productPrices,
   products,
+  salesPlans,
   profiles,
   regions,
   reminders,
@@ -58,6 +61,7 @@ import {
 } from "@/constants/orders";
 import type { AnyPgDatabase } from "@/db/types";
 import { formatIsoDate, todayIso } from "@/utils/isoDate";
+import { formatWeekdays } from "@/utils/schedule";
 import {
   BOX_EVENT_LABELS,
   ENTERED_VIA_LABELS,
@@ -715,6 +719,9 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     intakeRows,
     siteLeadRows,
     reminderRows,
+    depositRows,
+    salesPlanRows,
+    scheduleRows,
   ] = await Promise.all([
     loadAll(db.select().from(clients).orderBy(asc(clients.code)), "Клієнти"),
     loadAll(db.select().from(clientContacts).orderBy(asc(clientContacts.createdAt)), "Контакти"),
@@ -794,6 +801,15 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
     loadAll(db.select().from(intakeMessages).orderBy(asc(intakeMessages.createdAt)), "Заявки бота"),
     loadAll(db.select().from(siteLeads).orderBy(asc(siteLeads.receivedAt)), "Заявки з сайту"),
     loadAll(db.select().from(reminders).orderBy(asc(reminders.createdAt)), "Нагадування"),
+    loadAll(
+      db.select().from(orderDepositOutcomes).orderBy(asc(orderDepositOutcomes.settledOn)),
+      "Застави",
+    ),
+    loadAll(
+      db.select().from(salesPlans).orderBy(asc(salesPlans.month), asc(salesPlans.createdAt)),
+      "Плани продажів",
+    ),
+    loadAll(db.select().from(orderSchedules).orderBy(asc(orderSchedules.createdAt)), "Графіки"),
   ]);
 
   const by = <T extends { id: string }>(rows: T[], name: (row: T) => string) =>
@@ -815,7 +831,7 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
   const productNames = by(productRows, (p) => p.name);
   const ownBoxNames = by(ownBoxRows, (b) => b.name);
   const paymentNames = by(paymentRows, (p) =>
-    `${p.occurredAt.toISOString().slice(0, 10)} ${p.amount} ₴ ${p.counterName ?? ""}`.trim(),
+    `${todayIso(p.occurredAt)} ${p.amount} ₴ ${p.counterName ?? ""}`.trim(),
   );
   const shipmentNames = by(shipmentRows, (sh) => sh.ttnNumber ?? "без ТТН");
   const lookup = (map: Map<string, string>, id: string | null | undefined) =>
@@ -1192,6 +1208,31 @@ export async function exportEverything(db: AnyPgDatabase, actor: AppUser): Promi
       c.moment("На коли", (r) => r.dueAt),
       c.moment("Надіслано", (r) => r.sentAt),
       c.moment("Відкладено", (r) => r.dismissedAt),
+    ]),
+    sheet("Застави", depositRows, (c) => [
+      c.text("Замовлення", (r) => name("order", r.orderId)),
+      c.text("Чим закінчилась", (r) =>
+        r.outcome === "returned" ? "Повернено клієнту" : "Бокс не повернули",
+      ),
+      c.day("Коли", (r) => r.settledOn),
+      c.text("Примітка", (r) => r.note),
+      c.text("Хто записав", (r) => name("user", r.createdBy)),
+    ]),
+    sheet("Плани продажів", salesPlanRows, (c) => [
+      c.day("Місяць", (r) => r.month),
+      c.text("Локація", (r) => name("location", r.locationId)),
+      c.num("План, кг", (r) => r.kg),
+      c.text("Хто вніс", (r) => name("user", r.createdBy)),
+    ]),
+    sheet("Графіки", scheduleRows, (c) => [
+      c.text("Клієнт", (r) => name("client", r.clientId)),
+      c.text("Локація", (r) => name("location", r.locationId)),
+      c.text("Дні тижня", (r) => formatWeekdays(r.weekdays)),
+      c.day("Останній день", (r) => r.untilDate),
+      c.moment("Призупинено", (r) => r.pausedAt),
+      c.moment("Видалено", (r) => r.deletedAt),
+      c.text("Дані замовлення", (r) => JSON.stringify(r.template)),
+      c.text("Хто створив", (r) => name("user", r.createdBy)),
     ]),
     sheet("Джерела замовлень", sourceRows, (c) => [
       c.text("Код", (r) => r.code),

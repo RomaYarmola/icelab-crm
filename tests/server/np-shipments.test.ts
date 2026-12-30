@@ -10,6 +10,8 @@ import {
   orders,
   shipments,
 } from "@/db/schema";
+import { payersText } from "@/constants/np";
+import { recordCashEntry } from "@/server/cash";
 import { updateContact } from "@/server/client-details";
 import { ForbiddenError } from "@/server/guards";
 import { NpError } from "@/server/np/client";
@@ -127,6 +129,72 @@ describe("накладні Нової Пошти із замовлення (B10,
     });
     orderId = created.id;
     await transitionOrder(t.db, owner(), orderId, "confirmed");
+  });
+
+  it("«Дані отримувача» виправляє старший локації й менеджер у запакованому, доки ТТН немає (D437)", async () => {
+    const fix = (actor: typeof t.users.manager, phone: string) =>
+      updateOrder(
+        t.db,
+        actor,
+        orderId,
+        { recipientName: "Коваль Олена", recipientPhone: phone },
+        { manual: true },
+      );
+    await fix(t.users.location_lead, "050 111 22 33");
+    await transitionOrder(t.db, owner(), orderId, "packed");
+    await fix(t.users.manager, "050 111 22 44");
+    await fix(t.users.location_lead, "050 111 22 55");
+    expect((await getOrder(t.db, owner(), orderId))!.recipientPhone).toBe("+380501112255");
+
+    // Інші поля, цех, чужа локація і готова ТТН: усе, як раніше.
+    await expect(
+      updateOrder(t.db, t.users.location_lead, orderId, {
+        recipientPhone: "0501112266",
+        kgSold: 5,
+      }),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(fix(t.users.production, "0501112266")).rejects.toThrow(ForbiddenError);
+    await expect(fix(t.otherLead, "0501112266")).rejects.toThrow(ForbiddenError);
+    await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+    await expect(fix(t.users.location_lead, "0501112266")).rejects.toThrow(ForbiddenError);
+  });
+
+  it("замовлення перенесли в іншу локацію: накладна йде за ним і просить створити нову (D438)", async () => {
+    const { id } = await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+    await updateOrder(t.db, owner(), orderId, { locationId: t.otherLocation }, { manual: true });
+    expect((await loadShipmentForSticker(t.db, t.otherLead, id)).npRef).toBe("doc-ref-1");
+    await expect(loadShipmentForSticker(t.db, t.users.location_lead, id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    const { rows } = await listShipmentDay(t.db, t.otherLead, { date: "2034-02-10" });
+    expect(rows.find((row) => row.orderId === orderId)!.ttnChanges).toEqual(["локація"]);
+  });
+
+  it("екран накладних знає платника кожного замовлення (D440)", async () => {
+    await updateOrder(t.db, t.users.manager, orderId, { npPayer: "Sender" });
+    const { rows } = await listShipmentDay(t.db, owner(), { date: "2034-02-10" });
+    expect(rows.find((row) => row.orderId === orderId)!.payer).toBe("Sender");
+    expect(payersText(["Sender", "Sender"])).toBe("платник доставки: відправник");
+    expect(payersText(["Sender", "Recipient"])).toBe("платники доставки різні");
+  });
+
+  it("чуже замовлення для старшого локації те саме, що неіснуюче (D441)", async () => {
+    const message = (run: Promise<unknown>) =>
+      run.then(
+        () => "ok",
+        (e: Error) => e.message,
+      );
+    const missing = "00000000-0000-4000-8000-000000000000";
+    await transitionOrder(t.db, owner(), orderId, "packed");
+    for (const id of [orderId, missing]) {
+      const lead = t.otherLead;
+      expect([
+        await message(transitionOrder(t.db, lead, id, "draft")),
+        await message(updateOrder(t.db, lead, id, { comment: "x" })),
+        await message(recordCashEntry(t.db, lead, { orderId: id, amount: "1" })),
+        await message(createShipment(t.db, lead, { orderId: id }, fakeNp(HAPPY).api)),
+      ]).toEqual(Array(4).fill("Замовлення не знайдено."));
+    }
   });
 
   it("блок: ТТН ще немає, умови виконані, вага = лід + бокси, суми бачать ролі з грошима", async () => {

@@ -9,7 +9,7 @@ import { recordCashEntry, type RecordCashResult } from "./cash";
 import { kopecksToUah } from "./cash-rules";
 import { loadClientPhones } from "./client-phones";
 import { ValidationError } from "./errors";
-import { ForbiddenError, type AppUser } from "./guards";
+import { ForbiddenError, type AppUser, requireVisibleOrder } from "./guards";
 import { closeIfDone } from "./order-status";
 import { canDeliverOrders } from "./permissions";
 import { describeDeliveryPlace, describeMapQuery } from "./production-rules";
@@ -154,10 +154,10 @@ async function selectDriverOrders(
 }
 
 async function loadOwnDelivery(db: AnyPgDatabase, actor: AppUser, orderId: string) {
-  const locationId = assertDriver(actor);
+  assertDriver(actor);
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
   if (!order || order.deletedAt) throw new ValidationError("Замовлення не знайдено.");
-  if (locationId && order.locationId !== locationId) throw new ForbiddenError();
+  requireVisibleOrder(actor, order.locationId);
   if (order.deliveryMethod !== "our_delivery") {
     throw new ValidationError("Це не власна доставка.");
   }

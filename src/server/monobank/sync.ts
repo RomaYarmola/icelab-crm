@@ -26,6 +26,32 @@ export const MAX_WINDOW_MS = 31 * DAY_MS;
 const OVERLAP_MS = 2 * DAY_MS;
 export const MIN_INTERVAL_MS = 60_000;
 export const ALERT_KEY = "monobank.token_alert";
+/** Більше операцій за один запит банк не віддає: лише найновіші з проміжку. */
+export const STATEMENT_LIMIT = 500;
+
+/** Недобраний початок проміжку (D450): найновіші 500 операцій уже в базі, старіші чекають. */
+const gapKey = (accountId: string) => `monobank.gap.${accountId}`;
+type Gap = { from: string; to: string };
+
+async function loadGap(db: AnyPgDatabase, accountId: string): Promise<Gap | null> {
+  const [row] = await db
+    .select({ value: settings.value })
+    .from(settings)
+    .where(eq(settings.key, gapKey(accountId)));
+  return (row?.value as Gap | undefined) ?? null;
+}
+
+async function saveGap(db: AnyPgDatabase, accountId: string, gap: Gap | null): Promise<void> {
+  const key = gapKey(accountId);
+  await withActor(db, null, (tx) =>
+    gap
+      ? tx
+          .insert(settings)
+          .values({ key, value: gap })
+          .onConflictDoUpdate({ target: settings.key, set: { value: gap } })
+      : tx.delete(settings).where(eq(settings.key, key)),
+  );
+}
 
 type Fetchers = {
   info?: typeof fetchClientInfo;
@@ -146,11 +172,17 @@ export async function syncStatements(
       result.skipped += 1;
       continue;
     }
+    // Спершу добираємо пропущене; звичайний проміжок піде наступним запитом (не частіше за хвилину).
+    const gap = await loadGap(db, account.id);
     const base = account.lastStatementTo
       ? new Date(account.lastStatementTo.getTime() - OVERLAP_MS)
       : new Date(now.getTime() - MAX_WINDOW_MS);
-    const from = new Date(Math.max(base.getTime(), now.getTime() - MAX_WINDOW_MS * 12));
-    const to = new Date(Math.min(now.getTime(), from.getTime() + MAX_WINDOW_MS));
+    const from = gap
+      ? new Date(gap.from)
+      : new Date(Math.max(base.getTime(), now.getTime() - MAX_WINDOW_MS * 12));
+    const to = gap
+      ? new Date(gap.to)
+      : new Date(Math.min(now.getTime(), from.getTime() + MAX_WINDOW_MS));
     try {
       const items = await (fetchers.statement ?? fetchStatement)(db, account.accountId, from, to);
       result.fetched += items.length;
@@ -175,9 +207,23 @@ export async function syncStatements(
           .returning({ id: payments.id });
         result.inserted += inserted.length;
       }
+      const oldest = new Date(Math.min(...items.map((item) => item.time * 1000), to.getTime()));
+      // Перекриття з уже забраним періодом добирати не треба, інакше добір не скінчився б ніколи.
+      const known = gap || !account.lastStatementTo ? from : account.lastStatementTo;
+      const isCut = items.length >= STATEMENT_LIMIT && oldest > known && oldest < to;
+      if (isCut || gap)
+        await saveGap(
+          db,
+          account.id,
+          isCut ? { from: from.toISOString(), to: oldest.toISOString() } : null,
+        );
       await db
         .update(bankAccounts)
-        .set({ lastStatementTo: to, lastSyncedAt: now, lastError: null })
+        .set({
+          ...(gap ? {} : { lastStatementTo: to }),
+          lastSyncedAt: now,
+          lastError: null,
+        })
         .where(eq(bankAccounts.id, account.id));
     } catch (error) {
       if (!(error instanceof MonobankError)) throw error;

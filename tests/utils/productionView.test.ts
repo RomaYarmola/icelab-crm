@@ -43,6 +43,7 @@ describe("екран виробництва: підписи", () => {
     it("кг без зайвих нулів, з комою", () => {
       expect(formatKgPlain(33)).toBe("33");
       expect(formatKgPlain(22.5)).toBe("22,5");
+      expect(formatKgPlain(4.1 + 10.2)).toBe("14,3");
     });
   });
 

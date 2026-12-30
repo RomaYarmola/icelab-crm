@@ -193,9 +193,11 @@ export const MAPPING_FIELDS = ["date", "amount", "description", "counter", "comm
 
 const norm = (value: string) => value.toLowerCase().replace(/[іi]/g, "и").replace(/\s+/g, " ");
 
+/** Правила порівнюємо в тому самому вигляді, що й заголовки: без цього «і» в правилі не збіглась би. */
 function pick(headers: readonly string[], rules: RegExp[]): string | null {
   for (const rule of rules) {
-    const found = headers.find((header) => rule.test(norm(header)));
+    const normalized = new RegExp(norm(rule.source));
+    const found = headers.find((header) => normalized.test(norm(header)));
     if (found) return found;
   }
   return null;
@@ -203,13 +205,17 @@ function pick(headers: readonly string[], rules: RegExp[]): string | null {
 
 /** Пропозиція колонок за заголовками (укр., рос., англ.). Користувач може змінити будь-яку. */
 export function guessMapping(headers: readonly string[]): ColumnMapping {
+  // Комісія, кешбек і залишок сумою платежу не бувають, хай як названо решту колонки.
+  const amounts = headers.filter(
+    (header) => !/комис|комисс|кешбек|залишок|остаток/.test(norm(header)),
+  );
   return {
     date: pick(headers, [/дата.*час/, /дата/, /date/, /час/, /время/]),
-    amount: pick(headers, [
+    amount: pick(amounts, [
       /сума.*картки/,
       /^сума$/,
       /надходжен|приход|кредит|credit/,
-      /^(?!.*(коміс|кешбек|залишок|курс|валют)).*(сума|amount|сумма)/,
+      /^(?!.*(курс|валют)).*(сума|amount|сумма)/,
     ]),
     description: pick(headers, [
       /деталі|детали/,

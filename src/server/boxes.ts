@@ -16,7 +16,13 @@ import {
 import type { AnyPgDatabase } from "@/db/types";
 import { formatDateTime } from "@/utils/formatDate";
 import { parseInput, ValidationError } from "./errors";
-import { ForbiddenError, type AppUser, locationScope, requirePermission } from "./guards";
+import {
+  ForbiddenError,
+  type AppUser,
+  locationScope,
+  requirePermission,
+  requireVisibleOrder,
+} from "./guards";
 import {
   applyBoxAction,
   BOX_STATUS_LABELS,
@@ -283,6 +289,46 @@ function parseOccurredAt(raw: string | undefined, now: Date): Date {
 }
 
 /**
+ * Чи збігається щойно виданий бокс із тарою замовлення (D107, D443): не той вид або більше, ніж треба.
+ * Лише попередження, видачу вже записано. Тару в замовленні не вказано: порівнювати нема з чим.
+ */
+async function issueMismatch(
+  tx: AnyPgDatabase,
+  orderId: string,
+  box: { boxTypeId: string },
+): Promise<string | null> {
+  const [order] = await tx
+    .select({ boxOwnership: orders.boxOwnership, boxCount: orders.boxCount })
+    .from(orders)
+    .where(eq(orders.id, orderId));
+  const lines = (await loadBoxLineViews(tx, [orderId])).get(orderId) ?? [];
+  if (!order || (lines.length === 0 && order.boxCount === 0)) return null;
+  const issued = await tx
+    .select({ boxTypeId: boxes.boxTypeId, name: boxTypes.name })
+    .from(boxes)
+    .innerJoin(boxTypes, eq(boxTypes.id, boxes.boxTypeId))
+    .where(and(eq(boxes.currentOrderId, orderId), eq(boxes.status, "at_client")));
+  const needed = ourBoxesNeeded(order.boxOwnership, order.boxCount, lines);
+  if (needed === 0) return "Видано, але в цьому замовленні наших боксів немає.";
+
+  const typeId = box.boxTypeId;
+  const name = issued.find((row) => row.boxTypeId === typeId)?.name ?? "";
+  const ofType = lines
+    .filter((line) => !line.isClient && line.boxTypeId === typeId)
+    .reduce((sum, line) => sum + line.count, 0);
+  if (lines.length > 0 && ofType === 0) {
+    return `Видано, але бокса «${name}» у замовленні немає: там ${describeBoxLines(lines)}.`;
+  }
+  const issuedOfType = issued.filter((row) => row.boxTypeId === typeId).length;
+  if (lines.length > 0 && issuedOfType > ofType) {
+    return `Видано, але боксів «${name}» уже більше, ніж у замовленні: ${issuedOfType} з ${ofType}.`;
+  }
+  return issued.length > needed
+    ? `Видано, але боксів уже більше, ніж у замовленні: ${issued.length} з ${needed}.`
+    : null;
+}
+
+/**
  * Записує дію з боксом за правилами ТЗ 5.2 (`box-rules.ts`). Повторна відправка з тим самим
  * `deviceQueueId` нічого не дублює й повертає `duplicate: true`. Після повернення чи продажу
  * оплачене замовлення, у якого не лишилось боксів «У клієнта», закривається саме (D109).
@@ -351,6 +397,7 @@ export async function recordBoxEvent(
         .from(orders)
         .where(eq(orders.id, orderId));
       if (!order || order.deletedAt) throw new ValidationError("Замовлення не знайдено.");
+      requireVisibleOrder(actor, order.locationId);
       // Старший локації й виробництво працюють лише зі своєю локацією (матриця, «св.»).
       requirePermission(actor, "box_scan", "write", { recordLocationId: order.locationId });
       if (input.action === "issue") {
@@ -458,11 +505,13 @@ export async function recordBoxEvent(
       const days = box.issuedAt ? daysAtClient(box.issuedAt, occurredAt) : null;
       message = `Повернено від ${client?.name ?? "клієнта"}${days === null ? "" : `, був ${days} дн.`}`;
     }
-    if (planned.warning) message = planned.warning;
+    const mismatch = input.action === "issue" ? await issueMismatch(tx, orderRef!.id, box) : null;
+    const warning = [planned.warning, mismatch].filter(Boolean).join(" ") || null;
+    if (warning) message = warning;
     return {
       result: {
         code,
-        status: planned.warning ? ("warning" as const) : ("ok" as const),
+        status: warning ? ("warning" as const) : ("ok" as const),
         message,
         duplicate: false,
         boxStatus: planned.next.status,
@@ -470,10 +519,13 @@ export async function recordBoxEvent(
       },
       // Замовлення, з яких бокс пішов у «не в клієнта» (повернення, продаж, втрата): їх можна
       // було закрити (D109).
-      releasedOrderIds: planned.events
-        .filter((e) => e.event === "returned" || e.event === "sold" || e.event === "lost")
-        .map((e) => e.orderId)
-        .filter((id): id is string => id !== null),
+      releasedOrderIds: [
+        // Продаж записано в нове замовлення, а стояв бокс за іншим (D442).
+        box.currentOrderId === planned.next.currentOrderId ? null : box.currentOrderId,
+        ...planned.events
+          .filter((e) => e.event === "returned" || e.event === "sold" || e.event === "lost")
+          .map((e) => e.orderId),
+      ].filter((id): id is string => id !== null),
     };
   });
 
@@ -869,6 +921,7 @@ export async function sellBoxToOrder(
     .from(orders)
     .where(eq(orders.id, orderId));
   if (!order || order.deletedAt) throw new ValidationError("Замовлення не знайдено.");
+  requireVisibleOrder(actor, order.locationId);
   requirePermission(actor, "box_scan", "write", { recordLocationId: order.locationId });
   if (!SELL_ORDER_STATUSES.includes(order.status)) {
     throw new ValidationError("У це замовлення бокс продати не можна.");

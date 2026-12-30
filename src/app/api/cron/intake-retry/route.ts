@@ -3,7 +3,7 @@ import { getDb } from "@/db/client";
 import { intakeMessages } from "@/db/schema";
 import { isCronRequest } from "@/server/cron-auth";
 import { reportError } from "@/server/error-log";
-import { processAndReply } from "@/server/intake/telegram-flow";
+import { retryStuckMessage } from "@/server/intake/telegram-flow";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,7 +37,14 @@ async function handle(request: Request): Promise<Response> {
       .limit(BATCH);
     const results: string[] = [];
     for (const row of stuck) {
-      const outcome = await processAndReply(db, row.id);
+      // Збій на одному повідомленні не зупиняє решту (D453).
+      const outcome = await retryStuckMessage(db, row.id);
+      if (outcome.error)
+        await reportError({
+          source: "route",
+          error: outcome.error,
+          path: "/api/cron/intake-retry",
+        });
       results.push(outcome.status);
     }
     return Response.json({ processed: stuck.length, results }, { headers: noStore });

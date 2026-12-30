@@ -14,6 +14,8 @@ type Shipment = typeof shipments.$inferSelect;
 type BoxLine = { boxTypeId: string | null; clientOwnBoxId: string | null; count: number };
 
 export type TtnOrder = {
+  /** Склад відправлення; у ТТН, створених до D438, його не записано. */
+  locationId?: string;
   place: string;
   phone: string | null;
   name: string;
@@ -36,6 +38,7 @@ export function ttnOrderOf({ order, address, boxLines, params }: Current): TtnOr
     .map((line) => `${line.clientOwnBoxId ?? line.boxTypeId ?? ""}:${line.count}`)
     .sort();
   return {
+    locationId: order.locationId,
     place: [
       address?.npCityRef,
       ...(order.npDeliveryKind === "courier"
@@ -66,6 +69,7 @@ export function ttnChanges(shipment: Shipment | null | undefined, current: Curre
   const saved = (shipment.responsePayload as { order?: TtnOrder } | null)?.order;
   if (saved) {
     const now = ttnOrderOf(current);
+    if (saved.locationId && now.locationId !== saved.locationId) changes.push("локація");
     if (order.deliveryMethod === "np" && now.place !== saved.place) changes.push("адреса");
     if (now.phone !== saved.phone || now.name !== saved.name) changes.push("отримувач");
     if (now.kg !== saved.kg || now.boxes !== saved.boxes) changes.push("вага чи місця");

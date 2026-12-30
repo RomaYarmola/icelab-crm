@@ -17,7 +17,7 @@ import { SHIPMENT_STATUS_LABELS, type ShipmentStatus } from "@/constants/np";
 import { todayIso } from "@/utils/isoDate";
 import { reportError } from "../error-log";
 import { parseInput, ValidationError } from "../errors";
-import { type AppUser, requirePermission } from "../guards";
+import { type AppUser, ForbiddenError, requirePermission, requireVisibleOrder } from "../guards";
 import { can, canAccessLocation } from "../permissions";
 import { loadBoxLineViews } from "../order-boxes";
 import { callNp, NpError } from "./client";
@@ -217,6 +217,7 @@ function toView(row: typeof shipments.$inferSelect, canSeeMoney: boolean): Shipm
 
 /** Права на накладні: створюють власник, менеджер і старший локації (лише своєї локації). */
 function assertCanWrite(actor: AppUser, locationId: string): void {
+  requireVisibleOrder(actor, locationId);
   requirePermission(actor, "shipments", "write", { recordLocationId: locationId });
 }
 
@@ -768,6 +769,7 @@ export async function loadShipmentForSticker(
   const id = parseInput(uuid, shipmentId);
   const [row] = await db.select().from(shipments).where(eq(shipments.id, id));
   if (!row?.npRef || !row.ttnNumber) throw new ValidationError("Накладну не знайдено.");
+  if (!canAccessLocation(actor, row.locationId)) throw new ForbiddenError("Накладну не знайдено.");
   assertCanWrite(actor, row.locationId);
   return { npRef: row.npRef, ttnNumber: row.ttnNumber };
 }

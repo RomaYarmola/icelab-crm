@@ -9,11 +9,32 @@ import { resolveBoxPrice } from "./product-prices";
  * Оренда боксів у замовленні: позиції «Інше» з типом тари й без товару (D268), по одній на вид бокса
  * (кількість × ціна оренди за відправку). Їх створює форма замовлення, коли наш бокс у тарі
  * позначено «в оренду», і заявка з сайту (D363). Ціна: своя ціна оренди клієнта, інакше прайс оренди
- * за видом бокса на дату замовлення. Загальну суму можна виправити: тоді це один рядок на всю суму.
+ * за видом бокса на дату замовлення. Загальну суму можна виправити: тоді її поділено між видами.
  */
 
 const MAX_RENT = 1_000_000;
 export const RENT_TITLE = "Оренда бокса";
+
+/**
+ * Сума, вписана вручну, на кілька видів боксів (D444): рядок на кожен вид, щоб форма й копії замовлення
+ * пам'ятали всі. Ділимо пропорційно звичайній ціні (без неї порівну), копійки округлення в останньому.
+ */
+function splitTotal<T extends { qty: number; price: string }>(
+  lines: T[],
+  total: string,
+): (T & { qty: number })[] {
+  const kopecks = Math.round(Number(total) * 100);
+  const usual = lines.map((line) => line.qty * Number(line.price));
+  const isPriced = usual.every((value) => value > 0);
+  const weights = isPriced ? usual : lines.map(() => 1);
+  const sum = weights.reduce((acc, value) => acc + value, 0);
+  let left = kopecks;
+  return lines.map((line, index) => {
+    const share = index === lines.length - 1 ? left : Math.floor((kopecks * weights[index]!) / sum);
+    left -= share;
+    return { ...line, qty: 1, price: (share / 100).toFixed(2) };
+  });
+}
 
 /** Порожнє чи нуль: оренду прибираємо (`null`); інакше сума з копійками. */
 export function parseRentPrice(input: string | number | null | undefined): string | null {
@@ -27,8 +48,8 @@ export function parseRentPrice(input: string | number | null | undefined): strin
 }
 
 /**
- * Задає суму оренди (в межах транзакції збереження). Та сама сума нічого не переписує, тож рядки по
- * кожному виду бокса лишаються; інша замінює їх одним.
+ * Задає суму оренди (в межах транзакції збереження). Та сама сума нічого не переписує; інша ділиться
+ * між видами боксів, що вже є в замовленні.
  */
 export async function saveBoxRent(
   tx: AnyPgDatabase,
@@ -60,15 +81,13 @@ export async function saveBoxRent(
   if (price !== null && Math.abs(sum - Number(price)) < 0.005) return;
   await tx.delete(orderItems).where(where);
   if (price === null) return;
-  await tx.insert(orderItems).values({
-    orderId,
-    kind: "other",
-    title: current.length === 1 ? first.title : RENT_TITLE,
-    qty: "1",
-    unit: first.unit,
+  const rows = splitTotal(
+    current.map((row) => ({ ...row, qty: parseDecimal(row.qty) })),
     price,
-    boxTypeId: first.boxTypeId,
-  });
+  );
+  await tx
+    .insert(orderItems)
+    .values(rows.map((row) => ({ ...row, orderId, kind: "other" as const, qty: "1" })));
 }
 
 /** Скільки боксів якого виду дано в оренду в замовленні. */
@@ -79,7 +98,7 @@ export type RentItem = { title: string; qty: number; price: string; boxTypeId: s
 
 /**
  * Позиції оренди для замовлення. `total`: сума, яку вписали вручну (`null` — порахувати). Якщо вона
- * збігається з порахованою, лишаються рядки за видами, інакше один рядок на всю суму. `fallback`:
+ * не збігається з порахованою, її ділимо між видами (D444). `fallback`:
  * ціни за бокс на випадок, коли ні клієнт, ні прайс ціни не мають (ціни із сайту).
  */
 export async function planBoxRent(
@@ -133,7 +152,15 @@ export async function planBoxRent(
   const sum = lines.reduce((total, line) => total + line.qty * Number(line.price), 0);
   const total = input.total ?? null;
   if (total !== null && Math.abs(sum - Number(total)) >= 0.005) {
-    return [{ title: RENT_TITLE, qty: 1, price: total, boxTypeId: lines[0]!.boxTypeId }];
+    if (lines.length === 1) {
+      return [{ title: RENT_TITLE, qty: 1, price: total, boxTypeId: lines[0]!.boxTypeId }];
+    }
+    return splitTotal(lines, total).map(({ title, qty, price, boxTypeId }) => ({
+      title,
+      qty,
+      price,
+      boxTypeId,
+    }));
   }
   const missing = lines.filter((line) => !line.known);
   if (missing.length > 0) {

@@ -69,10 +69,10 @@ export function buildEditDefaults(
   const kg = (value: string) => String(parseDecimal(value));
   // Перший вид льоду живе в полях замовлення, решта окремими рядками (D269).
   const [mainIce, ...moreIce] = order.iceLines;
+  const boxItems = order.items.filter((item) => item.kind === "other" && item.boxTypeId);
+  // У старих замовленнях оренда з ручною сумою одним рядком (до D444): решту видів каже застава.
   const rentedTypes = new Set(
-    order.items.flatMap((item) =>
-      item.kind === "other" && item.boxTypeId && !item.productId ? [item.boxTypeId] : [],
-    ),
+    boxItems.some((item) => !item.productId) ? boxItems.map((item) => item.boxTypeId!) : [],
   );
   return {
     locationId: order.locationId,

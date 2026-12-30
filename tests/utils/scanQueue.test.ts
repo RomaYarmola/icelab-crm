@@ -6,6 +6,7 @@ import {
   newQueueItem,
   QUEUE_BATCH_SIZE,
   retryItem,
+  singleFlight,
   summarizeQueue,
   type QueueItem,
   type QueueStore,
@@ -42,6 +43,33 @@ const okAll: SendBatch = async (items) =>
   }));
 
 describe("офлайн-черга сканів (ТЗ §9, D112)", () => {
+  it("скан, зроблений під час відправки попереднього, летить одразу після нього (D446)", async () => {
+    const store = memoryStore();
+    await store.put(scan(1));
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const sent: string[][] = [];
+    const flight = singleFlight();
+    const send = async () => {
+      await flushQueue(store, async (items) => {
+        sent.push(items.map((item) => item.queueId));
+        if (sent.length === 1) await gate;
+        return okAll(items);
+      });
+    };
+    const sync = () => flight(send);
+    const first = sync();
+    await Promise.resolve();
+    await store.put(scan(2));
+    const second = sync();
+    release();
+    await Promise.all([first, second]);
+    expect(sent).toEqual([["q-1"], ["q-2"]]);
+    expect(store.items.size).toBe(0);
+    await sync();
+    expect(sent).toHaveLength(2);
+  });
+
   it("20 сканів без мережі лишаються в черзі, а коли мережа з'явилась, летять без втрат (критерій 4 ТЗ)", async () => {
     const store = memoryStore();
     for (let i = 1; i <= 20; i++) await store.put(scan(i));

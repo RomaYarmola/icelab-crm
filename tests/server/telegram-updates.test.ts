@@ -34,6 +34,23 @@ describe("події Telegram: приймання й прив'язка (B11, PR 
     edited ? { update_id: nextId, edited_message: m } : { update_id: nextId, message: m };
   const run = (u: TgUpdate) => handleUpdate(t.db, u, { send });
 
+  it("час заявки це час повідомлення в Telegram, а не час доставки (D451)", async () => {
+    const stored = async (date: number) => {
+      const outcome = await run(update(message({ date })));
+      if (outcome.kind !== "stored") throw new Error(outcome.kind);
+      const [row] = await t.db
+        .select()
+        .from(intakeMessages)
+        .where(eq(intakeMessages.id, outcome.id));
+      return row!.createdAt;
+    };
+    const sentAt = new Date("2026-11-01T10:00:00Z");
+    expect(await stored(sentAt.getTime() / 1000)).toEqual(sentAt);
+    // Час із майбутнього (годинник сервера відстає) не береться.
+    const future = Math.floor(Date.now() / 1000) + 86_400;
+    expect((await stored(future)).getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   beforeAll(async () => {
     t = await setupOrderTests();
     kyivId = (await t.db.select().from(locations).where(eq(locations.code, "kyiv")))[0]!.id;

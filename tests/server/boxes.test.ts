@@ -430,6 +430,42 @@ describe("бокси: створення, події, закриття замо�
   });
 
   describe("продаж, втрата, знайдено, списання, переміщення", () => {
+    it("продаж в інше замовлення закриває й те оплачене, за яким бокс стояв (D442)", async () => {
+      const first = await orderInProduction();
+      const second = await orderInProduction({ orderDate: "2034-01-11" });
+      const [code] = await batch(1);
+      await recordBoxEvent(t.db, owner(), { code: code!, action: "issue", orderId: first });
+      for (const status of ["packed", "shipped", "paid"] as const) {
+        await transitionOrder(t.db, owner(), first, status, { note: "оплатили" });
+      }
+      await sellBoxToOrder(t.db, owner(), { orderId: second, code: code! });
+      const [paid] = await t.db.select().from(orders).where(eq(orders.id, first));
+      expect(paid!.status).toBe("closed");
+    });
+
+    it("видача не того бокса чи понад потрібне: записується з попередженням (D107, D443)", async () => {
+      const issue = async (orderId: string, code: string) =>
+        recordBoxEvent(t.db, lead(), { code, action: "issue", orderId });
+      const codes = await batch(3);
+      const orderId = await orderInProduction({ boxes: [{ boxTypeId: typeId, count: 2 }] });
+      expect((await issue(orderId, codes[0]!)).status).toBe("ok");
+      expect((await issue(orderId, codes[1]!)).status).toBe("ok");
+      expect(await issue(orderId, codes[2]!)).toMatchObject({
+        status: "warning",
+        boxStatus: "at_client",
+        message: expect.stringMatching(/більше, ніж у замовленні: 3 з 2/),
+      });
+
+      const [wrong, plain] = await batch(2);
+      const other = await orderInProduction({ boxes: [{ boxTypeId: otherType, count: 1 }] });
+      expect(await issue(other, wrong!)).toMatchObject({
+        status: "warning",
+        message: expect.stringMatching(/у замовленні немає/),
+      });
+      // Тару в замовленні не вказано: порівнювати нема з чим.
+      expect((await issue(await orderInProduction(), plain!)).status).toBe("ok");
+    });
+
     it("втрата знімає борг: оплачене замовлення закривається (№3, D109)", async () => {
       const [code] = await batch(1);
       const orderId = await orderInProduction();

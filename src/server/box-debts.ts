@@ -230,15 +230,21 @@ export async function resolveLegacyDebt(
     input.count,
   );
   return withActor(db, actor.id, async (tx) => {
-    const [row] = await tx.select().from(boxDebtsLegacy).where(eq(boxDebtsLegacy.id, id));
+    // Двоє закривають той самий борг одночасно: другий чекає й рахує вже від нового залишку (D445).
+    const [row] = await tx
+      .select()
+      .from(boxDebtsLegacy)
+      .where(eq(boxDebtsLegacy.id, id))
+      .for("update");
     if (!row) throw new ValidationError("Борг не знайдено.");
     const open = row.count - row.resolvedCount;
     if (count > open) throw new ValidationError(`Можна закрити не більше ${open}.`);
-    await tx
+    const [updated] = await tx
       .update(boxDebtsLegacy)
-      .set({ resolvedCount: row.resolvedCount + count })
-      .where(eq(boxDebtsLegacy.id, id));
-    return { openCount: open - count };
+      .set({ resolvedCount: sql`${boxDebtsLegacy.resolvedCount} + ${count}` })
+      .where(eq(boxDebtsLegacy.id, id))
+      .returning({ count: boxDebtsLegacy.count, resolvedCount: boxDebtsLegacy.resolvedCount });
+    return { openCount: updated!.count - updated!.resolvedCount };
   });
 }
 

@@ -75,7 +75,7 @@ export async function recordCashEntry(
 ): Promise<RecordCashResult> {
   const orderId = parseInput(uuid, input.orderId);
   const via = input.via ?? "web";
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   requirePermission(actor, "order_cash", "write", { recordLocationId: order.locationId });
   if (isBotOnly(actor.role, "order_cash") && via !== "driver_bot") throw new ForbiddenError();
 
@@ -455,7 +455,7 @@ export async function getOrderCash(
   actor: AppUser,
   orderId: string,
 ): Promise<CashOrderView | null> {
-  const order = await loadOrderRow(db, parseInput(uuid, orderId));
+  const order = await loadOrderRow(db, parseInput(uuid, orderId), actor);
   requirePermission(actor, "order_cash", "read", { recordLocationId: order.locationId });
   const day = await listCashDay(db, actor, {
     date: order.orderDate,

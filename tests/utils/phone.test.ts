@@ -21,6 +21,17 @@ describe("normalizePhone", () => {
     }
   });
 
+  it("зайвий нуль чи плюс в українському номері прибирається (D439)", () => {
+    for (const input of [
+      "+380 050 123 45 67",
+      "3800501234567",
+      "003800501234567",
+      "+050 123 45 67",
+    ])
+      expect(normalizePhone(input), input).toBe("+380501234567");
+    expect(normalizePhone("+0 12345678")).toBeNull();
+  });
+
   it("міжнародні номери потребують плюса або 00", () => {
     expect(normalizePhone("+48 600 123 456")).toBe("+48600123456");
     expect(normalizePhone("0048600123456")).toBe("+48600123456");

@@ -58,7 +58,7 @@ export async function addOrderItem(
   input: OrderItemInput,
   options: { note?: string } = {},
 ): Promise<{ id: string }> {
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   assertCanEditItems(order, actor, options.note);
   const data = parseInput(addItemSchema, input);
   await assertBoxType(db, data.boxTypeId);
@@ -118,7 +118,7 @@ export async function updateOrderItem(
   options: { note?: string } = {},
 ): Promise<void> {
   const item = await loadItem(db, itemId);
-  const order = await loadOrderRow(db, item.orderId);
+  const order = await loadOrderRow(db, item.orderId, actor);
   assertCanEditItems(order, actor, options.note);
   const data = parseInput(updateItemSchema, patch);
   await assertBoxType(db, data.boxTypeId);
@@ -166,7 +166,7 @@ export async function deleteOrderItem(
   options: { note?: string } = {},
 ): Promise<void> {
   const item = await loadItem(db, itemId);
-  const order = await loadOrderRow(db, item.orderId);
+  const order = await loadOrderRow(db, item.orderId, actor);
   assertCanEditItems(order, actor, options.note);
 
   await withActor(

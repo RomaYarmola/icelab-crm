@@ -3,9 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   dataExports,
   intakeMessages,
+  orderDepositOutcomes,
+  orderSchedules,
   paymentMatches,
   payments,
   reminders,
+  salesPlans,
   settings,
   shipments,
   siteLeads,
@@ -256,7 +259,7 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
         .insert(payments)
         .values({
           externalId: "op-1",
-          occurredAt: new Date("2032-05-12T09:00:00Z"),
+          occurredAt: new Date("2032-05-12T22:30:00Z"),
           amount: "750.00",
           counterName: "Кафе Тест",
           matchStatus: "manual",
@@ -291,6 +294,20 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
         clientId: t.client.id,
         assigneeId: t.users.manager.id,
         dedupeKey: "rem-1",
+      });
+      const createdBy = t.users.owner.id;
+      await t.db
+        .insert(orderDepositOutcomes)
+        .values({ orderId: firstOrder.id, outcome: "kept", settledOn: "2032-05-20", createdBy });
+      await t.db
+        .insert(salesPlans)
+        .values({ month: "2032-05-01", locationId: t.location, kg: "900", createdBy });
+      await t.db.insert(orderSchedules).values({
+        clientId: t.client.id,
+        locationId: t.location,
+        weekdays: [1, 3],
+        template: { kgSold: 40 },
+        createdBy,
       });
       file = await exportEverything(t.db, t.users.owner);
     });
@@ -329,6 +346,9 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
           "Заявки бота",
           "Заявки з сайту",
           "Нагадування",
+          "Застави",
+          "Плани продажів",
+          "Графіки",
         ]),
       );
       expect(names.join("|")).not.toMatch(/Користувач|Акаунт|Профіл|Пароль/);
@@ -363,6 +383,15 @@ describe("експорт у Excel: права, зміст, журнал (B8, D92
         expect(target.rows.length - 1, sheetName).toBe(1);
         expect(target.rows[1]![column]!.value, sheetName).toBe(orderLabel);
       }
+      const rowOf = (sheetName: string) => sheets.find((s) => s.name === sheetName)!.rows[1]!;
+      // Платіж о 00:30 за Києвом: дата київська, а не за UTC.
+      expect(String(rowOf("Зіставлення платежів").A!.value)).toContain("2032-05-13");
+      expect(rowOf("Застави")).toMatchObject({
+        A: { value: orderLabel },
+        B: { value: "Бокс не повернули" },
+      });
+      expect(rowOf("Плани продажів").C!.value).toBe(900);
+      expect(rowOf("Графіки").C!.value).toBe("Пн, Ср");
       const reminderSheet = sheets.find((s) => s.name === "Нагадування")!;
       expect(reminderSheet.rows[1]!.A!.value).toBe("давно не замовляв");
       expect(String(reminderSheet.rows[1]!.C!.value)).toContain("Кафе Тест");

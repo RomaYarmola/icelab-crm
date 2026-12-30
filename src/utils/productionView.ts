@@ -44,7 +44,10 @@ export function dayLabel(date: string, today: string): string {
   return formatIsoDate(date);
 }
 
-/** Скільки кг у тексті: ціле без «,000», дробове з комою (30 → «30», 22.5 → «22,5»). */
+/**
+ * Скільки кг у тексті: ціле без «,000», дробове з комою (30 → «30», 22.5 → «22,5»). До грама, щоб
+ * сума дробових не показувала хвіст «14,299999999999999».
+ */
 export function formatKgPlain(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value).replace(".", ",");
+  return String(Number(value.toFixed(3))).replace(".", ",");
 }

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bankAccounts, integrationLogs, payments, settings } from "@/db/schema";
 import {
@@ -13,6 +13,7 @@ import {
   isIncomingUah,
   pickFopAccounts,
   runMonobankSync,
+  STATEMENT_LIMIT,
   syncStatements,
 } from "@/server/monobank/sync";
 import { getMonobankStatus, syncMonobankNow } from "@/server/monobank/status";
@@ -186,6 +187,43 @@ describe("monobank: клієнт, відбір рахунку ФОП, випис
       });
       expect(calls[0]!.from).toEqual(new Date(NOW.getTime() - 2 * 86_400_000));
       expect(calls[0]!.to).toEqual(later);
+    });
+
+    it("банк віддав лише 500 найновіших: решту добираємо наступними запитами (D450)", async () => {
+      const NOW_S = Math.floor(NOW.getTime() / 1000);
+      // 1200 надходжень, по одному на хвилину; банк віддає найновіші 500 з проміжку.
+      const all = Array.from({ length: 1200 }, (_, i) =>
+        item({ id: `many-${i}`, time: NOW_S - i * 60, amount: 100 + i }),
+      );
+      const calls: { from: Date; to: Date }[] = [];
+      const sync = (minutes: number) =>
+        syncStatements(t.db, {
+          statement: async (_db, _id, from, to) => {
+            calls.push({ from, to });
+            return all
+              .filter((op) => op.time * 1000 >= from.getTime() && op.time * 1000 <= to.getTime())
+              .slice(0, STATEMENT_LIMIT);
+          },
+          now: new Date(NOW.getTime() + minutes * 60_000),
+        });
+      const lastTo = async () => (await t.db.select().from(bankAccounts))[0]!.lastStatementTo;
+      await t.db
+        .insert(bankAccounts)
+        .values({ provider: "monobank", accountId: "fop-1", label: "ФОП", isFop: true });
+      await sync(0);
+      expect(await t.db.select().from(payments)).toHaveLength(500);
+      expect(await lastTo()).toEqual(NOW);
+      await sync(15);
+      expect(calls[1]!.to).toEqual(new Date((NOW_S - 499 * 60) * 1000));
+      await sync(30);
+      expect(await t.db.select().from(payments)).toHaveLength(1200);
+      expect(await lastTo()).toEqual(NOW);
+      // Прогалину закрито: далі звичайний проміжок до поточного часу.
+      await sync(45);
+      expect(calls[3]!.to).toEqual(new Date(NOW.getTime() + 45 * 60_000));
+      expect(
+        await t.db.select().from(settings).where(like(settings.key, "monobank.gap.%")),
+      ).toEqual([]);
     });
 
     it("не частіше за раз на 60 секунд", async () => {

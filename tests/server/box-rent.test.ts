@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boxTypes, orderItems, orders } from "@/db/schema";
 import { ForbiddenError } from "@/server/guards";
 import { getClientRentPriceOption, getOrderFormPrices } from "@/server/order-form";
-import { updateOrder } from "@/server/orders";
+import { buildEditDefaults } from "@/components/ordersPage/orderFormDefaults";
+import { getOrder, updateOrder } from "@/server/orders";
 import { setClientBoxRentPrice } from "@/server/prices";
 import { changeBoxPrice, listBoxPrices, resolveBoxPrice } from "@/server/product-prices";
 import { makeClient } from "../db/helpers";
@@ -197,6 +198,31 @@ describe("оренда боксів (D363)", () => {
       expect(await rentRows(fixed.id)).toMatchObject([
         { title: "Оренда бокса", qty: "1.000", price: "350.00" },
       ]);
+    });
+
+    it("ручна сума за два види ділиться між ними, форма пам'ятає обидва (D444)", async () => {
+      const rentBoxes = [
+        { boxTypeId: small, count: 2 },
+        { boxTypeId: mini, count: 1 },
+      ];
+      const order = await t.create({
+        orderDate: DATE,
+        boxes: rentBoxes,
+        rentBoxes,
+        rentPrice: "500",
+      });
+      const rented = async () =>
+        buildEditDefaults((await getOrder(t.db, t.users.manager, order.id))!).boxLines.map(
+          (line) => line.rented,
+        );
+      const prices = async () => (await rentRows(order.id)).map((row) => row.price).sort();
+      expect(await prices()).toEqual(["166.67", "333.33"]);
+      expect(await totalOf(order.id)).toBe("2750.00");
+      expect(await rented()).toEqual([true, true]);
+      // Іншу суму вписали без переліку боксів: види не губляться.
+      await updateOrder(t.db, t.users.manager, order.id, { rentPrice: "100.01" });
+      expect(await totalOf(order.id)).toBe("2350.01");
+      expect(await rented()).toEqual([true, true]);
     });
 
     it("бокс клієнта в оренду не дати", async () => {
