@@ -3,7 +3,8 @@ import { withActor } from "@/db/actor";
 import { npSyncState, orders, orderStatusHistory, shipments } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import type { ShipmentStatus } from "@/constants/np";
-import { type AppUser, requirePermission } from "../guards";
+import { type AppUser, ForbiddenError, requirePermission } from "../guards";
+import { canAccessLocation } from "../permissions";
 import { ValidationError } from "../errors";
 import { AUTO_SHIP_STATUSES, markShippedBySystem } from "../order-status";
 import { callNp } from "./client";
@@ -275,6 +276,9 @@ export async function refreshShipmentStatus(
 ): Promise<TrackingResult> {
   const [row] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
   if (!row) throw new ValidationError("ТТН для цього замовлення немає.");
+  if (!canAccessLocation(actor, row.locationId)) {
+    throw new ForbiddenError("ТТН для цього замовлення немає.");
+  }
   requirePermission(actor, "shipments", "write", { recordLocationId: row.locationId });
   if (!row.ttnNumber) throw new ValidationError("ТТН ще не створена.");
   const [order] = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId));

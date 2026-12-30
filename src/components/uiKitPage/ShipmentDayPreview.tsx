@@ -20,6 +20,7 @@ const row = (i: number, overrides: Partial<ShipmentDayRow> = {}): ShipmentDayRow
   weightLimited: false,
   ttnChanges: [],
   seats: 2,
+  payer: "Recipient",
   blockers: [],
   needsAddress: false,
   shipment: null,

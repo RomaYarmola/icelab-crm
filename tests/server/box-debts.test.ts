@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { boxTypes, locations } from "@/db/schema";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { boxDebtsLegacy, boxTypes, locations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
   addLegacyDebt,
@@ -84,6 +84,38 @@ describe("борги, старі борги, склад (B9, D113, D114)", () =>
     );
     await resolveLegacyDebt(t.db, lead(), { id, count: 1 });
     expect(await listLegacyDebts(t.db, owner(), { clientId: t.client.id })).toEqual([]);
+  });
+
+  it("борг, частину якого закрили тим часом, рахується від нового залишку (D445)", async () => {
+    const { id } = await addLegacyDebt(t.db, owner(), {
+      clientId: t.client.id,
+      boxTypeId: typeId,
+      count: 5,
+    });
+    // PGlite має одне з'єднання: другу людину імітуємо зміною в тій самій транзакції після читання.
+    const run = t.db.transaction.bind(t.db);
+    const spy = vi.spyOn(t.db, "transaction").mockImplementationOnce(((
+      work: (tx: typeof t.db) => Promise<unknown>,
+    ) =>
+      run(async (tx) => {
+        const update = tx.update.bind(tx);
+        const mine = eq(boxDebtsLegacy.id, id);
+        vi.spyOn(tx, "update").mockImplementationOnce((() => ({
+          set: (values: object) => ({
+            where: () => ({
+              returning: async () => {
+                await update(boxDebtsLegacy).set({ resolvedCount: 2 }).where(mine);
+                return update(boxDebtsLegacy).set(values).where(mine).returning();
+              },
+            }),
+          }),
+        })) as never);
+        return work(tx as never);
+      })) as never);
+    const { openCount } = await resolveLegacyDebt(t.db, lead(), { id, count: 1 });
+    spy.mockRestore();
+    expect(openCount).toBe(2);
+    await resolveLegacyDebt(t.db, lead(), { id, count: 2 });
   });
 
   it("перевірки введення й права", async () => {

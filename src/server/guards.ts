@@ -28,6 +28,8 @@ export class ForbiddenError extends Error {
   }
 }
 
+export const ORDER_NOT_FOUND = "Замовлення не знайдено.";
+
 /** Вимагає, щоб роль була однією з перелічених. */
 export function requireRole(user: AppUser, ...roles: UserRole[]): void {
   if (!roles.includes(user.role)) throw new ForbiddenError();
@@ -66,6 +68,14 @@ export function requirePermission(
  */
 export function locationScope(user: Pick<AppUser, "locationId">): string | null {
   return user.locationId;
+}
+
+/**
+ * Чуже замовлення для ролі з локацією не існує (D441): той самий текст, що й для вигаданого номера, тож
+ * з відповіді не видно ні що воно є, ні його статусу.
+ */
+export function requireVisibleOrder(user: AppUser, orderLocationId: string | null): void {
+  if (!canAccessLocation(user, orderLocationId)) throw new ForbiddenError(ORDER_NOT_FOUND);
 }
 
 /** Вимагає доступ до локації запису (роль з локацією бачить лише свою). */

@@ -333,7 +333,7 @@ export async function createSchedule(
       .from(orders)
       .where(eq(orders.id, parseInput(uuid, orderId)))
       .for("update");
-    const order = await loadOrderRow(tx, orderId);
+    const order = await loadOrderRow(tx, orderId, actor);
     requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
     if (order.scheduleId) {
       const [current] = await tx
@@ -444,7 +444,7 @@ export async function applyToFollowing(
   requireScheduleAuthor(actor);
   const today = todayIso(now);
   await withActor(db, actor.id, async (tx) => {
-    const order = await loadOrderRow(tx, orderId);
+    const order = await loadOrderRow(tx, orderId, actor);
     requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
     if (!order.scheduleId) throw new ValidationError("Це замовлення не за графіком.");
     const schedule = await loadSchedule(tx, order.scheduleId);

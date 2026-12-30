@@ -107,6 +107,32 @@ export async function flushQueue(store: QueueStore, send: SendBatch): Promise<Fl
   return { outcomes, failed: false };
 }
 
+/**
+ * Одна відправка водночас, але без загублених прохань (D446): скан, зроблений, поки летить попередній,
+ * відправляється одразу після нього, а не за таймером через пів хвилини.
+ */
+export function singleFlight(run: () => Promise<void>): () => Promise<void> {
+  let current: Promise<void> | null = null;
+  let again = false;
+  return () => {
+    if (current) {
+      again = true;
+      return current;
+    }
+    current = (async () => {
+      try {
+        do {
+          again = false;
+          await run();
+        } while (again);
+      } finally {
+        current = null;
+      }
+    })();
+    return current;
+  };
+}
+
 /** Повернути скан, що потребував уваги, у чергу на повторну відправку. */
 export async function retryItem(store: QueueStore, queueId: string): Promise<void> {
   const item = (await store.all()).find((x) => x.queueId === queueId);

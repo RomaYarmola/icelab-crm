@@ -19,7 +19,7 @@ import {
 import { isIsoDate } from "@/utils/isoDate";
 import { parseInput, ValidationError } from "../errors";
 import { type AppUser, locationScope, requirePermission } from "../guards";
-import { loadSender } from "./shipments";
+import { loadSender, type NpPayerValue } from "./shipments";
 import { loadBoxLineViews } from "../order-boxes";
 import {
   boxLinesForShipment,
@@ -56,6 +56,8 @@ export type ShipmentDayRow = {
   /** Що в замовленні змінили після створення ТТН (D425); порожньо, якщо нічого. */
   ttnChanges: string[];
   seats: number;
+  /** Хто платить за доставку в новій ТТН: поле замовлення (D356). */
+  payer: NpPayerValue;
   /** Що заважає створити ТТН (порожньо, якщо можна). */
   blockers: string[];
   /** Адреса «потребує уточнення»: виділяємо й ведемо на картку клієнта. */
@@ -220,6 +222,7 @@ export async function listShipmentDay(
           weightLimited: isWeightLimited(shipment, current),
           ttnChanges: ttnChanges(shipment, current),
           seats: hasTtn && shipment ? shipment.seats : params.seats,
+          payer: order.npPayer,
           blockers,
           needsAddress: Boolean(address && !address.isResolved),
           shipment: shipment

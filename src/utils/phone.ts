@@ -16,9 +16,12 @@ export function normalizePhone(input: string): string | null {
   const trimmed = input.trim();
   if (trimmed === "") return null;
 
-  const hasPlus = trimmed.startsWith("+");
-  const digits = trimmed.replace(/\D/g, "");
+  const typed = trimmed.replace(/\D/g, "");
+  // Зайвий нуль після коду країни: «+380 050 123 45 67» (D439).
+  const digits = typed.replace(/^(00)?3800(\d{9})$/, "$1380$2");
   if (digits === "") return null;
+  // Коду країни з нуля не буває: «+050 123 45 67» це український номер із зайвим плюсом.
+  const hasPlus = trimmed.startsWith("+") && !digits.startsWith("0");
 
   let result: string | null = null;
   if (hasPlus) {

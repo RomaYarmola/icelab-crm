@@ -87,7 +87,14 @@ import {
   normalizeBoxLines,
   saveOrderBoxLines,
 } from "./order-boxes";
-import { ForbiddenError, type AppUser, requirePermission, requireRole } from "./guards";
+import {
+  ForbiddenError,
+  type AppUser,
+  ORDER_NOT_FOUND,
+  requirePermission,
+  requireRole,
+  requireVisibleOrder,
+} from "./guards";
 import { recordChangeNote } from "./order-change-note";
 import {
   assertManualNpChange,
@@ -106,6 +113,7 @@ import {
   toPriceChangeView,
 } from "./order-views";
 import { isOwnLocationOnly, can } from "./permissions";
+import { SHIPMENT_ORDER_STATUSES } from "@/constants/np";
 import { parsePricePerKg } from "./price-rules";
 import { resolvePrice } from "./prices";
 import { markNewIfWorkshopChanged, workshopFingerprint } from "./workshop-seen";
@@ -317,15 +325,23 @@ const CORE_KEYS = [
 // Допоміжне: довідники, клієнт, надбавка
 // ---------------------------------------------------------------------------------------------
 
-/** Замовлення за ідентифікатором. Видалена чернетка вважається неіснуючою. */
-export async function loadOrderRow(db: AnyPgDatabase, orderId: string): Promise<OrderRow> {
+/**
+ * Замовлення за ідентифікатором. Видалена чернетка вважається неіснуючою, а з `actor` ще й замовлення
+ * чужої локації (D441).
+ */
+export async function loadOrderRow(
+  db: AnyPgDatabase,
+  orderId: string,
+  actor?: AppUser,
+): Promise<OrderRow> {
   const id = parseInput(uuid, orderId);
   const [row] = await db
     .select()
     .from(orders)
     .where(and(eq(orders.id, id), isNull(orders.deletedAt)))
     .limit(1);
-  if (!row) throw new ValidationError("Замовлення не знайдено.");
+  if (!row) throw new ValidationError(ORDER_NOT_FOUND);
+  if (actor) requireVisibleOrder(actor, row.locationId);
   return row;
 }
 
@@ -548,7 +564,7 @@ export async function getEditProduceContext(
   actor: AppUser,
   orderId: string,
 ): Promise<EditProduceContext> {
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
   // Не `loadClientContext`: видалений клієнт не має заважати відкрити форму.
   const [client] = await db
@@ -838,6 +854,24 @@ async function moveIssuedBoxes(
 }
 
 /**
+ * «Дані отримувача» з екрана накладних (D437): доки ТТН немає, ім'я й телефон одержувача виправляє
+ * кожен, хто її створює, зокрема старший локації й менеджер у запакованому замовленні.
+ */
+async function canFixRecipient(
+  db: AnyPgDatabase,
+  actor: AppUser,
+  order: OrderRow,
+): Promise<boolean> {
+  if (order.deliveryMethod !== "np" || !can(actor, "shipments", "write")) return false;
+  if (!(SHIPMENT_ORDER_STATUSES as readonly string[]).includes(order.status)) return false;
+  const [shipment] = await db
+    .select({ npRef: shipments.npRef })
+    .from(shipments)
+    .where(eq(shipments.orderId, order.id));
+  return !shipment?.npRef;
+}
+
+/**
  * Змінює поля замовлення за правилами D58: доки не запаковане, основні поля вільно (власник,
  * менеджер, D384), у запакованому лише власник із приміткою (`options.note`), далі не міняються.
  * «Виготовити» і коментарі мають окремі права (старший локації своєї локації). Ціна в чернетці
@@ -855,7 +889,7 @@ export async function updateOrder(
   options: { note?: string; manual?: boolean; npAddressPending?: boolean; now?: Date } = {},
 ): Promise<void> {
   const data = parseInput(updateOrderSchema, patch);
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
   const policy = editPolicy(order.status, actor.role);
 
@@ -886,7 +920,10 @@ export async function updateOrder(
     throw new ValidationError("Оберіть спосіб оплати.");
   }
 
-  if (touches(...CORE_KEYS)) {
+  const recipientOnly =
+    keys.every((key) => key === "recipientName" || key === "recipientPhone") &&
+    (await canFixRecipient(db, actor, order));
+  if (touches(...CORE_KEYS) && !recipientOnly) {
     if (policy.core === "none") throw new ForbiddenError("Ці поля вже не можна змінювати.");
     if (policy.core === "owner_note" && !options.note?.trim()) {
       throw new ValidationError("Замовлення вже запаковане: вкажіть причину зміни.");
@@ -1330,6 +1367,10 @@ export async function updateOrder(
       if (Object.keys(set).length > 0) {
         await tx.update(orders).set(set).where(eq(orders.id, order.id));
       }
+      // Накладна йде за замовленням (D438): нова локація бачить її стікер і статус.
+      if (locationId !== order.locationId) {
+        await tx.update(shipments).set({ locationId }).where(eq(shipments.orderId, order.id));
+      }
       if (clientSwitched) await moveIssuedBoxes(tx, { orderId: order.id, clientId, actor });
       if (boxLines) await saveOrderBoxLines(tx, order.id, boxLines);
       if (boxSalesPrepared) await saveBoxSaleItems(tx, order.id, boxSalesPrepared);
@@ -1392,7 +1433,7 @@ export async function setOrderPaymentKind(
 ): Promise<void> {
   requireRole(actor, "owner");
   const paymentKindValue = parseInput(definedPaymentKind, kind);
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   await withActor(db, actor.id, async (tx) => {
     const [current] = await tx
       .select({ paymentKind: orders.paymentKind })
@@ -1421,7 +1462,7 @@ export async function setDepositOutcome(
     note?: string | null;
   },
 ): Promise<void> {
-  const order = await loadOrderRow(db, input.orderId);
+  const order = await loadOrderRow(db, input.orderId, actor);
   requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
   requireRole(actor, "owner", "manager");
   const outcome = input.outcome === null ? null : parseInput(depositOutcomeSchema, input.outcome);
@@ -1461,7 +1502,7 @@ export async function deleteDraftOrder(
   actor: AppUser,
   orderId: string,
 ): Promise<void> {
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
   requireRole(actor, "owner", "manager");
   if (!canDeleteDraft(order.status, actor.role)) {

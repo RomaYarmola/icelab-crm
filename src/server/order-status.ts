@@ -49,7 +49,7 @@ export async function transitionOrder(
   to: OrderStatus,
   options: TransitionOptions = {},
 ): Promise<{ status: OrderStatus }> {
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   const check = checkTransition(order.status, to, actor.role, {
     wasShipped: order.shippedAt !== null,
   });
@@ -315,8 +315,8 @@ export async function cancelAsDuplicate(
   orderId: string,
   originalId: string,
 ): Promise<void> {
-  const order = await loadOrderRow(db, orderId);
-  const original = await loadOrderRow(db, originalId);
+  const order = await loadOrderRow(db, orderId, actor);
+  const original = await loadOrderRow(db, originalId, actor);
   if (original.id === order.id)
     throw new ValidationError("Замовлення не може бути дублем самого себе.");
   if (original.clientId !== order.clientId) {
@@ -349,7 +349,7 @@ export async function changeOrderPrice(
   input: ChangePriceInput,
 ): Promise<void> {
   requirePermission(actor, "order_price_override", "write");
-  const order = await loadOrderRow(db, orderId);
+  const order = await loadOrderRow(db, orderId, actor);
   if (order.status === "draft") {
     throw new ValidationError("У чернетці ціну міняють у самому замовленні, примітка не потрібна.");
   }

@@ -21,7 +21,7 @@ import StatPills from "../shared/chips/StatPills";
 import DownloadIcon from "../shared/icons/DownloadIcon";
 import TickIcon from "../shared/icons/TickIcon";
 import StepStrip from "../shared/steps/StepStrip";
-import { ttnChangesText } from "@/constants/np";
+import { NP_PAYER_LABELS, payersText, ttnChangesText } from "@/constants/np";
 import { todayIso } from "@/utils/isoDate";
 import { pluralUk } from "@/utils/plural";
 import Tag, { type TagVariant } from "../shared/chips/Tag";
@@ -207,6 +207,8 @@ export default function ShipmentDayList({
     }
   }
 
+  const selectedPayers = rows.filter((row) => selected.has(row.orderId)).map((row) => row.payer);
+  const hasSeveralPayers = new Set(selectedPayers).size > 1;
   const createdCount = results.filter((result) => result.ok).length;
   const failedCount = results.length - createdCount;
   const madeCount = rows.filter((row) => row.shipment?.ttnNumber).length;
@@ -352,7 +354,7 @@ export default function ShipmentDayList({
           isRunning ? undefined : setDialog((open) => (open === "confirm" ? "none" : open))
         }
         title={`Створити ${selected.size || progress.total} ТТН`}
-        subtitle="Нова Пошта · платник доставки отримувач"
+        subtitle={["Нова Пошта", payersText(selectedPayers)].filter(Boolean).join(" · ")}
         footer={
           <>
             <MainButton variant="outline" disabled={isRunning} onClick={() => setDialog("none")}>
@@ -403,6 +405,9 @@ export default function ShipmentDayList({
                   lines={[
                     row.addressText,
                     `${row.weightKg.toLocaleString("uk-UA")} кг, місць ${row.seats}`,
+                    ...(hasSeveralPayers
+                      ? [`Платник доставки: ${NP_PAYER_LABELS[row.payer].toLowerCase()}`]
+                      : []),
                   ]}
                 />
               ))}

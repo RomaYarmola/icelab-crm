@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseBoxCode } from "@/server/box-rules";
 import type { BoxIssueOrder } from "@/server/boxes";
 import { cn } from "@/utils/cn";
@@ -10,6 +10,7 @@ import {
   flushQueue,
   newQueueItem,
   retryItem,
+  singleFlight,
   summarizeQueue,
   type QueueItem,
   type QueueStore,
@@ -145,7 +146,6 @@ export default function BoxScanner() {
   const lastRef = useRef<{ code: string; at: number } | null>(null);
   const storeRef = useRef<{ queue: QueueStore; meta: ScanMetaStore | null } | null>(null);
   const readyRef = useRef<Promise<void> | null>(null);
-  const flushing = useRef(false);
   // Режим і замовлення читає колбек камери, який створюється один раз: тому в посиланні.
   const stateRef = useRef({ mode, orderId });
   useEffect(() => {
@@ -162,10 +162,9 @@ export default function BoxScanner() {
   }, []);
 
   /** Відправляє чергу й оновлює рядки скану відповідями сервера. */
-  const sync = useCallback(async () => {
+  const sendQueue = useCallback(async () => {
     const store = storeRef.current;
-    if (!store || flushing.current) return;
-    flushing.current = true;
+    if (!store) return;
     setSyncing(true);
     try {
       const { outcomes } = await flushQueue(store.queue, sendBatch);
@@ -191,11 +190,11 @@ export default function BoxScanner() {
         setFlash("error");
       }
     } finally {
-      flushing.current = false;
       setSyncing(false);
       await refreshQueue();
     }
   }, [refreshQueue]);
+  const sync = useMemo(() => singleFlight(sendQueue), [sendQueue]);
 
   // Сховище, список замовлень і мережа.
   useEffect(() => {
