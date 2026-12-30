@@ -223,6 +223,18 @@ export function canIssueBoxesToOrder(status: string): boolean {
   return (BOX_ISSUE_ORDER_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * Скан видачі, зроблений до відправлення, але надісланий після нього (офлайн-черга, D429): бокс поїхав
+ * із замовленням, тож видачу приймаємо. Закрите чи скасоване замовлення лишається помилкою.
+ */
+export function isIssuedBeforeShipping(
+  order: { status: string; shippedAt: Date | null },
+  occurredAt: Date,
+): boolean {
+  if (order.status !== "shipped" && order.status !== "paid") return false;
+  return order.shippedAt !== null && occurredAt.getTime() < order.shippedAt.getTime();
+}
+
 /** Код бокса за префіксом локації й номером: `K-0001`, після 9999 п'ять цифр. */
 export function formatBoxCode(prefix: string, sequence: number): string {
   return `${prefix}-${String(sequence).padStart(4, "0")}`;

@@ -3,6 +3,8 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, type SQL, sql } 
 import { z } from "zod";
 import { withActor } from "@/db/actor";
 import {
+  boxes,
+  boxEvents,
   boxTypes,
   clientAddresses,
   clients,
@@ -807,6 +809,35 @@ export async function createOrder(
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * Клієнта замовлення виправили, а бокси вже видано: вони в нового клієнта, тож борг переходить за
+ * ним (D430). Історію бокса не переписуємо, додаємо примітку.
+ */
+async function moveIssuedBoxes(
+  tx: AnyPgDatabase,
+  input: { orderId: string; clientId: string; actor: AppUser },
+): Promise<void> {
+  const moved = await tx
+    .update(boxes)
+    .set({ currentClientId: input.clientId })
+    .where(and(eq(boxes.currentOrderId, input.orderId), eq(boxes.status, "at_client")))
+    .returning({ id: boxes.id, locationId: boxes.locationId });
+  if (moved.length === 0) return;
+  const occurredAt = new Date();
+  await tx.insert(boxEvents).values(
+    moved.map((box) => ({
+      boxId: box.id,
+      event: "note" as const,
+      orderId: input.orderId,
+      clientId: input.clientId,
+      locationId: input.actor.locationId ?? box.locationId,
+      actorId: input.actor.id,
+      occurredAt,
+      note: "У замовленні змінили клієнта: бокс числиться за новим",
+    })),
+  );
+}
+
+/**
  * Змінює поля замовлення за правилами D58: доки не запаковане, основні поля вільно (власник,
  * менеджер, D384), у запакованому лише власник із приміткою (`options.note`), далі не міняються.
  * «Виготовити» і коментарі мають окремі права (старший локації своєї локації). Ціна в чернетці
@@ -1299,6 +1330,7 @@ export async function updateOrder(
       if (Object.keys(set).length > 0) {
         await tx.update(orders).set(set).where(eq(orders.id, order.id));
       }
+      if (clientSwitched) await moveIssuedBoxes(tx, { orderId: order.id, clientId, actor });
       if (boxLines) await saveOrderBoxLines(tx, order.id, boxLines);
       if (boxSalesPrepared) await saveBoxSaleItems(tx, order.id, boxSalesPrepared);
       if (productsPrepared !== undefined) await saveProductLines(tx, order.id, productsPrepared);

@@ -1,6 +1,6 @@
 import { resolveBoxPrice } from "./product-prices";
 import { describeBoxLines, loadBoxLineViews, ourBoxesNeeded } from "./order-boxes";
-import { and, asc, desc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
 import {
@@ -14,6 +14,7 @@ import {
   profiles,
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
+import { formatDateTime } from "@/utils/formatDate";
 import { parseInput, ValidationError } from "./errors";
 import { ForbiddenError, type AppUser, locationScope, requirePermission } from "./guards";
 import {
@@ -25,6 +26,7 @@ import {
   canDoBoxAction,
   BOX_ISSUE_ORDER_STATUSES,
   canIssueBoxesToOrder,
+  isIssuedBeforeShipping,
   formatBoxCode,
   parseBoxCode,
 } from "./box-rules";
@@ -212,6 +214,52 @@ const ACTION_DONE: Record<BoxAction, string> = {
   transfer: "Переміщено",
 };
 
+const EVENT_DONE: Partial<Record<BoxEventKind, string>> = {
+  issued: "видано",
+  returned: "повернено",
+  sold: "продано",
+  lost: "втрачено",
+  found: "знайдено",
+  transferred: "переміщено",
+};
+
+/** Примітки, які теж кажуть, де був бокс: повторний скан на складі й списання. */
+const RESCAN_NOTE = "повторний скан%";
+const RETIRED_NOTE = "Списано%";
+
+/**
+ * Дія з боксом, новіша за цей скан (D428). Скани з офлайн-черги приходять із запізненням, і старий не
+ * має скасовувати новіший. Час дії не пізніший за час її запису: годинник телефона може поспішати.
+ */
+async function findNewerEvent(tx: AnyPgDatabase, boxId: string, occurredAt: Date) {
+  const time = sql`least(${boxEvents.occurredAt}, ${boxEvents.recordedAt})`;
+  const [newer] = await tx
+    .select({
+      event: boxEvents.event,
+      occurredAt: boxEvents.occurredAt,
+      recordedAt: boxEvents.recordedAt,
+    })
+    .from(boxEvents)
+    .where(
+      and(
+        eq(boxEvents.boxId, boxId),
+        or(
+          inArray(boxEvents.event, ["issued", "returned", "sold", "lost", "found", "transferred"]),
+          and(
+            eq(boxEvents.event, "note"),
+            or(like(boxEvents.note, RESCAN_NOTE), like(boxEvents.note, RETIRED_NOTE)),
+          ),
+        ),
+        sql`${time} > ${occurredAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(desc(time), desc(boxEvents.recordedAt))
+    .limit(1);
+  if (!newer) return null;
+  const at = newer.occurredAt < newer.recordedAt ? newer.occurredAt : newer.recordedAt;
+  return { label: EVENT_DONE[newer.event] ?? "скан на складі", at };
+}
+
 /** Скільки днів бокс був у клієнта: за київськими днями від видачі. */
 export function daysAtClient(issuedAt: Date, now: Date): number {
   const kyivDay = (d: Date) => {
@@ -278,8 +326,14 @@ export async function recordBoxEvent(
   }
 
   const result = await withActor(db, actor.id, async (tx) => {
+    if (input.action === "issue") {
+      // Замовлення першим, як і в `updateOrder`: зміна клієнта не розминеться з видачею (D430).
+      const orderId = parseInput(z.string().uuid("Оберіть замовлення."), input.orderId);
+      await tx.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).for("update");
+    }
     const [box] = await tx.select().from(boxes).where(eq(boxes.code, code)).for("update");
     if (!box) throw new ValidationError("Бокс не знайдено.");
+    const newer = input.occurredAt ? await findNewerEvent(tx, box.id, occurredAt) : null;
 
     let orderRef: { id: string; clientId: string } | null = null;
     let orderLocationId: string | null = null;
@@ -290,18 +344,22 @@ export async function recordBoxEvent(
           id: orders.id,
           clientId: orders.clientId,
           status: orders.status,
+          shippedAt: orders.shippedAt,
           locationId: orders.locationId,
           deletedAt: orders.deletedAt,
         })
         .from(orders)
         .where(eq(orders.id, orderId));
       if (!order || order.deletedAt) throw new ValidationError("Замовлення не знайдено.");
+      // Старший локації й виробництво працюють лише зі своєю локацією (матриця, «св.»).
+      requirePermission(actor, "box_scan", "write", { recordLocationId: order.locationId });
       if (input.action === "issue") {
-        if (!canIssueBoxesToOrder(order.status)) {
+        const isAllowed =
+          canIssueBoxesToOrder(order.status) ||
+          Boolean(input.occurredAt && isIssuedBeforeShipping(order, occurredAt));
+        if (!newer && !isAllowed) {
           throw new ValidationError("Бокси видають до замовлень «Підтверджено» чи «Запаковано».");
         }
-        // Старший локації й виробництво працюють лише зі своєю локацією (матриця, «св.»).
-        requirePermission(actor, "box_scan", "write", { recordLocationId: order.locationId });
       } else if (order.status === "cancelled") {
         throw new ValidationError("Замовлення скасоване.");
       }
@@ -318,6 +376,31 @@ export async function recordBoxEvent(
         .from(locations)
         .where(eq(locations.id, toLocationId));
       if (!target) throw new ValidationError("Локацію не знайдено.");
+    }
+
+    if (newer) {
+      await tx.insert(boxEvents).values({
+        boxId: box.id,
+        event: "note",
+        orderId: orderRef?.id ?? null,
+        clientId: orderRef?.clientId ?? null,
+        locationId: actor.locationId ?? orderLocationId ?? box.locationId,
+        actorId: actor.id,
+        occurredAt,
+        deviceQueueId: queueId,
+        note: `Запізнілий скан «${ACTION_DONE[input.action]}»: стан бокса не змінено`,
+      });
+      return {
+        result: {
+          code,
+          status: "warning" as const,
+          message: `Після цього скана бокс уже ${newer.label} (${formatDateTime(newer.at)}): стан не змінено. Якщо скан щойно зроблено, перевірте годинник телефона.`,
+          duplicate: false,
+          boxStatus: box.status,
+          orderId: orderRef?.id ?? null,
+        },
+        releasedOrderIds: [],
+      };
     }
 
     const planned = applyBoxAction(
