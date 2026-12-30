@@ -132,8 +132,8 @@ export default function CashOrderCard({
             icon={<PlusIcon className="size-4" />}
           >
             <CashEntryForm
-              // Після запису форма оновлюється: сума за замовчуванням дорівнює новому залишку.
-              key={`${order.id}-${order.remainingSum}`}
+              // Без `key` із залишком: інакше після часткової оплати форма створювалась би заново й
+              // не встигала закрити вікно (D461). Новий залишок підставиться, коли вікно відкриють знову.
               orderId={order.id}
               remainingSum={order.remainingSum}
               action={actions.record}
