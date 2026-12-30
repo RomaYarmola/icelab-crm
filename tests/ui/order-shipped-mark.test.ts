@@ -9,7 +9,10 @@ import { type OrderListItem, toOrderListItem } from "@/server/order-views";
 
 const shippedAt = new Date("2026-12-25T10:00:00Z");
 
-const item = (overrides: Partial<typeof orders.$inferSelect>): OrderListItem =>
+const item = (
+  overrides: Partial<typeof orders.$inferSelect>,
+  role: Parameters<typeof toOrderListItem>[2] = "owner",
+): OrderListItem =>
   toOrderListItem(
     {
       id: "order-1",
@@ -28,7 +31,7 @@ const item = (overrides: Partial<typeof orders.$inferSelect>): OrderListItem =>
       ...overrides,
     } as typeof orders.$inferSelect,
     { clientCode: "ТК1", clientName: "Тест", locationName: "Львів", iceTypeName: "16 мм" },
-    "owner",
+    role,
   );
 
 const text = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
@@ -60,5 +63,18 @@ describe("«Відправлено» поруч з «Оплачено» (D405)",
     expect(item({ shippedAt: null })).not.toHaveProperty("isShipped");
     expect(item({ status: "shipped" })).not.toHaveProperty("isShipped");
     expect(item({ status: "packed", shippedAt: null })).not.toHaveProperty("isShipped");
+  });
+});
+
+describe("мітка оплати в таблиці старшого локації (D460)", () => {
+  it("стоїть під статусом, окремої колонки «Оплата» немає", () => {
+    const order = item(
+      { status: "confirmed", deliveryMethod: "pickup", shippedAt: null },
+      "location_lead",
+    );
+    const table = text(createElement(OrdersTable, { orders: [order] }));
+    expect(table).toContain("Доставка Статус");
+    expect(table).not.toContain("Статус Оплата");
+    expect(table).toContain("Підтверджено Не оплачено, ФОП");
   });
 });
