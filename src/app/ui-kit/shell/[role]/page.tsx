@@ -307,6 +307,8 @@ async function previewRepeat(): Promise<OrderTemplate | null> {
     extraIce: [],
     sourceId: "src-phone",
     deliveryMethod: "np",
+    npPayer: "Recipient",
+    deliveryPrice: null,
     addressId: "ad2",
     deliveryText: null,
     timeWindow: "10:00-14:00",
@@ -317,15 +319,10 @@ async function previewRepeat(): Promise<OrderTemplate | null> {
     boxLines: [{ boxTypeId: "box-46", clientOwnBoxId: null, count: 2 }],
     boxOwnership: "ours",
     paymentKind: "fop",
-    items: [
-      {
-        kind: "delivery",
-        title: "Доставка по Києву",
-        qty: "1.000",
-        unit: "послуга",
-        boxTypeId: null,
-      },
-    ],
+    rentedBoxTypeIds: [],
+    boxSales: [],
+    products: [],
+    otherItems: [],
   };
 }
 

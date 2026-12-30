@@ -5,6 +5,7 @@ import type { LoadMoreOrdersResult, TransitionOrdersResult } from "@/app/(app)/o
 import type { OrderStatus } from "@/constants/constants";
 import { bulkDoneLabel, bulkForwardLabel, FORWARD_BUTTON_LABELS } from "@/constants/orders";
 import type { OrderListItem } from "@/server/order-views";
+import type { OrderDayTotals } from "@/server/orders";
 import type { OrderListFilters } from "@/utils/orderListParams";
 import LoadMoreButton from "../shared/buttons/LoadMoreButton";
 import MainButton from "../shared/buttons/MainButton";
@@ -30,6 +31,8 @@ export interface OrdersBulk {
 interface OrdersListProps {
   initialItems: OrderListItem[];
   initialHasMore: boolean;
+  /** Кількість і кг кожного дня за всі замовлення, а не лише завантажені. */
+  dayTotals?: OrderDayTotals;
   /** Пошук і фільтри, з якими сторінка отримала перші замовлення: далі довантажуємо з тими самими. */
   filters: OrderListFilters;
   /** Локація з вибору в шапці (`undefined`: усі). */
@@ -72,6 +75,7 @@ export function canSelectOrders(items: OrderListItem[], bulk: OrdersBulk | undef
 export default function OrdersList({
   initialItems,
   initialHasMore,
+  dayTotals,
   filters,
   locationId,
   loadMore,
@@ -244,6 +248,7 @@ export default function OrdersList({
         <div className="hidden md:block">
           <OrdersTable
             orders={items}
+            dayTotals={dayTotals}
             selection={
               selecting
                 ? {
@@ -258,11 +263,13 @@ export default function OrdersList({
       ) : null}
       {isPhoneTable ? (
         <div className="md:hidden">
-          <OrdersByDay orders={items}>{(day) => <OrdersMobileTable orders={day} />}</OrdersByDay>
+          <OrdersByDay orders={items} dayTotals={dayTotals}>
+            {(day) => <OrdersMobileTable orders={day} />}
+          </OrdersByDay>
         </div>
       ) : null}
       <div className={cn(isPhoneTable && "max-md:hidden", isTable && "md:hidden")}>
-        <OrdersByDay orders={items}>
+        <OrdersByDay orders={items} dayTotals={dayTotals}>
           {(day) => (
             <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {day.map((order) => (

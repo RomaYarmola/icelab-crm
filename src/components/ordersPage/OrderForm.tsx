@@ -40,6 +40,7 @@ import MainLink from "../shared/links/MainLink";
 import Text from "../shared/texts/Text";
 import SectionTitle from "../shared/titles/SectionTitle";
 import ClientPicker from "./ClientPicker";
+import { valuesFromTemplate } from "./orderFormDefaults";
 import {
   addressesFor,
   fieldsForClient,
@@ -162,6 +163,8 @@ export default function OrderForm({
   const [toProduceTouched, setToProduceTouched] = useState(false);
   const [note, setNote] = useState("");
   const [templateApplied, setTemplateApplied] = useState(false);
+  /** Позиції минулого замовлення, яких немає в чинних списках: називаємо їх. */
+  const [notCopied, setNotCopied] = useState<string[]>([]);
   /** Адресу змінили вручну: тоді підстановка за замовчуванням її не перебиває. */
   const [addressTouched, setAddressTouched] = useState(false);
   /** Спосіб оплати вибрали вручну: підстановка з картки клієнта його не перетирає (D258, D302). */
@@ -529,37 +532,9 @@ export default function OrderForm({
   const template = templateResult?.key === clientId ? templateResult.data : null;
 
   function applyTemplate(source: OrderTemplate) {
-    setValues((current) => ({
-      ...current,
-      locationId: source.locationId,
-      iceTypeId: source.iceTypeId ?? "",
-      kgSold: String(parseDecimal(source.kgSold)),
-      extraIce: source.extraIce.map((line, index) => ({
-        key: index + 1,
-        iceTypeId: line.iceTypeId,
-        kgSold: String(parseDecimal(line.kgSold)),
-        kgToProduce: "",
-        produceTouched: false,
-        price: "",
-      })),
-      sourceId: source.sourceId ?? "",
-      deliveryMethod: source.deliveryMethod,
-      addressId: source.addressId ?? "",
-      deliveryText: source.deliveryText ?? "",
-      timeWindow: source.timeWindow ?? "",
-      recipientName: source.recipientName ?? "",
-      recipientPhone: source.recipientPhone ?? "",
-      boxLines: source.boxLines.map((line, index) => ({
-        key: index + 1,
-        owner: (line.clientOwnBoxId ? "client" : "ours") as "ours" | "client",
-        boxTypeId: line.boxTypeId ?? "",
-        clientOwnBoxId: line.clientOwnBoxId ?? "",
-        count: String(line.count),
-      })),
-      boxOwnership: source.boxOwnership,
-      // «Не вказано» не переносимо: спосіб треба вибрати (D258).
-      paymentKind: source.paymentKind === "unknown" ? current.paymentKind : source.paymentKind,
-    }));
+    const copied = valuesFromTemplate(values, source, options);
+    setValues(copied.values);
+    setNotCopied(copied.notCopied);
     setToProduceTouched(false);
     setPrice("");
     setAddressTouched(true);
@@ -735,8 +710,9 @@ export default function OrderForm({
       ) : null}
       {isCreate && templateApplied ? (
         <Text variant="muted">
-          Дані взято з минулого замовлення. Перевірте їх: дата нова, ціни за чинним прайсом, ціни
-          додаткових позицій треба вказати.
+          Дані взято з минулого замовлення. Перевірте їх: дата нова, ціни за чинним прайсом, платна
+          доставка така сама, як минулого разу.
+          {notCopied.length > 0 ? ` Не перенесено: ${notCopied.join(", ")}.` : null}
         </Text>
       ) : null}
 

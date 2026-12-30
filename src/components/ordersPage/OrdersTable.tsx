@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { DELIVERY_METHOD_LABELS } from "@/constants/orders";
 import type { OrderListItem } from "@/server/order-views";
+import type { OrderDayTotals } from "@/server/orders";
 import { formatLongDate } from "@/utils/formatDate";
 import { formatKg, formatMoney, formatNumber } from "@/utils/formatNumber";
 import { formatIsoDate, todayIso } from "@/utils/isoDate";
@@ -16,6 +17,8 @@ import DataTable, { type TableColumn, type TableGroup } from "../shared/table/Da
 
 interface OrdersTableProps {
   orders: OrderListItem[];
+  /** Кількість і кг кожного дня за всі замовлення, а не лише завантажені. */
+  dayTotals?: OrderDayTotals;
   /** Режим вибору (D299), як у картках: перша колонка з прапорцями. */
   selection?: {
     isChecked: (order: OrderListItem) => boolean;
@@ -24,8 +27,14 @@ interface OrdersTableProps {
   };
 }
 
-/** Дні в порядку списку: замовлення приходять уже впорядковані за датою. */
-export function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[] {
+/**
+ * Дні в порядку списку: замовлення приходять уже впорядковані за датою. Кількість і кг дня з
+ * підсумку сервера: завантажено може бути лише частину дня.
+ */
+export function groupByDay(
+  orders: OrderListItem[],
+  totals: OrderDayTotals = {},
+): TableGroup<OrderListItem>[] {
   const today = todayIso();
   const groups = new Map<string, OrderListItem[]>();
   for (const order of orders) {
@@ -33,13 +42,17 @@ export function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[]
   }
   return [...groups].map(([date, rows]) => {
     // Кг дня без скасованих, як у підсумку над списком.
-    const kg = rows
-      .filter((order) => order.status !== "cancelled")
-      .reduce((sum, order) => sum + parseDecimal(order.kgSold), 0);
+    const kg =
+      totals[date]?.kg ??
+      rows
+        .filter((order) => order.status !== "cancelled")
+        .reduce((sum, order) => sum + parseDecimal(order.kgSold), 0);
+    // Замовлення, додане після завантаження сторінки, у підсумку ще не враховано.
+    const count = Math.max(totals[date]?.orders ?? 0, rows.length);
     return {
       key: date,
       title: `${dayLabel(date, today) === formatIsoDate(date) ? "" : `${dayLabel(date, today)}, `}${formatLongDate(date)}`,
-      note: `${rows.length} ${pluralUk(rows.length, ["замовлення", "замовлення", "замовлень"])}`,
+      note: `${count} ${pluralUk(count, ["замовлення", "замовлення", "замовлень"])}`,
       summary: formatKg(kg),
       rows,
     };
@@ -51,7 +64,7 @@ export function groupByDay(orders: OrderListItem[]): TableGroup<OrderListItem>[]
  * доставка, статус і сума (сума лише тим, хто бачить гроші). Сортування за номером, клієнтом,
  * вагою й сумою. Ті самі дані, що й у картці `OrderListRow`.
  */
-export default function OrdersTable({ orders, selection }: OrdersTableProps) {
+export default function OrdersTable({ orders, dayTotals, selection }: OrdersTableProps) {
   const showMoney = orders.some((order) => order.total !== undefined);
   // Старший локації сум не бачить: замість «Суми» колонка «Оплата» з міткою (D377).
   const showPayMark = orders.some((order) => order.payMark !== undefined);
@@ -168,7 +181,7 @@ export default function OrdersTable({ orders, selection }: OrdersTableProps) {
     <DataTable
       label="Замовлення"
       columns={columns}
-      groups={groupByDay(orders)}
+      groups={groupByDay(orders, dayTotals)}
       getRowKey={(order) => order.id}
       getRowHref={(order) => `/orders/${order.id}`}
       selection={

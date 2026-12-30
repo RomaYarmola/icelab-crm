@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, or } from "drizzle-orm";
 import {
   boxTypes,
   clientApplications,
@@ -27,7 +27,7 @@ export type ClientFormOptions = {
   statuses: Option[];
   sources: Option[];
   boxTypes: (Option & { capacityKg: string | null; isClientOwned: boolean; kind: string })[];
-  /** Хто може бути менеджером клієнта: активні менеджери й власники. */
+  /** Хто може бути менеджером клієнта: активні менеджери й власники, а ще той, хто вже стоїть. */
   managers: Option[];
   /** Статус «Активний»: його ставимо новому клієнту. */
   activeStatusId: string | null;
@@ -91,7 +91,14 @@ export async function getClientFormOptions(
       db
         .select({ id: profiles.id, name: profiles.fullName })
         .from(profiles)
-        .where(and(eq(profiles.isActive, true), inArray(profiles.role, ["manager", "owner"])))
+        .where(
+          and(
+            visible(profiles.isActive, profiles.id, kept),
+            kept.length > 0
+              ? or(inArray(profiles.role, ["manager", "owner"]), inArray(profiles.id, kept))
+              : inArray(profiles.role, ["manager", "owner"]),
+          ),
+        )
         .orderBy(asc(profiles.fullName)),
     ]);
 

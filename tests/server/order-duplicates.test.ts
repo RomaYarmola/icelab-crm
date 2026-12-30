@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { orders } from "@/db/schema";
+import { buildCreateDefaults, valuesFromTemplate } from "@/components/ordersPage/orderFormDefaults";
+import { boxTypes, orders, products } from "@/db/schema";
 import { findForbiddenFields } from "@/server/dto";
 import { ForbiddenError } from "@/server/guards";
 import { addOrderItem } from "@/server/order-items";
@@ -137,9 +138,7 @@ describe("дублі замовлень і «як минулого разу» (D
         boxCount: 2,
         paymentKind: "fop",
       });
-      expect(template?.items).toEqual([
-        { kind: "delivery", title: "Доставка", qty: "1.000", unit: "послуга", boxTypeId: null },
-      ]);
+      expect(template?.deliveryPrice).toBe("150.00");
       for (const forbidden of [
         "orderDate",
         "kgToProduce",
@@ -151,6 +150,55 @@ describe("дублі замовлень і «як минулого разу» (D
       }
       expect(JSON.stringify(template)).not.toContain(old.id);
       expect(findForbiddenFields(template, "manager")).toEqual([]);
+    });
+
+    it("переносить платника Нової Пошти, товари, бокси на продаж, оренду й доставку (D422)", async () => {
+      const client = await makeClient(t.db, { name: "Усе одразу" });
+      const [box] = await t.db.select().from(boxTypes).where(eq(boxTypes.code, "ours_small_19"));
+      const [good] = await t.db
+        .insert(products)
+        .values({ code: "dry_gas", name: "Сухий газ", kind: "other", unit: "шт", sort: 9 })
+        .returning();
+      await t.create({
+        clientId: client.id,
+        deliveryMethod: "np",
+        recipientPhone: "050 111 22 33",
+        npPayer: "Sender",
+        boxes: [{ boxTypeId: box!.id, count: 2 }],
+        rentBoxes: [{ boxTypeId: box!.id, count: 2 }],
+        rentPrice: "200",
+        depositPrice: "300",
+        boxSales: [{ boxTypeId: box!.id, qty: 3, price: "450" }],
+        products: [{ code: good!.code, qty: 4, price: "50" }],
+      });
+      const template = (await repeatLastOrder(t.db, t.users.manager, client.id))!;
+      expect(template).toMatchObject({
+        npPayer: "Sender",
+        deliveryPrice: null,
+        rentedBoxTypeIds: [box!.id],
+        boxSales: [{ boxTypeId: box!.id, qty: "3.000" }],
+        products: [{ code: "dry_gas", qty: "4.000", title: "Сухий газ" }],
+        otherItems: [],
+      });
+
+      const empty = buildCreateDefaults({ date: "2026-12-30", locationId: t.location });
+      const lists = {
+        boxTypes: [{ id: box!.id, name: box!.name }],
+        products: [{ code: "dry_gas" }] as never,
+      };
+      const { values, notCopied } = valuesFromTemplate(empty, template, lists);
+      expect(notCopied).toEqual([]);
+      expect(values).toMatchObject({
+        orderDate: "2026-12-30",
+        npPayer: "Sender",
+        boxLines: [{ boxTypeId: box!.id, count: "2", rented: true }],
+        boxSales: [{ boxTypeId: box!.id, qty: "3", price: "" }],
+        products: [{ code: "dry_gas", qty: "4", price: "" }],
+      });
+      // Прибране з довідника не переноситься мовчки: форма його називає.
+      const without = valuesFromTemplate(empty, template, { ...lists, products: [] });
+      expect(without.values.products).toEqual([]);
+      expect(without.notCopied).toEqual(["Сухий газ"]);
     });
 
     it("видалену чернетку й чужі замовлення не бере", async () => {

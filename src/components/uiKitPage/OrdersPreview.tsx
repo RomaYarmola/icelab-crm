@@ -356,6 +356,7 @@ export default function OrdersPreview({
                 kgToProduce: 214,
                 inQueue: 5,
                 clients: 16,
+                byDay: {},
               }
             : {
                 kg: 0,
@@ -365,6 +366,7 @@ export default function OrdersPreview({
                 kgToProduce: 0,
                 inQueue: 0,
                 clients: 0,
+                byDay: {},
               }
         }
         filters={parseOrderListParams({ day: "week" }, TODAY)}

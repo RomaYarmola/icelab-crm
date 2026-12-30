@@ -1,7 +1,8 @@
+import type { OrderTemplate } from "@/server/order-duplicates";
 import type { OrderCardView } from "@/server/order-views";
 import { parseDecimal, sumAmounts } from "@/utils/orderMath";
 import { formatPhone } from "@/utils/phone";
-import type { OrderFormValues } from "./orderFormTypes";
+import type { OrderFormOptions, OrderFormValues } from "./orderFormTypes";
 
 /**
  * Початкові значення форми нового замовлення (ТЗ 6.3, D260): дата (за замовчуванням завтра),
@@ -145,5 +146,77 @@ export function buildEditDefaults(
     paymentKind: !order.paymentKind || order.paymentKind === "unknown" ? "" : order.paymentKind,
     comment: order.comment ?? "",
     internalComment: order.internalComment ?? "",
+  };
+}
+
+/**
+ * «Як минулого разу» (D57, D422): поля форми з шаблону. Дата й ціни лишаються новими; товар чи бокс,
+ * якого вже немає в списках, не переносимо, а називаємо в `notCopied`.
+ */
+export function valuesFromTemplate(
+  current: OrderFormValues,
+  source: OrderTemplate,
+  options: Pick<OrderFormOptions, "products" | "boxTypes">,
+): { values: OrderFormValues; notCopied: string[] } {
+  const amount = (value: string) => String(parseDecimal(value));
+  const isSold = (line: OrderTemplate["products"][number]) =>
+    options.products?.some((product) => product.code === line.code) === true;
+  const hasBox = (line: OrderTemplate["boxSales"][number]) =>
+    options.boxTypes.some((type) => type.id === line.boxTypeId);
+  return {
+    values: {
+      ...current,
+      locationId: source.locationId,
+      iceTypeId: source.iceTypeId ?? "",
+      kgSold: amount(source.kgSold),
+      extraIce: source.extraIce.map((line, index) => ({
+        key: index + 1,
+        iceTypeId: line.iceTypeId,
+        kgSold: amount(line.kgSold),
+        kgToProduce: "",
+        produceTouched: false,
+        price: "",
+      })),
+      sourceId: source.sourceId ?? "",
+      deliveryMethod: source.deliveryMethod,
+      npPayer: source.npPayer,
+      deliveryPrice: source.deliveryPrice ? amount(source.deliveryPrice) : "",
+      addressId: source.addressId ?? "",
+      deliveryText: source.deliveryText ?? "",
+      timeWindow: source.timeWindow ?? "",
+      recipientName: source.recipientName ?? "",
+      recipientPhone: source.recipientPhone ?? "",
+      boxLines: source.boxLines.map((line, index) => ({
+        key: index + 1,
+        owner: line.clientOwnBoxId ? ("client" as const) : ("ours" as const),
+        boxTypeId: line.boxTypeId ?? "",
+        clientOwnBoxId: line.clientOwnBoxId ?? "",
+        count: String(line.count),
+        rented:
+          !line.clientOwnBoxId &&
+          line.boxTypeId !== null &&
+          source.rentedBoxTypeIds.includes(line.boxTypeId),
+      })),
+      boxSales: source.boxSales.filter(hasBox).map((line, index) => ({
+        key: index + 1,
+        boxTypeId: line.boxTypeId,
+        qty: amount(line.qty),
+        price: "",
+      })),
+      products: source.products.filter(isSold).map((line, index) => ({
+        key: index + 1,
+        code: line.code,
+        qty: amount(line.qty),
+        price: "",
+      })),
+      boxOwnership: source.boxOwnership,
+      // «Не вказано» не переносимо: спосіб треба вибрати (D258).
+      paymentKind: source.paymentKind === "unknown" ? current.paymentKind : source.paymentKind,
+    },
+    notCopied: [
+      ...source.products.filter((line) => !isSold(line)).map((line) => line.title),
+      ...source.boxSales.filter((line) => !hasBox(line)).map((line) => line.title),
+      ...source.otherItems,
+    ],
   };
 }

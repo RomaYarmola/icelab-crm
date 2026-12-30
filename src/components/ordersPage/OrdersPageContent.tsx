@@ -105,6 +105,7 @@ export default function OrdersPageContent({
         key={JSON.stringify([filters, locationId])}
         initialItems={page.items}
         initialHasMore={page.hasMore}
+        dayTotals={summary.byDay}
         filters={filters}
         locationId={locationId}
         loadMore={loadMore}

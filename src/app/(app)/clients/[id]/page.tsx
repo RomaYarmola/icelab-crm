@@ -75,6 +75,7 @@ export default async function ClientPage({
     client.statusId,
     client.sourceId,
     client.defaultBoxTypeId,
+    client.managerId,
   ]);
 
   // Прайс для порівняння потрібен лише тим, хто бачить ціни (вони ж мають право на прайс).

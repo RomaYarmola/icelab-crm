@@ -1,13 +1,15 @@
 import { type BoxLine, loadOrderBoxLines } from "./order-boxes";
 import { loadOrderIceLines } from "./order-ice";
-import { and, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
-import { orderItems, orders } from "@/db/schema";
+import { orderItems, orders, products } from "@/db/schema";
 import type { OrderStatus } from "@/constants/constants";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate } from "@/utils/isoDate";
+import { lineAmount, parseDecimal, sumAmounts } from "@/utils/orderMath";
 import { parseInput } from "./errors";
 import { type AppUser, requirePermission, requireRole } from "./guards";
+import { DEPOSIT_PRODUCT_CODE } from "./order-box-deposit";
 
 /**
  * Дублі замовлень і «як минулого разу» (D56, D57). Обидві функції для тих, хто створює замовлення
@@ -69,15 +71,6 @@ export async function findDuplicateOrders(
     .limit(DUPLICATES_LIMIT);
 }
 
-/** Позиція шаблону «як минулого разу»: без цін, ціни береться за чинним прайсом. */
-export type TemplateItem = {
-  kind: "delivery" | "box_sale" | "other";
-  title: string;
-  qty: string;
-  unit: string;
-  boxTypeId: string | null;
-};
-
 export type OrderTemplate = {
   fromOrderId: string;
   fromNumber: number | null;
@@ -88,6 +81,9 @@ export type OrderTemplate = {
   extraIce: { iceTypeId: string; kgSold: string }[];
   sourceId: string | null;
   deliveryMethod: typeof orders.$inferSelect.deliveryMethod;
+  npPayer: typeof orders.$inferSelect.npPayer;
+  /** Платна доставка, грн: прайсу на неї немає, тож сума та сама (D422). */
+  deliveryPrice: string | null;
   addressId: string | null;
   deliveryText: string | null;
   timeWindow: string | null;
@@ -99,8 +95,13 @@ export type OrderTemplate = {
   boxLines: BoxLine[];
   boxOwnership: typeof orders.$inferSelect.boxOwnership;
   paymentKind: typeof orders.$inferSelect.paymentKind;
-  /** Додаткові позиції («Доставка», «Продаж боксу», «Інше»): «Лід» створюється з полів замовлення. */
-  items: TemplateItem[];
+  /** Види наших боксів, які були в оренді: суму форма рахує за клієнтом і прайсом. */
+  rentedBoxTypeIds: string[];
+  /** Бокси на продаж і товари без цін: ціни за чинним прайсом (D57). */
+  boxSales: { boxTypeId: string; qty: string; title: string }[];
+  products: { code: string; qty: string; title: string }[];
+  /** Позиції, для яких у формі немає поля: лише назви, щоб менеджер додав їх сам. */
+  otherItems: string[];
 };
 
 /**
@@ -126,10 +127,19 @@ export async function repeatLastOrder(
   if (!last) return null;
 
   const items = await db
-    .select()
+    .select({ item: orderItems, code: products.code })
     .from(orderItems)
+    .leftJoin(products, eq(products.id, orderItems.productId))
     .where(eq(orderItems.orderId, last.id))
-    .orderBy(orderItems.createdAt);
+    .orderBy(asc(orderItems.createdAt));
+  const other = items.filter(({ item }) => item.kind === "other");
+  const delivery = sumAmounts(
+    items.flatMap(({ item }) =>
+      item.kind === "delivery"
+        ? [lineAmount(parseDecimal(item.qty), parseDecimal(item.price))]
+        : [],
+    ),
+  );
 
   const [mainIce, ...moreIce] = await loadOrderIceLines(db, last);
 
@@ -142,6 +152,8 @@ export async function repeatLastOrder(
     extraIce: moreIce.map((line) => ({ iceTypeId: line.iceTypeId!, kgSold: line.kgSold })),
     sourceId: last.sourceId,
     deliveryMethod: last.deliveryMethod,
+    npPayer: last.npPayer,
+    deliveryPrice: parseDecimal(delivery) > 0 ? delivery : null,
     addressId: last.addressId,
     deliveryText: last.deliveryText,
     timeWindow: last.timeWindow,
@@ -152,14 +164,18 @@ export async function repeatLastOrder(
     boxLines: await loadOrderBoxLines(db, last.id),
     boxOwnership: last.boxOwnership,
     paymentKind: last.paymentKind,
-    items: items
-      .filter((item) => item.kind !== "ice")
-      .map((item) => ({
-        kind: item.kind as TemplateItem["kind"],
-        title: item.title,
-        qty: item.qty,
-        unit: item.unit,
-        boxTypeId: item.boxTypeId,
-      })),
+    // Оренда бокса: позиція «Інше» з видом бокса й без товару (D268).
+    rentedBoxTypeIds: other.flatMap(({ item, code }) =>
+      !code && item.boxTypeId ? [item.boxTypeId] : [],
+    ),
+    boxSales: items.flatMap(({ item }) =>
+      item.kind === "box_sale" && item.boxTypeId
+        ? [{ boxTypeId: item.boxTypeId, qty: item.qty, title: item.title }]
+        : [],
+    ),
+    products: other.flatMap(({ item, code }) =>
+      code && code !== DEPOSIT_PRODUCT_CODE ? [{ code, qty: item.qty, title: item.title }] : [],
+    ),
+    otherItems: other.flatMap(({ item, code }) => (!code && !item.boxTypeId ? [item.title] : [])),
   };
 }

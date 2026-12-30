@@ -1555,7 +1555,11 @@ export interface OrderListSummary {
   /** Скільки замовлень у черзі цеху (підтверджені й у виробництві). */
   inQueue: number;
   clients: number;
+  /** Дні періоду: замовлень (зі скасованими) і кг без скасованих, для заголовків днів у списку. */
+  byDay: OrderDayTotals;
 }
+
+export type OrderDayTotals = Record<string, { orders: number; kg: number }>;
 
 const QUEUE_STATUSES = ["confirmed", "in_production"] as const;
 
@@ -1578,6 +1582,7 @@ export async function summarizeOrders(
     kgToProduce: 0,
     inQueue: 0,
     clients: 0,
+    byDay: {},
   };
   const conditions = orderListConditions(actor, query);
   if (!conditions) return empty;
@@ -1586,6 +1591,7 @@ export async function summarizeOrders(
     .select({
       id: orders.id,
       status: orders.status,
+      orderDate: orders.orderDate,
       clientId: orders.clientId,
       kgSold: orders.kgSold,
       kgToProduce: orders.kgToProduce,
@@ -1598,6 +1604,12 @@ export async function summarizeOrders(
   if (rows.length === 0) return empty;
 
   const active = rows.filter((row) => row.status !== "cancelled");
+  const byDay: OrderDayTotals = {};
+  for (const row of rows) {
+    const day = (byDay[row.orderDate] ??= { orders: 0, kg: 0 });
+    day.orders += 1;
+    if (row.status !== "cancelled") day.kg += parseDecimal(row.kgSold);
+  }
   const lines = active.length
     ? await db
         .select({ orderId: orderItems.orderId, qty: orderItems.qty, name: iceTypes.name })
@@ -1648,6 +1660,7 @@ export async function summarizeOrders(
     kgToProduce,
     inQueue,
     clients: new Set(rows.map((row) => row.clientId)).size,
+    byDay,
   };
 }
 
