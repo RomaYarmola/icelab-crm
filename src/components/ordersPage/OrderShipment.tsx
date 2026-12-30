@@ -1,5 +1,5 @@
 import type { ShipmentCard } from "@/server/np/shipments";
-import { NP_PAYER_LABELS } from "@/constants/np";
+import { NP_PAYER_LABELS, ttnChangesText } from "@/constants/np";
 import { formatDateTime } from "@/utils/formatDate";
 import type { FormAction } from "../clientsPage/clientActions";
 import DeleteRecordForm from "../clientsPage/DeleteRecordForm";
@@ -46,6 +46,9 @@ export default function OrderShipment({ orderId, card, actions }: OrderShipmentP
 
       {hasTtn && shipment ? (
         <>
+          {card.ttnChanges.length > 0 ? (
+            <Notification variant="warning">{ttnChangesText(card.ttnChanges)}</Notification>
+          ) : null}
           <DetailList
             items={[
               { label: "Номер ТТН", value: shipment.ttnNumber },

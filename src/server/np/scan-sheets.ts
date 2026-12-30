@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
+import { SHIPMENT_ORDER_STATUSES } from "@/constants/np";
 import { locations, npScanSheets, orders, shipments } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
 import { isIsoDate, todayIso } from "@/utils/isoDate";
@@ -137,6 +138,9 @@ export async function createScanSheets(
       and(
         isNull(orders.deletedAt),
         eq(orders.orderDate, date),
+        // Ті самі замовлення, що й на екрані: ТТН скасованого у відділення не здають (D426).
+        eq(orders.deliveryMethod, "np"),
+        inArray(orders.status, [...SHIPMENT_ORDER_STATUSES]),
         eq(shipments.status, "created"),
         isNotNull(shipments.npRef),
         isNotNull(shipments.ttnNumber),

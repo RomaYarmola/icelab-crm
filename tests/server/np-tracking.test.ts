@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { auditLog, orderStatusHistory, orders, shipments } from "@/db/schema";
+import { auditLog, npScanSheets, orderStatusHistory, orders, shipments } from "@/db/schema";
 import { ForbiddenError } from "@/server/guards";
 import { markShippedBySystem, transitionOrder } from "@/server/order-status";
 import {
@@ -156,6 +156,22 @@ describe("трекінг накладних Нової Пошти (B10, PR 5)", 
       npRef: null,
       ttnNumber: null,
     });
+  });
+
+  it("видалена в кабінеті накладна виходить зі старого реєстру: нова потрапить у наступний (D426)", async () => {
+    const [sheet] = await t.db
+      .insert(npScanSheets)
+      .values({
+        locationId: t.location,
+        npRef: "sheet-1",
+        number: "105-1",
+        shipDate: "2034-04-01",
+        documentsCount: 1,
+      })
+      .returning();
+    const one = await shipment("confirmed", "created", { scanSheetId: sheet!.id });
+    await trackShipments(t.db, { api: fakeTracking({ [one.ttn]: "2" }).api });
+    expect((await shipmentOf(one.orderId)).scanSheetId).toBeNull();
   });
 
   it("невідомий код змінює лише текст, не статус; старші за 30 днів не опитуємо", async () => {

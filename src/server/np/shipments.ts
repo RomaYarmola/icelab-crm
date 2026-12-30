@@ -34,6 +34,7 @@ import {
   warehouseWeightLimit,
   weightWithinLimit,
 } from "./shipment-rules";
+import { ttnChanges, ttnOrderOf } from "./ttn-changes";
 
 /**
  * Накладні Нової Пошти із замовлення (B10, PR 3, ТЗ 6.8 і 8.4): стан блока на картці, вартість до
@@ -67,6 +68,8 @@ export type ShipmentCard = {
   shipment: ShipmentView | null;
   /** Чого бракує для створення (порожньо, якщо можна). */
   blockers: string[];
+  /** Що в замовленні змінили після створення ТТН (D425); порожньо, якщо нічого. */
+  ttnChanges: string[];
   /** Вага й місця, які підуть у накладну. */
   params: {
     weightKg: number;
@@ -235,6 +238,7 @@ export async function getShipmentCard(
   return {
     shipment: ctx.shipment ? toView(ctx.shipment, canSeeMoney) : null,
     blockers: ctx.shipment?.npRef ? [] : blockersFor(ctx),
+    ttnChanges: ttnChanges(ctx.shipment, { ...ctx, params }),
     params: {
       weightKg: params.weightKg,
       seats: params.seats,
@@ -587,7 +591,13 @@ export async function createShipment(
         "ТТН для цього замовлення вже створюється. Зачекайте хвилину й оновіть сторінку.",
       );
     }
-    const values = { ...base, status: "draft" as const, errorText: null, creatingSince: now };
+    const values = {
+      ...base,
+      status: "draft" as const,
+      errorText: null,
+      creatingSince: now,
+      scanSheetId: null,
+    };
     if (current) {
       await tx.update(shipments).set(values).where(eq(shipments.id, current.id));
       return { id: current.id, ttnNumber: null };
@@ -667,7 +677,11 @@ export async function createShipment(
             errorText: null,
             statusText: null,
             requestPayload: properties,
-            responsePayload: { ...document, warnings: result.warnings },
+            responsePayload: {
+              ...document,
+              warnings: result.warnings,
+              order: ttnOrderOf({ ...ctx, params }),
+            },
           })
           .where(eq(shipments.id, shipmentId)),
       );

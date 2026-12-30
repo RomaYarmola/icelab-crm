@@ -18,6 +18,7 @@ const row = (i: number, overrides: Partial<ShipmentDayRow> = {}): ShipmentDayRow
   addressText: "Київ, відділення № 5",
   weightKg: 36,
   weightLimited: false,
+  ttnChanges: [],
   seats: 2,
   blockers: [],
   needsAddress: false,
