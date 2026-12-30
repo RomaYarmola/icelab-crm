@@ -124,7 +124,12 @@ export async function previewMerge(
     const [row] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(table)
-      .where(eq(table.clientId, id));
+      .where(
+        and(
+          eq(table.clientId, id),
+          table === clientAddresses ? isNull(clientAddresses.removedAt) : undefined,
+        ),
+      );
     return row?.n ?? 0;
   };
 

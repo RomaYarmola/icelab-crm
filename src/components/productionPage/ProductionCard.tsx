@@ -20,6 +20,7 @@ import ScanIcon from "../shared/icons/ScanIcon";
 import TruckIcon from "../shared/icons/TruckIcon";
 import Notification from "../shared/notification/Notification";
 import Text from "../shared/texts/Text";
+import IceTypeTag from "./IceTypeTag";
 import ProductionCardActions from "./ProductionCardActions";
 import ProductionMenu from "./ProductionMenu";
 import SettledTag from "./SettledTag";
@@ -183,7 +184,7 @@ export default function ProductionCard({
                   {formatKgPlain(parseDecimal(line.kgToProduce))}
                   <small className="ml-1 text-unit font-semibold text-grey-text">кг</small>
                 </p>
-                {line.iceTypeName ? <Tag variant="blue">{line.iceTypeName}</Tag> : null}
+                <IceTypeTag name={line.iceTypeName} />
                 {parseDecimal(line.kgSold) !== parseDecimal(line.kgToProduce) ? (
                   <Text as="span" variant="muted">
                     продано {formatKgPlain(parseDecimal(line.kgSold))} кг
@@ -201,7 +202,7 @@ export default function ProductionCard({
               {formatKgPlain(toProduce)}
               <small className="ml-1 text-unit font-semibold text-grey-text">кг</small>
             </p>
-            {card.iceTypeName ? <Tag variant="blue">{card.iceTypeName}</Tag> : null}
+            <IceTypeTag name={card.iceTypeName} />
           </div>
           {sold !== toProduce ? (
             <Text variant="muted">Продано {formatKgPlain(sold)} кг</Text>

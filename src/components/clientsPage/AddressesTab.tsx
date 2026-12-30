@@ -160,7 +160,7 @@ export default function AddressesTab({ clientId, addresses, actions, canEdit }: 
                     action={actions.deleteAddress}
                     id={address.id}
                     summary="Видалити адресу"
-                    warning="Адреса зникне з картки. Це не можна скасувати."
+                    warning="Адреса зникне з картки, а в уже створених замовленнях лишиться. Це не можна скасувати."
                   />
                 </div>
               ) : null}

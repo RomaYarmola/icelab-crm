@@ -212,7 +212,7 @@ export async function resolveClientAddress(
     const [address] = await tx
       .select()
       .from(clientAddresses)
-      .where(eq(clientAddresses.id, data.addressId));
+      .where(and(eq(clientAddresses.id, data.addressId), isNull(clientAddresses.removedAt)));
     if (!address) throw new ValidationError("Адресу не знайдено.");
     if (address.kind !== "np_warehouse" && address.kind !== "np_address") {
       throw new ValidationError("Зіставляти з Новою Поштою можна лише адреси Нової Пошти.");
@@ -304,6 +304,7 @@ export async function autoResolveAddresses(
       and(
         eq(clientAddresses.isResolved, false),
         inArray(clientAddresses.kind, ["np_warehouse", "np_address"]),
+        isNull(clientAddresses.removedAt),
       ),
     );
   let resolved = 0;
@@ -376,6 +377,7 @@ export async function listUnresolvedAddresses(
   const where = and(
     eq(clientAddresses.isResolved, false),
     inArray(clientAddresses.kind, ["np_warehouse", "np_address"]),
+    isNull(clientAddresses.removedAt),
     isNull(clients.deletedAt),
     ne(clients.isPlaceholder, true),
   );

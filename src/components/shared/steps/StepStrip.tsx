@@ -43,7 +43,12 @@ export default function StepStrip({ label, steps }: StepStripProps) {
             {step.state === "done" ? (
               <TickIcon />
             ) : (
-              (step.icon ?? <span className="text-small font-semibold">{index + 1}</span>)
+              (step.icon ?? (
+                // Рядок без власної висоти, цифра по центру кружечка в обох напрямках.
+                <span className="grid place-items-center text-small leading-none font-semibold tabular-nums">
+                  {index + 1}
+                </span>
+              ))
             )}
           </span>
           <span className="flex min-w-0 flex-col">

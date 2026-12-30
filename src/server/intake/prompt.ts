@@ -58,7 +58,7 @@ export async function loadClientLines(
       name: clients.name,
       application: clientApplications.name,
       city: sql<string | null>`(select a.city_text from ${clientAddresses} a
-        where a.client_id = ${clients.id} and a.city_text is not null
+        where a.client_id = ${clients.id} and a.city_text is not null and a.removed_at is null
         order by a.is_default desc, a.created_at asc limit 1)`,
     })
     .from(clients)
