@@ -159,6 +159,13 @@
   --color-status-cancelled: #fadada;
   --color-status-cancelled-text: #8a1717;
 
+  /* Розміри льоду в цеху (D459): насичені, щоб не плутати з пастельними статусами. */
+  --color-ice-2mm: #0f766e;
+  --color-ice-3mm: #c2410c;
+  --color-ice-16mm: #1256a3;
+  --color-ice-19mm: #6d3fb0;
+  --color-ice-block: #44546a;
+
   /* Шрифт бренду e-Ukraine (D309): файли в src/app/fonts, підключає layout.tsx через next/font/local
      (змінна --font-e-ukraine). Системний шрифт лишається запасним. */
   --font-brand:

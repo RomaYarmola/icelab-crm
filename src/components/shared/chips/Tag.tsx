@@ -3,13 +3,27 @@ import { cn } from "@/utils/cn";
 import CloseIcon from "../icons/CloseIcon";
 
 export type TagVariant =
-  "outline" | "plain" | "neutral" | "blue" | "green" | "amber" | "red" | "navy" | "glass";
+  | "outline"
+  | "plain"
+  | "neutral"
+  | "blue"
+  | "green"
+  | "amber"
+  | "red"
+  | "navy"
+  | "glass"
+  | "ice2"
+  | "ice3"
+  | "ice16"
+  | "ice19"
+  | "iceBlock";
 
 interface TagProps {
   children: ReactNode;
   /**
    * `outline`: контурна «таблетка»; `plain`: просто підпис без рамки (не схожий на кнопку);
-   * `neutral`, `blue`, `green`, `amber`, `red`, `navy`: кольорова мітка («Нове», «Борг», роль).
+   * `neutral`, `blue`, `green`, `amber`, `red`, `navy`: кольорова мітка («Нове», «Борг», роль);
+   * `ice…`: розмір льоду в цеху (D459).
    */
   variant?: TagVariant;
   /** `sm`: дрібніша, щоб кілька міток стали в один рядок картки на телефоні (D404). */
@@ -33,6 +47,11 @@ const variants: Record<TagVariant, string> = {
     "h-6 rounded-full bg-status-in-production px-2.5 text-small text-status-in-production-text",
   red: "h-6 rounded-full bg-status-cancelled px-2.5 text-small text-status-cancelled-text",
   navy: "h-6 rounded-full bg-navy px-2.5 text-small text-white",
+  ice2: "h-6 rounded-full bg-ice-2mm px-2.5 text-small text-white",
+  ice3: "h-6 rounded-full bg-ice-3mm px-2.5 text-small text-white",
+  ice16: "h-6 rounded-full bg-ice-16mm px-2.5 text-small text-white",
+  ice19: "h-6 rounded-full bg-ice-19mm px-2.5 text-small text-white",
+  iceBlock: "h-6 rounded-full bg-ice-block px-2.5 text-small text-white",
   // На темній головній картці (D324): напівпрозора «таблетка», як у прототипі.
   glass: "h-6 rounded-full border border-white/25 bg-white/15 px-2.5 text-small text-white",
 };
