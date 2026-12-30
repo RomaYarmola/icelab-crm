@@ -50,6 +50,8 @@ type TgChat = { id: number; type: string };
 export type TgMessage = {
   message_id: number;
   message_thread_id?: number;
+  /** Коли повідомлення надіслали (секунди Unix); для зміненого це час першої відправки. */
+  date?: number;
   from?: TgUser;
   chat: TgChat;
   text?: string;
@@ -521,6 +523,10 @@ async function handleGroup(
       parseStatus: skipReason ? "skipped" : "new",
       skipReason,
       ...(correction ? { parseResult: { correction } } : {}),
+      // «Завтра» рахується від часу повідомлення (D451): Telegram може доставити його пізніше.
+      ...(message.date
+        ? { createdAt: new Date(Math.min(message.date * 1000, now.getTime())) }
+        : {}),
     })
     .onConflictDoNothing()
     .returning({ id: intakeMessages.id });

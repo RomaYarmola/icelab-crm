@@ -281,6 +281,23 @@ describe("заявки з сайту (B11, PR 4)", () => {
     expect(await t.db.select().from(siteLeads)).toHaveLength(2);
   });
 
+  it("та сама заявка по обидва боки десятихвилинної межі: один дубль, інша заявка нова (D452)", async () => {
+    const phone = uniquePhone();
+    const at = (time: string, extra: Parameters<typeof lead>[0] = {}) =>
+      receiveSiteLead(
+        t.db,
+        { ...lead({ phone, ...extra }), receivedAt: `2026-12-29T${time}Z` },
+        { now: NOW },
+      );
+    const first = await at("10:09:59");
+    if (!first.ok) throw new Error("очікувався успіх");
+    expect(await at("10:10:01")).toEqual({ ok: true, draftId: first.draftId, duplicate: true });
+    expect(await t.db.select().from(siteLeads)).toHaveLength(1);
+    // Через десять хвилин це вже нове замовлення, так само як і заявка з іншим вмістом.
+    expect(await at("10:19:59")).toMatchObject({ ok: true, duplicate: false });
+    expect(await at("10:20:01", { comment: "Інша заявка" })).toMatchObject({ duplicate: false });
+  });
+
   it("не розпізнаний телефон і некоректне тіло повертають 422 і 400, заявка не зберігається", async () => {
     expect(await receiveSiteLead(t.db, lead({ phone: "abc" }), { now: NOW })).toMatchObject({
       ok: false,

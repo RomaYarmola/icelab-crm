@@ -21,6 +21,7 @@ import {
   handleCallback,
   parseCallbackData,
   processAndReply,
+  retryStuckMessage,
 } from "@/server/intake/telegram-flow";
 import { updateOrder } from "@/server/orders";
 import { handleUpdate } from "@/server/telegram/updates";
@@ -576,6 +577,30 @@ describe("чернетка в Telegram: відповідь бота й кноп�
     const applied = await orderOf(orderId);
     expect(applied.kgSold).toBe("57.000");
     expect((applied.draftPayload as { unclear: string[] }).unclear).not.toContain(LIMIT_EDIT_NOTE);
+  });
+
+  it("запасний розклад: збій на одному повідомленні рахується й після третього разу стає помилкою (D453)", async () => {
+    reset();
+    const broken = await message();
+    const failing = async () => {
+      throw new TypeError("щось зламалось");
+    };
+    const state = async () =>
+      (await t.db.select().from(intakeMessages).where(eq(intakeMessages.id, broken.id)))[0]!
+        .parseStatus;
+    for (const expected of ["new", "new", "failed"]) {
+      const outcome = await retryStuckMessage(t.db, broken.id, { ...deps, claude: failing });
+      expect(outcome).toMatchObject({ status: "error", error: expect.any(TypeError) });
+      expect(await state()).toBe(expected);
+    }
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain("Не зміг розібрати, створіть замовлення в CRM");
+    // Після одного збою наступна спроба може вдатися.
+    const flaky = await message();
+    await retryStuckMessage(t.db, flaky.id, { ...deps, claude: failing });
+    expect(await retryStuckMessage(t.db, flaky.id, { ...deps, claude: claude(parsed()) })).toEqual({
+      status: "drafted",
+    });
   });
 
   it("запасний розклад: без секрету 401", async () => {

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, gte, isNull, ne } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "@/db/actor";
 import { clientContacts, clients, orders, profiles, siteLeads } from "@/db/schema";
@@ -88,6 +89,33 @@ const num = (value: number | string | undefined): number | null => {
 export function dedupeKey(phone: string, at: Date): string {
   const bucket = Math.floor(at.getTime() / DEDUPE_WINDOW_MS);
   return createHash("sha256").update(`${phone}|${bucket}`).digest("hex");
+}
+
+/** Чи дві заявки однакові: ті самі дані покупця й кошика, порядок полів не важить. */
+const sameLead = (a: unknown, b: unknown): boolean =>
+  isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+
+/**
+ * Та сама заявка з сусіднього десятихвилинного вікна (D452): сайт повторив її за кілька секунд, але
+ * вже після межі, тож ключ інший. Інша заявка з того телефону тут не дубль.
+ */
+async function sameLeadNearby(
+  db: AnyPgDatabase,
+  phone: string,
+  received: Date,
+  lead: SiteLeadBody["lead"],
+) {
+  const at = received.getTime();
+  const keys = [at - DEDUPE_WINDOW_MS, at + DEDUPE_WINDOW_MS].map((time) =>
+    dedupeKey(phone, new Date(time)),
+  );
+  const rows = await db.select().from(siteLeads).where(inArray(siteLeads.dedupeKey, keys));
+  return rows.find(
+    (row) =>
+      row.orderId !== null &&
+      Math.abs(row.receivedAt.getTime() - at) < DEDUPE_WINDOW_MS &&
+      sameLead((row.payload as SiteLeadBody).lead, lead),
+  );
 }
 
 /** Тип льоду з довідника (D248): код і назва. */
@@ -319,6 +347,10 @@ export async function receiveSiteLead(
   // Запис про заявку й чернетка в одній транзакції: або обоє, або жодного.
   return db.transaction(async (tx) => {
     const txDb = tx as unknown as AnyPgDatabase;
+    // Дві однакові заявки одночасно по обидва боки межі: друга чекає першу й бачить її чернетку.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_lead:${phone}`}))`);
+    const nearby = await sameLeadNearby(txDb, phone, received, lead);
+    if (nearby) return { ok: true as const, draftId: nearby.orderId!, duplicate: true };
     const inserted = await tx
       .insert(siteLeads)
       .values({ payload: parsedBody.data, dedupeKey: key, receivedAt: received })

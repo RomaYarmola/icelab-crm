@@ -391,6 +391,52 @@ export async function processAndReply(
   return outcome;
 }
 
+/** Скільки разів запасний розклад пробує повідомлення, на якому розбір падає. */
+const MAX_FAILURES = 3;
+
+/**
+ * Одне повідомлення запасного розкладу (D453). Збій на ньому не зупиняє решту черги: рахуємо спроби
+ * в самому повідомленні, а після третьої позначаємо його помилкою й кажемо в групі, що замовлення
+ * треба створити вручну.
+ */
+export async function retryStuckMessage(
+  db: AnyPgDatabase,
+  messageId: string,
+  deps: FlowDeps = {},
+): Promise<{ status: string; error?: unknown }> {
+  try {
+    return { status: (await processAndReply(db, messageId, deps)).status };
+  } catch (error) {
+    const [message] = await db
+      .select()
+      .from(intakeMessages)
+      .where(and(eq(intakeMessages.id, messageId), eq(intakeMessages.parseStatus, "new")));
+    if (!message) return { status: "error", error };
+    const stored = (message.parseResult as { failures?: number } | null) ?? {};
+    const failures = (stored.failures ?? 0) + 1;
+    const isLast = failures >= MAX_FAILURES;
+    await db
+      .update(intakeMessages)
+      .set({
+        parseStatus: isLast ? "failed" : "new",
+        parseError: "Збій під час розбору",
+        parseResult: { ...stored, failures },
+      })
+      .where(and(eq(intakeMessages.id, messageId), eq(intakeMessages.parseStatus, "new")));
+    const chatId = message.telegramChatId;
+    if (isLast && chatId) {
+      const base = await getPublicUrl(db);
+      const orderId = correctionOf(message)?.orderId ?? message.orderId;
+      const text = orderId
+        ? `Не зміг розібрати повідомлення: замовлення лишилось без змін, виправте його в CRM: ${base}/orders/${orderId}`
+        : `Не зміг розібрати, створіть замовлення в CRM: ${base}/orders/new`;
+      const threadId = message.telegramThreadId ?? undefined;
+      await safely(() => withSender(db, deps).send({ chatId, threadId, text }));
+    }
+    return { status: "error", error };
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Кнопки
 // ---------------------------------------------------------------------------------------------
