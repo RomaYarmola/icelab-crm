@@ -17,6 +17,7 @@ export default function ShipmentPreview({ formAction }: ShipmentPreviewProps) {
   const base = {
     payer: "Recipient" as const,
     thirdPartyName: null,
+    ttnChanges: [],
     canWrite: true,
     canSeeMoney: true,
   };

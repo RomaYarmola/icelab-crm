@@ -138,6 +138,8 @@ export async function trackShipments(
               errorText: "Накладну видалено в кабінеті Нової Пошти. Створіть її знову.",
               npRef: null,
               ttnNumber: null,
+              // Реєстр був для видаленої ТТН: нова має потрапити в наступний (D426).
+              scanSheetId: null,
               statusCode: code,
               statusText: text,
             })

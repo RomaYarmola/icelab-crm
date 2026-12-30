@@ -14,6 +14,7 @@ import {
   type ClaudeUsage,
 } from "./claude";
 import { clientFromText } from "./client-code";
+import type { Correction } from "./correction";
 import { buildDraft, type DraftBuild, loadPreviousClient } from "./draft";
 import { patchFromEdit } from "./edit";
 import { reconcileIceType } from "./ice-from-text";
@@ -57,13 +58,61 @@ export type ProcessOutcome =
     }
   | { status: "failed"; reason: string }
   | { status: "skipped"; reason: string }
-  | { status: "noop"; reason: string };
+  | {
+      status: "noop";
+      reason: string;
+      /**
+       * Правка чернетки, яку вже підтвердили чи відхилили (D433): стала поправкою і чекає розбору або
+       * не застосована, про що треба сказати в групі.
+       */
+      edit?: "correction" | "not_applied";
+    };
 
 export type ProcessDeps = {
   /** Підміна виклику Claude (тести й оцінка). */
   claude?: (request: ClaudeRequest) => Promise<ClaudeResponse>;
   now?: Date;
 };
+
+/** Текст заявки, який уже враховано в чернетці, поки новий чекає розбору (D433). */
+export const appliedTextOf = (
+  message: Pick<typeof intakeMessages.$inferSelect, "parseResult">,
+): string | null => (message.parseResult as { appliedText?: string } | null)?.appliedText ?? null;
+
+/**
+ * Правка чекала розбору, а чернетки вже немає. Підтверджене, ще не запаковане замовлення дістає її як
+ * поправку з кнопкою (D406); решті правку не застосовуємо й кажемо про це (D272).
+ */
+async function settleLateEdit(
+  db: AnyPgDatabase,
+  message: typeof intakeMessages.$inferSelect,
+  order: typeof orders.$inferSelect | undefined,
+): Promise<ProcessOutcome> {
+  const reason = "замовлення вже не чернетка";
+  const save = (values: Partial<typeof intakeMessages.$inferInsert>) =>
+    db.update(intakeMessages).set(values).where(eq(intakeMessages.id, message.id));
+  const baseText = appliedTextOf(message);
+  if (baseText === message.text) {
+    await save({ parseStatus: "parsed", parseError: null });
+    return { status: "noop", reason };
+  }
+  const isConfirmed = order?.status === "confirmed" || order?.status === "in_production";
+  if (order && isConfirmed && !order.deletedAt && baseText !== null) {
+    const others = await otherOrdersOf(db, message, order.id);
+    if (!others.some((other) => !other.deletedAt && other.status !== "cancelled")) {
+      const correction: Correction = { kind: "edit", orderId: order.id, baseText };
+      await save({
+        parseResult: { ...((message.parseResult as object | null) ?? {}), correction },
+      });
+      return { status: "noop", reason, edit: "correction" };
+    }
+  }
+  await save({ parseStatus: "parsed", parseError: NOT_DRAFT_NOTE });
+  return { status: "noop", reason, edit: "not_applied" };
+}
+
+const isOpenDraft = (order: typeof orders.$inferSelect | undefined): boolean =>
+  order !== undefined && order.status === "draft" && !order.deletedAt;
 
 async function dailyLimit(db: AnyPgDatabase): Promise<number> {
   const [row] = await db
@@ -246,6 +295,12 @@ export async function processIntakeMessage(
     const messageDay = kyivDay(message.createdAt);
     const dictionaries = await loadDictionaries(txDb);
 
+    // Чернетку вже підтвердили чи відхилили: розбір заявки не потрібен.
+    if (message.orderId) {
+      const [order] = await tx.select().from(orders).where(eq(orders.id, message.orderId));
+      if (!isOpenDraft(order)) return settleLateEdit(txDb, message, order);
+    }
+
     // Ліміт викликів: чернетка порожня з текстом заявки (ТЗ 8.3), Claude не питаємо.
     let parsed: ParseResult;
     let response: ClaudeResponse | null = null;
@@ -296,17 +351,12 @@ export async function processIntakeMessage(
       }
     }
 
-    // Змінене повідомлення: оновлюємо чернетку, лише поки вона чернетка.
+    // Змінене повідомлення: оновлюємо чернетку, лише поки вона чернетка. Під час розбору її могли
+    // підтвердити, а далі не дає блокування: інакше правка мовчки змінила б підтверджене.
     const [existing] = message.orderId
-      ? await tx.select().from(orders).where(eq(orders.id, message.orderId))
+      ? await tx.select().from(orders).where(eq(orders.id, message.orderId)).for("update")
       : [];
-    if (message.orderId && (!existing || existing.status !== "draft" || existing.deletedAt)) {
-      await tx
-        .update(intakeMessages)
-        .set({ parseStatus: "parsed", parseError: NOT_DRAFT_NOTE })
-        .where(eq(intakeMessages.id, message.id));
-      return { status: "noop" as const, reason: "замовлення вже не чернетка" };
-    }
+    if (message.orderId && !isOpenDraft(existing)) return settleLateEdit(txDb, message, existing);
     if (limited && existing) return keepDraftOnLimit(txDb, author.id, message.id, existing);
 
     const previous = existing ? await loadPreviousClient(txDb, existing.id) : undefined;

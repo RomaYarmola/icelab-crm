@@ -16,12 +16,15 @@ import {
   markLabelsPrinted,
   recordBoxEvent,
 } from "@/server/boxes";
+import { listBoxDebts } from "@/server/box-debts";
+import { updateOrder } from "@/server/orders";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
 import { listProductionQueue } from "@/server/production";
 import { orderItems } from "@/db/schema";
 import { transitionOrder } from "@/server/order-status";
 import { USER_ROLES } from "@/server/permissions";
+import { makeClient } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 describe("бокси: створення, події, закриття замовлення (B9, D104–D109)", () => {
@@ -291,6 +294,91 @@ describe("бокси: створення, події, закриття замо�
         ).rejects.toBeInstanceOf(ValidationError);
       }
     });
+  });
+
+  describe("скани з офлайн-черги із запізненням (D428, D429)", () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+    it("старе повернення не скасовує новішу видачу: лише примітка й попередження", async () => {
+      const [code] = await batch(1);
+      const first = await orderInProduction();
+      const second = await orderInProduction();
+      await recordBoxEvent(t.db, lead(), {
+        code: code!,
+        action: "issue",
+        orderId: first,
+        occurredAt: ago(300),
+      });
+      await recordBoxEvent(t.db, lead(), {
+        code: code!,
+        action: "issue",
+        orderId: second,
+        occurredAt: ago(30),
+      });
+      const late = { code: code!, action: "return" as const, occurredAt: ago(60) };
+      const [result] = await processBoxEvents(t.db, lead(), [{ ...late, deviceQueueId: "late-1" }]);
+      expect(result).toMatchObject({ result: "warning", boxStatus: "at_client" });
+      expect(result!.message).toContain("стан не змінено");
+      expect(await row(code!)).toMatchObject({ status: "at_client", currentOrderId: second });
+      const note = (await eventsOf(code!)).find((e) => e.deviceQueueId === "late-1")!;
+      expect(note).toMatchObject({ event: "note" });
+      expect(note.note).toContain("Запізнілий скан");
+
+      // Новіший скан діє, а записана примітка йому не заважає.
+      const [fresh] = await processBoxEvents(t.db, lead(), [
+        { code: code!, action: "return", occurredAt: ago(5) },
+      ]);
+      expect(fresh!.result).toBe("ok");
+      expect((await row(code!)).status).toBe("in_stock");
+    });
+
+    it("стара видача не забирає бокс, який уже повернувся на склад; чужа локація й тут заборонена", async () => {
+      const [code] = await batch(1);
+      const orderId = await orderInProduction();
+      await recordBoxEvent(t.db, lead(), { code: code!, action: "return", occurredAt: ago(10) });
+      const late = { code: code!, action: "issue" as const, orderId, occurredAt: ago(60) };
+      expect((await processBoxEvents(t.db, otherLocationLead, [late]))[0]!.result).toBe("error");
+      expect((await processBoxEvents(t.db, lead(), [late]))[0]!.result).toBe("warning");
+      expect((await row(code!)).status).toBe("in_stock");
+    });
+
+    it("видача, відсканована до відправлення, записується й після «Відправлено» та «Оплачено»", async () => {
+      const [a, b, c, d] = await batch(4);
+      const orderId = await orderInProduction();
+      await transitionOrder(t.db, owner(), orderId, "packed");
+      await transitionOrder(t.db, owner(), orderId, "shipped");
+      const issue = (code: string, occurredAt?: string) =>
+        processBoxEvents(t.db, lead(), [{ code, action: "issue", orderId, occurredAt }]);
+      expect((await issue(a!, ago(60)))[0]!.result).toBe("ok");
+      expect(await row(a!)).toMatchObject({ status: "at_client", currentOrderId: orderId });
+      expect((await issue(b!, new Date().toISOString()))[0]!.result).toBe("error");
+      expect((await issue(b!))[0]!.result).toBe("error");
+      await transitionOrder(t.db, owner(), orderId, "paid", { note: "готівка" });
+      expect((await issue(c!, ago(60)))[0]!.result).toBe("ok");
+      await recordBoxEvent(t.db, lead(), { code: a!, action: "return" });
+      await recordBoxEvent(t.db, lead(), { code: c!, action: "return" });
+      const [closed] = await t.db.select().from(orders).where(eq(orders.id, orderId));
+      expect(closed!.status).toBe("closed");
+      expect((await issue(d!, ago(60)))[0]!.result).toBe("error");
+    });
+  });
+
+  it("клієнта замовлення виправили: видані бокси переходять за новим, історія лишається (D430)", async () => {
+    const [code, returned] = await batch(2);
+    const orderId = await orderInProduction();
+    await recordBoxEvent(t.db, lead(), { code: code!, action: "issue", orderId });
+    await recordBoxEvent(t.db, lead(), { code: returned!, action: "issue", orderId });
+    await recordBoxEvent(t.db, lead(), { code: returned!, action: "return" });
+    const right = await makeClient(t.db, { name: "Правильний клієнт" });
+    await updateOrder(t.db, t.users.manager, orderId, { clientId: right.id });
+    expect(await row(code!)).toMatchObject({ status: "at_client", currentClientId: right.id });
+    expect(await row(returned!)).toMatchObject({ status: "in_stock", currentClientId: null });
+    const debts = await listBoxDebts(t.db, owner(), { clientId: right.id });
+    expect(debts.map((debt) => debt.total)).toEqual([1]);
+    const events = await eventsOf(code!);
+    expect(events.find((e) => e.event === "issued")!.clientId).toBe(t.client.id);
+    expect(events.find((e) => e.event === "note")).toMatchObject({ clientId: right.id, orderId });
+    expect(await eventsOf(returned!)).toHaveLength(3);
   });
 
   describe("закриття замовлення (D109)", () => {
@@ -697,6 +785,12 @@ describe("бокси: створення, події, закриття замо�
       await expect(sellBoxToOrder(t.db, owner(), { orderId, code: "T-9999" })).rejects.toThrow(
         "Бокс не знайдено.",
       );
+      // Те саме через пакет сканів: локацію перевіряємо й там.
+      const [sold] = await processBoxEvents(t.db, otherLocationLead, [
+        { code: code!, action: "sell", orderId },
+      ]);
+      expect(sold!.result).toBe("error");
+      expect((await row(code!)).status).toBe("in_stock");
       await sellBoxToOrder(t.db, owner(), { orderId, code: code! });
       const before = (await t.db.select().from(orderItems).where(eq(orderItems.orderId, orderId)))
         .length;

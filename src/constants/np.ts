@@ -22,3 +22,17 @@ export const NP_PAYER_LABELS = {
 
 /** Скільки викликів Нової Пошти й коли очищаємо журнал викликів: 90 днів (ТЗ §8.7). */
 export const INTEGRATION_LOG_RETENTION_DAYS = 90;
+
+/** Статуси замовлень, для яких створюють і передають ТТН: екран «Накладні» й реєстри беруть ті самі. */
+export const SHIPMENT_ORDER_STATUSES = [
+  "confirmed",
+  "in_production",
+  "packed",
+  "shipped",
+  "paid",
+  "closed",
+] as const;
+
+/** Замовлення змінили після створення ТТН (D425): `changes` це «адреса», «отримувач» тощо. */
+export const ttnChangesText = (changes: string[]): string =>
+  `Після створення ТТН у замовленні змінили: ${changes.join(", ")}. Видаліть ТТН і створіть нову.`;

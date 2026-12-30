@@ -21,6 +21,7 @@ import {
   loadShipmentForSticker,
   previewShipmentPrice,
 } from "@/server/np/shipments";
+import { listShipmentDay } from "@/server/np/shipment-day";
 import { fetchStickerPdf, stickerUrl } from "@/server/np/sticker";
 import { transitionOrder } from "@/server/order-status";
 import { getOrder, updateOrder } from "@/server/orders";
@@ -547,6 +548,68 @@ describe("накладні Нової Пошти із замовлення (B10,
     );
     expect(other.calls.filter((c) => c.method === "InternetDocument/save")).toHaveLength(1);
     await t.db.delete(shipments).where(eq(shipments.orderId, orderId));
+  });
+
+  it("замовлення змінили після створення ТТН: блок і екран накладних кажуть, що саме (D425)", async () => {
+    await createShipment(t.db, owner(), { orderId }, fakeNp(HAPPY).api);
+    const dayRow = async () =>
+      (await listShipmentDay(t.db, owner(), { date: "2034-02-10" })).rows.find(
+        (row) => row.orderId === orderId,
+      )!;
+    const changes = async () => {
+      const card = (await getShipmentCard(t.db, owner(), orderId))!.ttnChanges;
+      const row = await dayRow();
+      expect(row.ttnChanges).toEqual(card);
+      expect(row.weightLimited).toBe(false);
+      return card;
+    };
+    const change = (input: Parameters<typeof updateOrder>[3]) =>
+      updateOrder(t.db, t.users.manager, orderId, input, { manual: true });
+    expect(await changes()).toEqual([]);
+
+    await change({ comment: "Подзвонити перед відправкою" });
+    expect(await changes()).toEqual([]);
+
+    const [other] = await t.db
+      .insert(clientAddresses)
+      .values({
+        clientId: t.client.id,
+        kind: "np_warehouse",
+        cityText: "Львів",
+        npCityRef: "city-lviv",
+        npWarehouseRef: "wh-7",
+        npWarehouseNumber: "7",
+        isResolved: true,
+      })
+      .returning();
+    await change({ addressId: other!.id });
+    expect(await changes()).toEqual(["адреса"]);
+    await change({ kgSold: 45, boxCount: 3 });
+    expect(await changes()).toEqual(["адреса", "вага чи місця"]);
+    expect((await dayRow()).seats).toBe(2); // місця з ТТН, а не з нового замовлення
+    await change({ recipientName: "Петренко Іван" });
+    expect(await changes()).toEqual(["адреса", "отримувач", "вага чи місця"]);
+
+    // ТТН, створена раніше, без записаних даних замовлення: порівнюємо з самою накладною.
+    await t.db.update(shipments).set({ responsePayload: {} }).where(eq(shipments.orderId, orderId));
+    expect(await changes()).toEqual(["адреса", "вага чи місця"]);
+
+    // Посилку вже передали: видаляти й створювати ТТН пізно.
+    await t.db.update(shipments).set({ status: "sent" }).where(eq(shipments.orderId, orderId));
+    expect((await getShipmentCard(t.db, owner(), orderId))!.ttnChanges).toEqual([]);
+  });
+
+  it("вагу зменшив ліміт відділення: це не зміна замовлення (D355, D425)", async () => {
+    const limited = fakeNp((method, props) =>
+      method === "InternetDocument/save" && Number(props.Weight) > Number(props.SeatsAmount)
+        ? { errors: ["Recipient Warehouse max allowed weight: 1"] }
+        : HAPPY(method, props),
+    );
+    await createShipment(t.db, owner(), { orderId }, limited.api);
+    const row = (await listShipmentDay(t.db, owner(), { date: "2034-02-10" })).rows.find(
+      (item) => item.orderId === orderId,
+    )!;
+    expect(row).toMatchObject({ weightLimited: true, ttnChanges: [] });
   });
 
   it("мережева помилка теж записується, наступна спроба проходить", async () => {

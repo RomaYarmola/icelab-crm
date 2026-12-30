@@ -495,15 +495,17 @@ export async function updateClient(
   requirePermission(actor, "clients", "write");
   const id = parseInput(uuid, clientId);
   const changes = parseInput(updateClientSchema, patch);
-  await assertReferences(db, changes);
 
   const [current] = await db
-    .select({ id: clients.id, deletedAt: clients.deletedAt })
+    .select({ id: clients.id, deletedAt: clients.deletedAt, managerId: clients.managerId })
     .from(clients)
     .where(eq(clients.id, id))
     .limit(1);
   if (!current) throw new ValidationError("Клієнта не знайдено.");
   if (current.deletedAt) throw new ValidationError("Клієнта видалено: змінювати його не можна.");
+  // Менеджер, який уже стоїть у картці, лишається, навіть коли його вимкнено (D421).
+  const { managerId, ...rest } = changes;
+  await assertReferences(db, managerId === current.managerId ? rest : changes);
 
   await withActor(db, actor.id, (tx) => tx.update(clients).set(changes).where(eq(clients.id, id)));
 }

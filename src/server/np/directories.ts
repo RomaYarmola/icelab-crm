@@ -23,6 +23,8 @@ export const DEFAULT_BUDGET_MS = 7_000;
 export const FRESH_HOURS = 20;
 /** Прогін, що завис довше за цей час, починаємо заново. */
 const STALE_RUN_HOURS = 6;
+/** Більша частка відсутніх записів означає обірвану відповідь, а не закриті відділення. */
+const MAX_MISSING_SHARE = 0.1;
 const STATE_KEY = "directories";
 
 export type SyncPhase = "idle" | "cities" | "warehouses";
@@ -166,12 +168,48 @@ async function upsertWarehouses(db: AnyPgDatabase, rows: RawWarehouse[]): Promis
 }
 
 /**
+ * Вимикає записи, яких цього прогону не прийшло. Якщо відповідь схожа на обірвану, не вимикає нічого
+ * й повертає `false` (D427): остання сторінка порожня, хоча записів бракує, або бракує щонайменше
+ * цілої сторінки й понад десяту частину довідника.
+ */
+async function switchOffMissing(
+  db: AnyPgDatabase,
+  table: typeof npCities | typeof npWarehouses,
+  runStart: Date,
+  isLastPageEmpty: boolean,
+): Promise<boolean> {
+  const missing = and(eq(table.isActive, true), lt(table.syncedAt, runStart));
+  const [counts] = await db
+    .select({
+      active: sql<number>`count(*)::int`,
+      missing: sql<number>`(count(*) filter (where ${table.syncedAt} < ${runStart.toISOString()}::timestamptz))::int`,
+    })
+    .from(table)
+    .where(eq(table.isActive, true));
+  if (!counts || counts.missing === 0) return true;
+  const isTooMany =
+    counts.missing >= NP_PAGE_SIZE && counts.missing > counts.active * MAX_MISSING_SHARE;
+  if (isLastPageEmpty || isTooMany) return false;
+  await db.update(table).set({ isActive: false }).where(missing);
+  return true;
+}
+
+/**
  * Підсумок прогону: не оновлені цього разу записи стають неактивними, а зіставлені адреси клієнтів,
  * що вказують на неактивне чи зниле відділення, знову «потребують уточнення» (ТЗ 8.4).
  */
-async function finalize(db: AnyPgDatabase, runStart: Date): Promise<number> {
-  await db.update(npCities).set({ isActive: false }).where(lt(npCities.syncedAt, runStart));
-  await db.update(npWarehouses).set({ isActive: false }).where(lt(npWarehouses.syncedAt, runStart));
+async function finalize(
+  db: AnyPgDatabase,
+  runStart: Date,
+  isLastPageEmpty: boolean,
+): Promise<{ broken: number; isComplete: boolean }> {
+  const hasWarehouses = await switchOffMissing(db, npWarehouses, runStart, isLastPageEmpty);
+  // Міста вже підсумовано після їхньої останньої сторінки: активні неоновлені означають обрив.
+  const [missingCity] = await db
+    .select({ ref: npCities.ref })
+    .from(npCities)
+    .where(and(eq(npCities.isActive, true), lt(npCities.syncedAt, runStart)))
+    .limit(1);
   const broken = await db
     .select({ id: clientAddresses.id })
     .from(clientAddresses)
@@ -196,7 +234,7 @@ async function finalize(db: AnyPgDatabase, runStart: Date): Promise<number> {
         );
     });
   }
-  return broken.length;
+  return { broken: broken.length, isComplete: hasWarehouses && !missingCity };
 }
 
 /**
@@ -281,10 +319,11 @@ export async function runDirectorySync(
     if (!isLastPage) {
       page += 1;
     } else if (phase === "cities") {
+      await switchOffMissing(db, npCities, runStart, data.length === 0);
       phase = "warehouses";
       page = 1;
     } else {
-      const broken = await finalize(db, runStart);
+      const { broken, isComplete } = await finalize(db, runStart, data.length === 0);
       await saveState(db, {
         phase: "idle",
         page: 1,
@@ -298,6 +337,9 @@ export async function runDirectorySync(
         page: 1,
         message:
           `Довідники оновлено: міст ${citiesTotal}, відділень ${warehousesTotal}.` +
+          (isComplete
+            ? ""
+            : " Нова Пошта віддала не весь список, тож відсутніх у ньому не вимкнено: спробуйте ще раз пізніше.") +
           (broken > 0 ? ` Адрес, що потребують уточнення: ${broken}.` : ""),
       };
     }

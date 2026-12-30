@@ -1,10 +1,18 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bankAccounts, orders, paymentMatches, payments } from "@/db/schema";
+import {
+  bankAccounts,
+  orders,
+  orderStatusHistory,
+  paymentMatches,
+  payments,
+  shipments,
+} from "@/db/schema";
 import { listCashDay, recordCashEntry } from "@/server/cash";
 import { runMonobankSync } from "@/server/monobank/sync";
-import { transitionOrder } from "@/server/order-status";
-import { updateOrder } from "@/server/orders";
+import { changeOrderPrice, transitionOrder } from "@/server/order-status";
+import { deleteDraftOrder, updateOrder } from "@/server/orders";
+import { listDebts } from "@/server/payment-views";
 import { namesMatch } from "@/server/payment-rules";
 import { matchNewPayments, matchPaymentManually, unmatchPayment } from "@/server/payments";
 import { commitStatementImport, previewStatementImport } from "@/server/statement-import";
@@ -174,5 +182,104 @@ describe("оплати не губляться й не подвоюються", 
     expect((await payRow(payment)).matchStatus).toBe("unmatched");
     await ship(id);
     expect(["paid", "closed"]).toContain((await row(id)).status);
+  });
+
+  describe("зміна ціни після оплати (D417)", () => {
+    const paid = async (over: Parameters<OrderTestContext["create"]>[0] = {}) => {
+      const id = await confirmed(over);
+      await ship(id);
+      await pay();
+      await matchNewPayments(t.db);
+      if ((await row(id)).status === "closed")
+        await transitionOrder(t.db, t.users.owner, id, "paid", { note: "виправити ціну" });
+      return id;
+    };
+    const price = (id: string, pricePerKg: string) =>
+      changeOrderPrice(t.db, t.users.owner, id, { pricePerKg, note: "помилка в ціні" });
+
+    it("ціну підняли: замовлення знову відправлене, а недоплата в боргах", async () => {
+      const id = await paid();
+      await price(id, "100");
+      expect(await row(id)).toMatchObject({ status: "shipped", paidAt: null, total: "3000.00" });
+      const debts = await listDebts(t.db, t.users.owner, new Date(Date.now() + 3 * 86_400_000));
+      expect(debts.map((debt) => debt.total)).toEqual(["750.00"]);
+      const history = await t.db
+        .select()
+        .from(orderStatusHistory)
+        .where(eq(orderStatusHistory.orderId, id));
+      expect(history.map((entry) => entry.note)).toContain(
+        "Знято «Оплачено»: після зміни ціни отримано менше за суму замовлення",
+      );
+    });
+
+    it("ціну знизили: отримане вже покриває суму, замовлення оплачене", async () => {
+      const id = await confirmed();
+      await ship(id);
+      const payment = await pay({ amount: "1800.00" });
+      await matchPaymentManually(t.db, t.users.owner, payment, [{ orderId: id, amount: "1800" }]);
+      expect((await row(id)).status).toBe("shipped");
+      await price(id, "60");
+      expect(["paid", "closed"]).toContain((await row(id)).status);
+    });
+
+    it("«Оплачено», поставлене вручну без записаних грошей, зміна ціни не знімає", async () => {
+      const id = await confirmed();
+      await ship(id);
+      await transitionOrder(t.db, t.users.owner, id, "paid", { note: "сплатили інакше" });
+      if ((await row(id)).status === "closed")
+        await transitionOrder(t.db, t.users.owner, id, "paid", { note: "виправити ціну" });
+      await price(id, "100");
+      expect((await row(id)).status).toBe("paid");
+    });
+
+    it("самовивіз, оплачений із «Запаковано», повертається в «Запаковано»", async () => {
+      const id = await confirmed({ paymentKind: "cash", deliveryMethod: "pickup" });
+      await recordCashEntry(t.db, t.users.owner, { orderId: id, amount: "2250" });
+      await transitionOrder(t.db, t.users.owner, id, "packed");
+      if ((await row(id)).status === "closed")
+        await transitionOrder(t.db, t.users.owner, id, "paid", { note: "виправити ціну" });
+      await price(id, "100");
+      expect(await row(id)).toMatchObject({ status: "packed", paidAt: null });
+    });
+  });
+
+  describe("чернетку з грошима чи ТТН не видалити (D418)", () => {
+    const backToDraft = (id: string) =>
+      transitionOrder(t.db, t.users.owner, id, "draft", { note: "помилка" });
+
+    it("прийнятий платіж", async () => {
+      const id = await confirmed();
+      await pay();
+      await matchNewPayments(t.db);
+      await backToDraft(id);
+      await expect(deleteDraftOrder(t.db, t.users.manager, id)).rejects.toThrow("прийнято гроші");
+      expect((await row(id)).deletedAt).toBeNull();
+    });
+
+    it("прийнята готівка", async () => {
+      const id = await confirmed({ paymentKind: "cash" });
+      await recordCashEntry(t.db, t.users.owner, { orderId: id, amount: "1000" });
+      await backToDraft(id);
+      await expect(deleteDraftOrder(t.db, t.users.manager, id)).rejects.toThrow("прийнято гроші");
+    });
+
+    it("створена ТТН; невдала спроба не заважає", async () => {
+      const id = await confirmed();
+      await backToDraft(id);
+      await t.db.insert(shipments).values({
+        orderId: id,
+        locationId: t.location,
+        npRef: "ref-1",
+        ttnNumber: "20450000000001",
+        status: "created",
+      });
+      await expect(deleteDraftOrder(t.db, t.users.owner, id)).rejects.toThrow("видаліть");
+      await t.db
+        .update(shipments)
+        .set({ npRef: null, ttnNumber: null, status: "error" })
+        .where(eq(shipments.orderId, id));
+      await deleteDraftOrder(t.db, t.users.owner, id);
+      expect((await row(id)).deletedAt).not.toBeNull();
+    });
   });
 });

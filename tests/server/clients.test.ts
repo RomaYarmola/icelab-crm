@@ -7,6 +7,7 @@ import {
   clientStatuses,
   clients,
   iceTypes,
+  profiles,
 } from "@/db/schema";
 import { seedReferenceData } from "@/db/seed";
 import { findForbiddenFields } from "@/server/dto";
@@ -26,7 +27,7 @@ import { ForbiddenError, type AppUser } from "@/server/guards";
 import { type UserRole, USER_ROLES } from "@/server/permissions";
 import { changeClientPrice } from "@/server/prices";
 import { createTestDb, type TestDb } from "../db/harness";
-import { makeAppUsers, makeClient, makeLocation } from "../db/helpers";
+import { makeAppUsers, makeClient, makeLocation, makeProfile } from "../db/helpers";
 
 describe("клієнти: створення, зміна, список, картка", () => {
   let ctx: Awaited<ReturnType<typeof createTestDb>>;
@@ -190,6 +191,21 @@ describe("клієнти: створення, зміна, список, карт
   });
 
   describe("зміна клієнта", () => {
+    it("картка зберігається з вимкненим менеджером, який уже стояв, але нового такого не поставити (D421)", async () => {
+      const off = await makeProfile(db, { role: "manager", fullName: "Колишній менеджер" });
+      const { id } = await createClient(db, users.owner, { name: "З менеджером" });
+      await db.update(clients).set({ managerId: off.id }).where(eq(clients.id, id));
+      await db.update(profiles).set({ isActive: false }).where(eq(profiles.id, off.id));
+      await updateClient(db, users.owner, id, { managerId: off.id, notes: "Нова примітка" });
+      const [row] = await db.select().from(clients).where(eq(clients.id, id));
+      expect(row).toMatchObject({ managerId: off.id, notes: "Нова примітка" });
+
+      const other = await createClient(db, users.owner, { name: "Без менеджера" });
+      await expect(updateClient(db, users.owner, other.id, { managerId: off.id })).rejects.toThrow(
+        "вимкнено",
+      );
+    });
+
     it("змінює поля, надбавка з комою зберігається з двома знаками", async () => {
       const { id } = await create({ name: "До зміни" });
       const [app] = await db.select().from(clientApplications).limit(1);

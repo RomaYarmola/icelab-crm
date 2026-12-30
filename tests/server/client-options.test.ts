@@ -56,6 +56,14 @@ describe("значення для списків вибору на екрана�
     expect(names).not.toContain("Тест location_lead");
   });
 
+  it("вимкнений менеджер лишається у виборі, якщо вже стоїть у картці (D421)", async () => {
+    const off = await makeProfile(db, { role: "manager", fullName: "Колишній менеджер" });
+    await db.update(profiles).set({ isActive: false }).where(eq(profiles.id, off.id));
+    const { managers } = await getClientFormOptions(db, users.owner, [off.id]);
+    expect(managers.map((manager) => manager.id)).toContain(off.id);
+    expect(managers.map((manager) => manager.name)).not.toContain("Тест accountant");
+  });
+
   it("відповідь містить лише назви й ідентифікатори", async () => {
     const options = await getClientFormOptions(db, users.owner);
     for (const list of [options.managers, options.iceTypes, options.statuses]) {

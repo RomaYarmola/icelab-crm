@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { intakeMessages, locations, profiles, settings, telegramLinkCodes } from "@/db/schema";
 import { setTelegramSettings } from "@/server/telegram/settings";
 import { handleUpdate, type TgMessage, type TgUpdate } from "@/server/telegram/updates";
+import { makeProfile } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
 
 const GROUP = -1001111111111;
@@ -189,6 +190,32 @@ describe("події Telegram: приймання й прив'язка (B11, PR 
       .values({ code: "OTHER123", profileId: t.users.accountant.id, expiresAt: expires });
     expect((await run(private_("OTHER123", 9100))).kind).toBe("bind_failed");
     expect(sent.at(-1)!.text).toContain("уже підключений");
+    await t.db
+      .update(profiles)
+      .set({ telegramUserId: null })
+      .where(eq(profiles.id, t.users.production.id));
+  });
+
+  it("Telegram вимкненого користувача переходить до його нового профілю (D432)", async () => {
+    const old = await makeProfile(t.db, { role: "manager", isActive: false, telegramUserId: 9300 });
+    await t.db.insert(telegramLinkCodes).values({
+      code: "NEWPROF1",
+      profileId: t.users.production.id,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const outcome = await run(
+      update({
+        message_id: (nextId += 1),
+        chat: { id: 9300, type: "private" },
+        from: { id: 9300 },
+        text: "/start NEWPROF1",
+      }),
+    );
+    expect(outcome).toMatchObject({ kind: "bound", profileId: t.users.production.id });
+    const telegramOf = async (id: string) =>
+      (await t.db.select().from(profiles).where(eq(profiles.id, id)))[0]!.telegramUserId;
+    expect(await telegramOf(old.id)).toBeNull();
+    expect(await telegramOf(t.users.production.id)).toBe(9300);
     await t.db
       .update(profiles)
       .set({ telegramUserId: null })

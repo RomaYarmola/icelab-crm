@@ -11,7 +11,11 @@ import {
   shipments,
 } from "@/db/schema";
 import type { AnyPgDatabase } from "@/db/types";
-import { SHIPMENT_STATUS_LABELS, type ShipmentStatus } from "@/constants/np";
+import {
+  SHIPMENT_ORDER_STATUSES,
+  SHIPMENT_STATUS_LABELS,
+  type ShipmentStatus,
+} from "@/constants/np";
 import { isIsoDate } from "@/utils/isoDate";
 import { parseInput, ValidationError } from "../errors";
 import { type AppUser, locationScope, requirePermission } from "../guards";
@@ -25,6 +29,7 @@ import {
   shipmentParams,
 } from "./shipment-rules";
 import { getDefaultEmptyBoxKg } from "./settings";
+import { isWeightLimited, ttnChanges } from "./ttn-changes";
 
 /**
  * «ТТН на день» (B10, ТЗ 6.8): замовлення Нової Пошти на дату з тим, що заважає створити накладну, і
@@ -48,6 +53,8 @@ export type ShipmentDayRow = {
   weightKg: number;
   /** ТТН створено з меншою вагою, ніж розрахована: в межах ліміту відділення (D355). */
   weightLimited: boolean;
+  /** Що в замовленні змінили після створення ТТН (D425); порожньо, якщо нічого. */
+  ttnChanges: string[];
   seats: number;
   /** Що заважає створити ТТН (порожньо, якщо можна). */
   blockers: string[];
@@ -122,14 +129,7 @@ export async function listShipmentDay(
         isNull(orders.deletedAt),
         eq(orders.orderDate, date),
         eq(orders.deliveryMethod, "np"),
-        inArray(orders.status, [
-          "confirmed",
-          "in_production",
-          "packed",
-          "shipped",
-          "paid",
-          "closed",
-        ]),
+        inArray(orders.status, [...SHIPMENT_ORDER_STATUSES]),
         locationId ? eq(orders.locationId, locationId) : undefined,
       ),
     )
@@ -195,6 +195,7 @@ export async function listShipmentDay(
           dimensions: spec.dimensions,
           lines: boxLinesForShipment(lineViews.get(order.id) ?? []),
         });
+        const current = { order, address, boxLines: lineViews.get(order.id) ?? [], params };
         return {
           orderId: order.id,
           number: order.number,
@@ -216,9 +217,9 @@ export async function listShipmentDay(
               .join(", ") || "Адреса не вказана",
           // Створена ТТН показує вагу, з якою її створено (могла бути зменшена до ліміту, D355).
           weightKg: hasTtn && shipment?.weightKg ? Number(shipment.weightKg) : params.weightKg,
-          weightLimited:
-            hasTtn && shipment?.weightKg ? Number(shipment.weightKg) < params.weightKg : false,
-          seats: params.seats,
+          weightLimited: isWeightLimited(shipment, current),
+          ttnChanges: ttnChanges(shipment, current),
+          seats: hasTtn && shipment ? shipment.seats : params.seats,
           blockers,
           needsAddress: Boolean(address && !address.isResolved),
           shipment: shipment

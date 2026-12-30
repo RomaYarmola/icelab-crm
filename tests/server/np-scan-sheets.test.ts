@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { auditLog, integrationLogs, npScanSheets, shipments } from "@/db/schema";
+import { auditLog, integrationLogs, npScanSheets, orders, shipments } from "@/db/schema";
 import { ValidationError } from "@/server/errors";
 import { ForbiddenError } from "@/server/guards";
 import { NpError } from "@/server/np/client";
@@ -151,6 +151,20 @@ describe("реєстр відправлень Нової Пошти (D366)", () 
     expect(np.calls[0]!.DocumentRefs).toEqual(["doc-2"]);
     expect(second.created[0]!.documentsCount).toBe(1);
     expect(await listScanSheets(t.db, owner(), { date: DAY })).toHaveLength(2);
+  });
+
+  it("скасоване й переведене на самовивіз замовлення в реєстр не йдуть (D426)", async () => {
+    const cancelled = await shipped(1, t.location);
+    const pickup = await shipped(2, t.location);
+    await shipped(3, t.location);
+    await transitionOrder(t.db, owner(), cancelled.orderId, "cancelled", { note: "передумали" });
+    await t.db
+      .update(orders)
+      .set({ deliveryMethod: "pickup" })
+      .where(eq(orders.id, pickup.orderId));
+    const np = fakeNp(HAPPY);
+    await createScanSheets(t.db, owner(), { date: DAY }, np.api);
+    expect(np.calls.map((call) => call.DocumentRefs)).toEqual([["doc-3"]]);
   });
 
   it("локація з шапки і старший локації: лише свої ТТН", async () => {

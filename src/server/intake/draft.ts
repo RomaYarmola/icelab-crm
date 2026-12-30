@@ -463,6 +463,9 @@ export async function buildDraft(
   if (!orderDate || !isIsoDate(orderDate)) {
     orderDate = context.messageDay;
     missing("date", "Дату не вказано: поставлено дату повідомлення.");
+  } else if (orderDate < context.messageDay) {
+    // На межі року модель може взяти рік, що минає («на 2 січня» 30 грудня, D434).
+    unclear.push(`Дата ${formatIsoDate(orderDate)} вже минула: перевірте день і рік.`);
   }
   // Лише бокси на продаж чи інший товар (азот) без льоду: кілограмів і типу льоду не вимагаємо.
   const iceExpected = !(hasExtras && parsed.kg_sold === null && !parsed.ice_type);

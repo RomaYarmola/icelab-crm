@@ -194,7 +194,6 @@ async function generate(
   today: string,
 ): Promise<number> {
   if (schedule.pausedAt || schedule.deletedAt) return 0;
-  const template = await restoreRentTerms(db, templateOf(schedule));
   const taken = new Set(
     (
       await db
@@ -207,6 +206,21 @@ async function generate(
   for (const date of scheduleDates(schedule.weekdays, today, schedule.untilDate)) {
     if (taken.has(date)) continue;
     await withActor(db, actor.id, async (tx) => {
+      // Замок на графік: нічний прохід і зміна з екрана не створять одну дату двічі (D423). Поки
+      // чекали замка, графік могли змінити чи поставити на паузу, тож дивимось на нього наново.
+      const [current] = await tx
+        .select()
+        .from(orderSchedules)
+        .where(eq(orderSchedules.id, schedule.id))
+        .for("update");
+      if (!current || current.pausedAt || current.deletedAt) return;
+      if (!scheduleDates(current.weekdays, today, current.untilDate).includes(date)) return;
+      const [existing] = await tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(and(eq(orders.scheduleId, schedule.id), eq(orders.scheduleDate, date)));
+      if (existing) return;
+      const template = await restoreRentTerms(tx, templateOf(current));
       const same = await findSame(tx, template, date);
       const link = { scheduleId: schedule.id, scheduleDate: date };
       if (same) {
@@ -273,13 +287,15 @@ async function removeUpcoming(
   return ids.length;
 }
 
+/** Графік для зміни: рядок блокується до кінця транзакції, тож дві зміни йдуть по черзі (D423). */
 async function loadSchedule(db: AnyPgDatabase, scheduleId: string): Promise<ScheduleRow> {
   const [row] = await db
     .select()
     .from(orderSchedules)
     .where(
       and(eq(orderSchedules.id, parseInput(uuid, scheduleId)), isNull(orderSchedules.deletedAt)),
-    );
+    )
+    .for("update");
   if (!row) throw new ValidationError("Графік не знайдено.");
   return row;
 }
@@ -311,6 +327,12 @@ export async function createSchedule(
   const today = todayIso(now);
   const days = parseDays(input, today);
   return withActor(db, actor.id, async (tx) => {
+    // Замок до перевірки: повтор, увімкнений одночасно з двох вікон, не зробить двох графіків (D423).
+    await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.id, parseInput(uuid, orderId)))
+      .for("update");
     const order = await loadOrderRow(tx, orderId);
     requirePermission(actor, "orders", "write", { recordLocationId: order.locationId });
     if (order.scheduleId) {

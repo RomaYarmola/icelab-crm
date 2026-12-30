@@ -1,7 +1,7 @@
 import { describeIce } from "@/utils/iceLines";
 import { loadOrderIceLines } from "../order-ice";
 import { canConfirmDrafts, NOT_CONFIRMER_MESSAGE } from "./confirmers";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { after } from "next/server";
 import {
   boxTypes,
@@ -22,7 +22,8 @@ import { transitionOrder } from "../order-status";
 import { notifyOrderChange } from "../production-signal";
 import { getTelegramToken } from "../telegram/client";
 import { sendConfirmedNotice, sendNoClientNotice } from "../telegram/notify";
-import { processIntakeMessage, type ProcessOutcome } from "./process";
+import { listOtherOrders } from "./edit";
+import { otherOrdersOf, processIntakeMessage, type ProcessOutcome } from "./process";
 import type { DraftBuild } from "./draft";
 import { correctionButtons, correctionOf, processCorrection, withCorrection } from "./correction";
 import {
@@ -214,6 +215,25 @@ export function notifyDraftCards(db: AnyPgDatabase, orderId: string): void {
 // Розбір повідомлення й відповідь у тред
 // ---------------------------------------------------------------------------------------------
 
+/** Чому правку не застосовано, словами для групи (D272), разом з іншими днями (D273). */
+export async function notAppliedText(
+  db: AnyPgDatabase,
+  message: typeof intakeMessages.$inferSelect,
+  order: { id: string; number: number | null; status: string; deletedAt: Date | null },
+): Promise<string> {
+  const base = await getPublicUrl(db);
+  const number = order.number ?? "—";
+  const state = order.status === "cancelled" ? "скасоване" : "вже підтверджене";
+  const first = order.deletedAt
+    ? `Чернетку № ${number} уже відхилено: зміни з повідомлення не застосовано. Якщо замовлення потрібне, створіть його в CRM: ${base}/orders/new`
+    : `Замовлення № ${number} ${state}: зміни з повідомлення не застосовано. Якщо треба, змініть у CRM: ${base}/orders/${order.id}`;
+  const rest = listOtherOrders(await otherOrdersOf(db, message, order.id));
+  return rest ? `${first}\nІнші замовлення з цього повідомлення теж не змінено: ${rest}.` : first;
+}
+
+/** Скільки разів надсилаємо картку поправки, якщо Telegram її не приймає (кожен раз це новий розбір). */
+const MAX_CARD_ATTEMPTS = 3;
+
 export type CorrectionReply = { status: "correction"; result: string };
 
 /** Поправка до замовлення (D406): картка «було, стане» з кнопками або пояснення, чому ні. */
@@ -238,13 +258,31 @@ async function replyToCorrection(
     const text = "Повідомлення змінили ще раз: нова поправка нижче.";
     await safely(() => telegram.edit({ ...staleCard, text }));
   }
-  await safely(async () => {
-    const sent = (await telegram.send({
+  const correction = correctionOf(message);
+  let sent: { message_id?: number } | undefined;
+  try {
+    sent = (await telegram.send({
       ...target,
       text: outcome.text,
       buttons: correctionButtons(messageId),
-    })) as { message_id?: number } | undefined;
-    const correction = correctionOf(message);
+    })) as typeof sent;
+  } catch {
+    // Без картки поправку не застосувати (D436): повертаємо її в чергу, запасний розклад повторить.
+    const attempts = (correction?.attempts ?? 0) + 1;
+    const isLast = attempts >= MAX_CARD_ATTEMPTS;
+    await db
+      .update(intakeMessages)
+      .set({
+        parseStatus: isLast ? "failed" : "new",
+        parseError: "Telegram не прийняв картку поправки",
+        ...(correction
+          ? { parseResult: withCorrection(message, { ...correction, attempts }) }
+          : {}),
+      })
+      .where(and(eq(intakeMessages.id, messageId), eq(intakeMessages.parseStatus, "parsed")));
+    return { status: "correction", result: isLast ? "failed" : "retry" };
+  }
+  await safely(async () => {
     if (!sent?.message_id || !correction) return;
     // Лише поки поправка відкрита: кнопку могли натиснути раніше, ніж ми записали картку.
     const card = { chatId, messageId: sent.message_id };
@@ -268,7 +306,11 @@ export async function processAndReply(
   const [incoming] = await db.select().from(intakeMessages).where(eq(intakeMessages.id, messageId));
   if (incoming && correctionOf(incoming)) return replyToCorrection(db, messageId, deps);
   const outcome = await processIntakeMessage(db, messageId, deps);
-  if (outcome.status === "skipped" || outcome.status === "noop") return outcome;
+  // Чернетку підтвердили, поки правка чекала розбору: показуємо її карткою поправки (D433).
+  if (outcome.status === "noop" && outcome.edit === "correction")
+    return replyToCorrection(db, messageId, deps);
+  const isLost = outcome.status === "noop" && outcome.edit === "not_applied";
+  if (outcome.status === "skipped" || (outcome.status === "noop" && !isLost)) return outcome;
   const telegram = withSender(db, deps);
   const [message] = await db.select().from(intakeMessages).where(eq(intakeMessages.id, messageId));
   if (!message?.telegramChatId) return outcome;
@@ -276,6 +318,14 @@ export async function processAndReply(
     chatId: message.telegramChatId,
     threadId: message.telegramThreadId ?? undefined,
   };
+  if (outcome.status === "noop") {
+    const [order] = await db.select().from(orders).where(eq(orders.id, message.orderId!));
+    if (order) {
+      const text = await notAppliedText(db, message, order);
+      await safely(() => telegram.send({ ...target, text }));
+    }
+    return outcome;
+  }
   const base = await getPublicUrl(db);
 
   if (outcome.status === "failed") {
@@ -399,7 +449,8 @@ export async function handleCallback(
     db
       .update(intakeMessages)
       .set({ parseStatus: status })
-      .where(eq(intakeMessages.orderId, order.id));
+      // Правка, яка ще чекає розбору, не губиться: її покаже `processAndReply` (D433).
+      .where(and(eq(intakeMessages.orderId, order.id), ne(intakeMessages.parseStatus, "new")));
 
   if (isProcessed(order)) return stale(order);
 

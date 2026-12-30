@@ -121,6 +121,58 @@ describe("графіки замовлень (D292)", () => {
     expect(source).toMatchObject({ scheduleId, scheduleDate: null });
   });
 
+  describe("одночасні зміни (D423)", () => {
+    type Client = OrderTestContext["ctx"]["client"];
+    /**
+     * PGlite має одне з'єднання, тож паралельну зміну відтворюємо так: щойно код просить замок на
+     * рядок таблиці, перед ним виконується `change`, ніби інша транзакція саме завершилась.
+     */
+    const beforeLock = async (table: string, change: string, task: () => Promise<unknown>) => {
+      const client = t.ctx.client;
+      const original = client.transaction;
+      let locks = 0;
+      client.transaction = ((callback: Parameters<Client["transaction"]>[0]) =>
+        original.call(client, (tx) => {
+          const query = tx.query.bind(tx);
+          tx.query = (async (text: string, ...rest: unknown[]) => {
+            if (text.includes(`from "${table}"`) && text.includes("for update")) {
+              locks += 1;
+              if (locks === 1) await query(change);
+            }
+            return (query as (...args: unknown[]) => unknown)(text, ...rest);
+          }) as typeof tx.query;
+          return callback(tx);
+        })) as Client["transaction"];
+      try {
+        return await task();
+      } finally {
+        client.transaction = original;
+        expect(locks).toBeGreaterThan(0);
+      }
+    };
+
+    it("повтор уже ввімкнули в іншому вікні: другого графіка немає", async () => {
+      const { scheduleId } = await make();
+      const second = await origin();
+      const enable = `update orders set schedule_id = '${scheduleId}' where id = '${second.id}'`;
+      await expect(
+        beforeLock("orders", enable, () =>
+          createSchedule(t.db, t.users.manager, second.id, MON_WED_FRI, NOW),
+        ),
+      ).rejects.toThrow("вже повторюється");
+    });
+
+    it("нічний прохід бачить паузу, поставлену, поки він чекав", async () => {
+      const { scheduleId } = await make();
+      const before = (await scheduled()).length;
+      const later = new Date("2026-12-21T10:00:00Z");
+      const pause = `update order_schedules set paused_at = now() where id = '${scheduleId}'`;
+      const result = await beforeLock("order_schedules", pause, () => runSchedules(t.db, later));
+      expect(result).toMatchObject({ created: 0, failed: 0 });
+      expect(await scheduled()).toHaveLength(before);
+    });
+  });
+
   it("повторний прохід нічого не дублює, а через тиждень додає наступні", async () => {
     await make();
     expect(await runSchedules(t.db, NOW)).toMatchObject({ created: 0, failed: 0 });

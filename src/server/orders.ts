@@ -3,6 +3,8 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, type SQL, sql } 
 import { z } from "zod";
 import { withActor } from "@/db/actor";
 import {
+  boxes,
+  boxEvents,
   boxTypes,
   clientAddresses,
   clients,
@@ -15,6 +17,7 @@ import {
   orderStatusHistory,
   profiles,
   orderDepositOutcomes,
+  shipments,
 } from "@/db/schema";
 import {
   boxOwnership,
@@ -68,6 +71,7 @@ import {
   prepareProductLines,
   saveProductLines,
 } from "./order-products";
+import { loadReceivedKopecks } from "./order-money";
 import { loadMoneyReceived } from "./order-received";
 import { loadRentTerms } from "./order-rent-copy";
 import { productIdByCode } from "./product-prices";
@@ -805,6 +809,35 @@ export async function createOrder(
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * Клієнта замовлення виправили, а бокси вже видано: вони в нового клієнта, тож борг переходить за
+ * ним (D430). Історію бокса не переписуємо, додаємо примітку.
+ */
+async function moveIssuedBoxes(
+  tx: AnyPgDatabase,
+  input: { orderId: string; clientId: string; actor: AppUser },
+): Promise<void> {
+  const moved = await tx
+    .update(boxes)
+    .set({ currentClientId: input.clientId })
+    .where(and(eq(boxes.currentOrderId, input.orderId), eq(boxes.status, "at_client")))
+    .returning({ id: boxes.id, locationId: boxes.locationId });
+  if (moved.length === 0) return;
+  const occurredAt = new Date();
+  await tx.insert(boxEvents).values(
+    moved.map((box) => ({
+      boxId: box.id,
+      event: "note" as const,
+      orderId: input.orderId,
+      clientId: input.clientId,
+      locationId: input.actor.locationId ?? box.locationId,
+      actorId: input.actor.id,
+      occurredAt,
+      note: "У замовленні змінили клієнта: бокс числиться за новим",
+    })),
+  );
+}
+
+/**
  * Змінює поля замовлення за правилами D58: доки не запаковане, основні поля вільно (власник,
  * менеджер, D384), у запакованому лише власник із приміткою (`options.note`), далі не міняються.
  * «Виготовити» і коментарі мають окремі права (старший локації своєї локації). Ціна в чернетці
@@ -1297,6 +1330,7 @@ export async function updateOrder(
       if (Object.keys(set).length > 0) {
         await tx.update(orders).set(set).where(eq(orders.id, order.id));
       }
+      if (clientSwitched) await moveIssuedBoxes(tx, { orderId: order.id, clientId, actor });
       if (boxLines) await saveOrderBoxLines(tx, order.id, boxLines);
       if (boxSalesPrepared) await saveBoxSaleItems(tx, order.id, boxSalesPrepared);
       if (productsPrepared !== undefined) await saveProductLines(tx, order.id, productsPrepared);
@@ -1442,6 +1476,21 @@ export async function deleteDraftOrder(
     if (!current || current.status !== "draft") {
       throw new ValidationError("Замовлення вже змінили. Оновіть сторінку й повторіть.");
     }
+    // Гроші й ТТН видаленої чернетки не видно ніде (D418): спершу їх розв'язують.
+    if ((await loadReceivedKopecks(tx, [order.id])).get(order.id)) {
+      throw new ValidationError(
+        "По цьому замовленню вже прийнято гроші, тому видалити його не можна. Скасуйте замовлення: гроші лишаться видними в його картці.",
+      );
+    }
+    const [shipment] = await tx
+      .select({ npRef: shipments.npRef, creatingSince: shipments.creatingSince })
+      .from(shipments)
+      .where(eq(shipments.orderId, order.id));
+    if (shipment?.npRef || shipment?.creatingSince) {
+      throw new ValidationError(
+        "Для цього замовлення створено ТТН: спершу видаліть її на картці замовлення, потім чернетку.",
+      );
+    }
     await tx.update(orders).set({ deletedAt: new Date() }).where(eq(orders.id, order.id));
   });
 }
@@ -1538,7 +1587,11 @@ export interface OrderListSummary {
   /** Скільки замовлень у черзі цеху (підтверджені й у виробництві). */
   inQueue: number;
   clients: number;
+  /** Дні періоду: замовлень (зі скасованими) і кг без скасованих, для заголовків днів у списку. */
+  byDay: OrderDayTotals;
 }
+
+export type OrderDayTotals = Record<string, { orders: number; kg: number }>;
 
 const QUEUE_STATUSES = ["confirmed", "in_production"] as const;
 
@@ -1561,6 +1614,7 @@ export async function summarizeOrders(
     kgToProduce: 0,
     inQueue: 0,
     clients: 0,
+    byDay: {},
   };
   const conditions = orderListConditions(actor, query);
   if (!conditions) return empty;
@@ -1569,6 +1623,7 @@ export async function summarizeOrders(
     .select({
       id: orders.id,
       status: orders.status,
+      orderDate: orders.orderDate,
       clientId: orders.clientId,
       kgSold: orders.kgSold,
       kgToProduce: orders.kgToProduce,
@@ -1581,6 +1636,12 @@ export async function summarizeOrders(
   if (rows.length === 0) return empty;
 
   const active = rows.filter((row) => row.status !== "cancelled");
+  const byDay: OrderDayTotals = {};
+  for (const row of rows) {
+    const day = (byDay[row.orderDate] ??= { orders: 0, kg: 0 });
+    day.orders += 1;
+    if (row.status !== "cancelled") day.kg += parseDecimal(row.kgSold);
+  }
   const lines = active.length
     ? await db
         .select({ orderId: orderItems.orderId, qty: orderItems.qty, name: iceTypes.name })
@@ -1631,6 +1692,7 @@ export async function summarizeOrders(
     kgToProduce,
     inQueue,
     clients: new Set(rows.map((row) => row.clientId)).size,
+    byDay,
   };
 }
 

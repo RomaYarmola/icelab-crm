@@ -21,6 +21,7 @@ import StatPills from "../shared/chips/StatPills";
 import DownloadIcon from "../shared/icons/DownloadIcon";
 import TickIcon from "../shared/icons/TickIcon";
 import StepStrip from "../shared/steps/StepStrip";
+import { ttnChangesText } from "@/constants/np";
 import { todayIso } from "@/utils/isoDate";
 import { pluralUk } from "@/utils/plural";
 import Tag, { type TagVariant } from "../shared/chips/Tag";
@@ -547,6 +548,13 @@ export default function ShipmentDayList({
                 </b>,
                 ...(row.weightLimited
                   ? [<span key="weight">Вагу зменшено до ліміту відділення</span>]
+                  : []),
+                ...(row.ttnChanges.length > 0
+                  ? [
+                      <span key="changes" className="text-red-error">
+                        {ttnChangesText(row.ttnChanges)}
+                      </span>,
+                    ]
                   : []),
                 ...(ttn
                   ? [

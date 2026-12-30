@@ -181,6 +181,55 @@ describe("довідники Нової Пошти: порційне оновл�
     expect(after!.isResolved).toBe(false);
   });
 
+  it("Нова Пошта віддала порожню чи обірвану відповідь: відділення й адреси лишаються (D427)", async () => {
+    const all = {
+      cities: [[city(1, "Київ")]],
+      warehouses: [fullPage((i) => wh(i, "city-1")), [wh(501, "city-1"), wh(502, "city-1")]],
+    };
+    await runDirectorySync(t.db, { api: api(all) });
+    const [addr] = await t.db
+      .insert(clientAddresses)
+      .values({
+        clientId: t.client.id,
+        kind: "np_warehouse",
+        cityText: "Київ",
+        npCityRef: "city-1",
+        npWarehouseRef: "wh-502",
+        npWarehouseNumber: "502",
+        isResolved: true,
+      })
+      .returning();
+    const state = async () => ({
+      cities: (await t.db.select().from(npCities)).filter((row) => row.isActive).length,
+      warehouses: (await t.db.select().from(npWarehouses)).filter((row) => row.isActive).length,
+      resolved: (
+        await t.db.select().from(clientAddresses).where(eq(clientAddresses.id, addr!.id))
+      )[0]!.isResolved,
+    });
+    const sync = (pages: Parameters<typeof fakeNp>[0]) =>
+      runDirectorySync(t.db, { force: true, api: api(pages) });
+    const whole = { cities: 1, warehouses: 502, resolved: true };
+
+    for (const pages of [
+      { cities: [[]], warehouses: [[]] },
+      { cities: all.cities, warehouses: [all.warehouses[0]!, []] },
+      { cities: all.cities, warehouses: [[wh(1, "city-1")]] },
+    ]) {
+      const result = await sync(pages);
+      expect(result.status).toBe("done");
+      expect(result.message).toContain("віддала не весь список");
+      expect(await state()).toEqual(whole);
+    }
+
+    // Повна відповідь без одного відділення: його справді закрили.
+    const result = await sync({
+      cities: all.cities,
+      warehouses: [all.warehouses[0]!, [wh(501, "city-1")]],
+    });
+    expect(result.message).not.toContain("не весь список");
+    expect(await state()).toEqual({ cities: 1, warehouses: 501, resolved: false });
+  });
+
   it("секрет розкладу: без налаштованого секрету й з чужим доступу немає", () => {
     const req = (secret?: string) =>
       new Request("http://x/api/cron/np-directories", {

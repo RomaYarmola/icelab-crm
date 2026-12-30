@@ -4,7 +4,7 @@ import { boxes, clients, orderItems, orderPriceChanges, orders } from "@/db/sche
 import type { OrderStatus } from "@/constants/constants";
 import type { AnyPgDatabase } from "@/db/types";
 import { parseDecimal } from "@/utils/orderMath";
-import { settlePayment } from "./cash-settlement";
+import { resettleAfterTotalChange, settlePayment } from "./cash-settlement";
 import { ValidationError } from "./errors";
 import { draftWarehouse } from "./intake/draft-warehouse";
 import { saveWarehouseAddress } from "./intake/np-warehouse";
@@ -372,12 +372,13 @@ export async function changeOrderPrice(
     throw new ValidationError("Нова ціна збігається з поточною.");
   }
 
+  let settled = false as boolean;
   await withActor(
     db,
     actor.id,
     async (tx) => {
       const [current] = await tx
-        .select({ status: orders.status, price: orders.pricePerKgSnapshot })
+        .select({ status: orders.status, price: orders.pricePerKgSnapshot, total: orders.total })
         .from(orders)
         .where(eq(orders.id, order.id))
         .for("update");
@@ -405,9 +406,15 @@ export async function changeOrderPrice(
             ? eq(orderItems.id, line.itemId!)
             : and(eq(orderItems.orderId, order.id), eq(orderItems.kind, "ice")),
         );
+      // Сума стала іншою: статус має відповідати вже отриманим грошам (D417).
+      const [updated] = await tx.select().from(orders).where(eq(orders.id, order.id));
+      settled =
+        updated !== undefined &&
+        (await resettleAfterTotalChange(tx, updated, current.total)) === "paid";
     },
     { note },
   );
+  if (settled) await closeIfDone(db, order.id);
 }
 
 /** Статуси, з яких трекінг Нової Пошти сам ставить «Відправлено» (D389). */

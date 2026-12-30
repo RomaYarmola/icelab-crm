@@ -74,6 +74,8 @@ export type Correction = {
   /** Яким було замовлення, коли показали картку: інакше кнопка спершу покаже нові цифри. */
   before?: Snapshot;
   card?: { chatId: number; messageId: number };
+  /** Скільки разів Telegram не прийняв картку (D436). */
+  attempts?: number;
 };
 
 type Message = typeof intakeMessages.$inferSelect;
@@ -499,6 +501,7 @@ export async function processCorrection(
       kind: correction.kind,
       orderId: correction.orderId,
       ...(correction.baseText !== undefined ? { baseText: correction.baseText } : {}),
+      ...(correction.attempts ? { attempts: correction.attempts } : {}),
     };
     /** Без картки: текст заявки вважаємо врахованим, лише коли змінювати нічого. */
     const decline = async (

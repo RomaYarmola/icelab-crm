@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { transitionOrder } from "@/server/order-status";
-import { summarizeOrders } from "@/server/orders";
+import { groupByDay } from "@/components/ordersPage/OrdersTable";
+import { formatKg } from "@/utils/formatNumber";
+import { listOrders, summarizeOrders } from "@/server/orders";
 import { changeDefaultPrice } from "@/server/prices";
 import { makeClient } from "../db/helpers";
 import { type OrderTestContext, setupOrderTests } from "./order-helpers";
@@ -46,6 +48,24 @@ describe("підсумок над списком замовлень (D324)", () 
     expect(summary.inQueue).toBe(1);
     expect(summary.kgToProduce).toBe(35);
     expect(summary.clients).toBe(2);
+  });
+
+  it("підсумки днів рахують усі замовлення дня, а не лише перші 30", async () => {
+    const client = await makeClient(t.db, { name: "Довгий день" });
+    const orderDate = "2027-03-01";
+    for (let index = 0; index < 32; index += 1) {
+      await t.create({ clientId: client.id, orderDate, kgSold: 10 });
+    }
+    const off = await t.create({ clientId: client.id, orderDate, kgSold: 100 });
+    await transitionOrder(t.db, t.users.manager, off.id, "cancelled", { note: "Тест" });
+
+    const query = { search: "Довгий день" };
+    const page = await listOrders(t.db, t.users.owner, query);
+    expect(page.hasMore).toBe(true);
+    const { byDay } = await summarizeOrders(t.db, t.users.owner, query);
+    expect(byDay).toEqual({ [orderDate]: { orders: 33, kg: 320 } });
+    const [day] = groupByDay(page.items, byDay);
+    expect(day).toMatchObject({ note: "33 замовлення", summary: formatKg(320) });
   });
 
   it("роль із локацією без локації не бачить нічого", async () => {
