@@ -3,7 +3,7 @@ import type { orderItems, orderPriceChanges, orderStatusHistory, orders } from "
 import { kopecksToUah, toKopecks } from "./cash-rules";
 import { type OrderItemView, type OrderView, toOrderItemView, toOrderView } from "./dto";
 import type { MoneyReceived } from "./order-received";
-import { can, type UserRole } from "./permissions";
+import { can, isLvivLead, roleOf, type Subject, type UserRole } from "./permissions";
 
 /**
  * Подання замовлень для відповідей сервера (B5). Поля беремо за списком дозволених у `dto.ts`: ціни
@@ -34,6 +34,18 @@ const AWAITING_MONEY: readonly OrderStatus[] = ["confirmed", "in_production", "p
 /** Чи віддавати ролі `payMark`: готівку читає, а суми замовлень закриті. */
 export const seesPayMark = (role: UserRole): boolean =>
   can(role, "order_cash", "read") && !can(role, "order_money", "read");
+
+/**
+ * Чи показувати стан оплати саме цього замовлення. Старшому у Львові він потрібен лише там, де гроші
+ * беруть при видачі: самовивіз з оплатою на ФОП чи готівкою (D454).
+ */
+export const showsPayState = (
+  viewer: Subject,
+  order: Pick<OrderRow, "deliveryMethod" | "paymentKind">,
+): boolean =>
+  !isLvivLead(viewer) ||
+  (order.deliveryMethod === "pickup" &&
+    (order.paymentKind === "fop" || order.paymentKind === "cash"));
 
 export function toPayMark(
   order: Pick<OrderRow, "status" | "total" | "paymentKind">,
@@ -94,9 +106,10 @@ export type OrderListNames = {
 export function toOrderListItem(
   row: OrderRow,
   names: OrderListNames,
-  role: UserRole,
+  viewer: Subject,
   moneyReceived?: MoneyReceived,
 ): OrderListItem {
+  const role = roleOf(viewer);
   const item: OrderListItem = {
     id: row.id,
     number: row.number,
@@ -118,7 +131,7 @@ export function toOrderListItem(
   if (can(role, "order_money", "read")) {
     item.total = row.total;
     if (moneyReceived) item.moneyReceived = moneyReceived;
-  } else if (seesPayMark(role)) {
+  } else if (seesPayMark(role) && showsPayState(viewer, row)) {
     const mark = toPayMark(row, moneyReceived);
     if (mark) item.payMark = mark;
   }
@@ -236,9 +249,10 @@ export function toOrderCardView(
   items: OrderItemRow[],
   history: OrderHistoryItem[],
   priceChanges: PriceChangeView[] | null,
-  role: UserRole,
+  viewer: Subject,
   moneyReceived?: MoneyReceived,
 ): OrderCardView {
+  const role = roleOf(viewer);
   const sawMoney = can(role, "order_money", "read");
   const view: OrderCardView = {
     ...toOrderView(order, role),
@@ -261,7 +275,7 @@ export function toOrderCardView(
   // Подвійний захист: зміни ціни додаємо лише коли роль має право, навіть якщо їх передали.
   if (priceChanges && can(role, "order_money", "read")) view.priceChanges = priceChanges;
   if (moneyReceived && sawMoney) view.moneyReceived = moneyReceived;
-  if (seesPayMark(role)) {
+  if (seesPayMark(role) && showsPayState(viewer, order)) {
     const mark = toPayMark(order, moneyReceived);
     if (mark) view.payMark = mark;
   }

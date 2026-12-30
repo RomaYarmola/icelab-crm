@@ -2,6 +2,7 @@ import { loadBoxLineViews, ourBoxesNeeded } from "./order-boxes";
 import { loadBoxSales, loadWorkshopProducts } from "./order-products";
 import { loadIceLines } from "./order-ice";
 import { loadMoneyReceived, type MoneyReceived } from "./order-received";
+import { showsPayState } from "./order-views";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withActor } from "@/db/actor";
 import { boxTypes, clientAddresses, clients, iceTypes, locations, orders } from "@/db/schema";
@@ -164,6 +165,7 @@ export async function listProductionQueue(
       kgSold: orders.kgSold,
       kgToProduce: orders.kgToProduce,
       priceManual: orders.priceManual,
+      paymentKind: orders.paymentKind,
       total: orders.total,
       boxTypeName: boxTypes.name,
       boxCount: orders.boxCount,
@@ -251,7 +253,8 @@ export async function listProductionQueue(
     recipientPhone: row.recipientPhone,
     boxesNeeded: ourBoxesNeeded(row.boxOwnership, row.boxCount, lineViews.get(row.id) ?? []),
     boxesIssued: issued.get(row.id) ?? 0,
-    settled: settledOf(received.get(row.id)),
+    // Без способу оплати у відповіді: лише «є чи немає» (D377), а старшому у Львові за D454.
+    settled: showsPayState(actor, row) ? settledOf(received.get(row.id)) : null,
     mapQuery: describeMapQuery({
       deliveryMethod: row.deliveryMethod,
       deliveryText: row.deliveryText,

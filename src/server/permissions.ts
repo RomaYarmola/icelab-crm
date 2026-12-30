@@ -130,7 +130,8 @@ const MATRIX: Record<Resource, Partial<Record<UserRole, Access>>> = {
  * Кого перевіряємо: роль або користувач. Користувачем передаємо там, де важить позначка
  * «також бухгалтер» (D243): вона додає менеджеру права з `BOOKKEEPER_EXTRA`.
  */
-export type Subject = UserRole | { role: UserRole; isBookkeeper?: boolean };
+export type Subject =
+  UserRole | { role: UserRole; isBookkeeper?: boolean; locationCode?: string | null };
 
 export const roleOf = (subject: Subject): UserRole =>
   typeof subject === "string" ? subject : subject.role;
@@ -142,6 +143,15 @@ export const isBookkeepingManager = (subject: Subject): boolean =>
 /** Менеджер, якому аналітику показуємо лише за своїми клієнтами (D205); бухгалтер бачить усю. */
 export const seesOwnClientsOnly = (subject: Subject): boolean =>
   roleOf(subject) === "manager" && !isBookkeepingManager(subject);
+
+/**
+ * Старший локації у Львові (D454): готівки там майже немає, замовлення їдуть Новою Поштою, тож меню
+ * й мітка про оплату в нього свої. Прав це не змінює.
+ */
+export const isLvivLead = (subject: Subject): boolean =>
+  typeof subject !== "string" &&
+  subject.role === "location_lead" &&
+  subject.locationCode === "lviv";
 
 /** Що позначка «також бухгалтер» додає менеджеру понад його власні права. */
 const BOOKKEEPER_EXTRA: Partial<Record<Resource, Access>> = {

@@ -1793,7 +1793,7 @@ export async function listOrders(
             ice.get(order.id)!.map((line) => ({ name: line.iceTypeName, kg: 0 })),
           ),
         },
-        actor.role,
+        actor,
         received?.get(order.id),
       ),
     ),
@@ -1910,7 +1910,7 @@ export async function getOrder(
     items,
     history.map((entry) => toOrderHistoryItem(entry.row, entry.changedByName)),
     changes ? changes.map((entry) => toPriceChangeView(entry.row, entry.changedByName)) : null,
-    actor.role,
+    actor,
     received?.get(id),
   );
   // Застава за орендовані бокси (D365): сума й чим закінчилась, лише ролям, що бачать гроші.

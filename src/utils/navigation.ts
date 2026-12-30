@@ -1,5 +1,12 @@
 import { NAV_ITEMS, type NavItem, type NavItemId } from "@/constants/navigation";
-import { can, canUseWeb, roleOf, type Subject, type UserRole } from "@/server/permissions";
+import {
+  can,
+  canUseWeb,
+  isLvivLead,
+  roleOf,
+  type Subject,
+  type UserRole,
+} from "@/server/permissions";
 
 /**
  * Які розділи бачить роль і куди веде вхід (ТЗ §6.1). Права беремо з матриці `permissions.ts`,
@@ -90,7 +97,8 @@ export function canOpenPage(subject: Subject, id: NavItemId): boolean {
  * розділи, потім «Прайс», «Журнал змін», «Експорт даних», «Користувачі». Нижня панель телефона
  * (`bar`) бере перші чотири розділи в тому ж порядку й «Ще»; решта розділів і ці екрани стоять у
  * «Ще» в тому ж порядку. «Готівка» стоїть перед «Клієнтами» (після «Оплат», а без них після
- * «Виробництва»).
+ * «Виробництва»). У старшого локації у Львові «Клієнтів» немає, а «Готівка» остання (D454); картка
+ * клієнта за посиланням із замовлення в нього відкривається, як і раніше.
  */
 export function navItemsFor(subject: Subject, placement: NavPlacement): NavItem[] {
   if (!canUseWeb(roleOf(subject))) return [];
@@ -101,6 +109,10 @@ export function navItemsFor(subject: Subject, placement: NavPlacement): NavItem[
     if (!canSeeSection(subject, id)) continue;
     const at = sections.indexOf("clients");
     sections.splice(at === -1 ? sections.length : at, 0, id);
+  }
+  if (isLvivLead(subject)) {
+    const rest = sections.filter((id) => id !== "clients" && id !== "cash");
+    sections.splice(0, sections.length, ...rest, "cash");
   }
   if (placement === "side") return sections.map((id) => NAV_ITEMS[id]);
 

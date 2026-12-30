@@ -70,9 +70,9 @@ export default function AppShell({
         counts={navCounts}
         signOutAction={signOutAction}
       />
-      {/* Сторінка «Ще» не в меню комп'ютера, але має заголовок у шапці. */}
+      {/* «Ще» й картка клієнта (у Львові, D454) можуть не бути в меню, але мають заголовок у шапці. */}
       <Header
-        items={[...sections, ...accountItems, NAV_ITEMS.more]}
+        items={[...sections, ...accountItems, NAV_ITEMS.clients, NAV_ITEMS.more]}
         locationPaths={LOCATION_SCOPED_NAV_IDS.map((id) => NAV_ITEMS[id].href)}
         location={
           // Власник, менеджер і бухгалтер вибирають локацію, решта бачить лише підпис своєї.

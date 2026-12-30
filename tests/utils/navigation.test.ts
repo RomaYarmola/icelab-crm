@@ -58,6 +58,22 @@ describe("меню за ролями (ТЗ §6.1)", () => {
     });
   }
 
+  it("старший локації у Львові: без «Клієнтів», «Готівка» остання; Київ без змін (D454)", () => {
+    const lead = (locationCode: string) => ({ role: "location_lead" as const, locationCode });
+    const menu = (code: string, placement: "bar" | "side") =>
+      navItemsFor(lead(code), placement).map((item) => item.id);
+    expect(menu("lviv", "side")).toEqual(["orders", "production", "shipments", "boxes", "cash"]);
+    expect(menu("lviv", "bar")).toEqual(["orders", "production", "shipments", "boxes", "more"]);
+    expect(extraNavItemsFor(lead("lviv")).map((item) => item.id)).toEqual(["cash"]);
+    // Картка клієнта за посиланням із замовлення відкривається далі.
+    expect(canOpenPage(lead("lviv"), "clients")).toBe(true);
+    expect(menu("kyiv", "side")).toEqual(expected.location_lead.side);
+    // Інші ролі Львова меню не міняють.
+    expect(navItemsFor({ role: "production", locationCode: "lviv" }, "side")).toEqual(
+      navItemsFor("production", "side"),
+    );
+  });
+
   it("водій у веб не входить: меню порожнє, сторінок немає", () => {
     expect(navItemsFor("driver", "bar")).toEqual([]);
     expect(navItemsFor("driver", "side")).toEqual([]);

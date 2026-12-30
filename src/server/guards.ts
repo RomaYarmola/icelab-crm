@@ -16,6 +16,8 @@ export type AppUser = {
   /** `null` означає «усі локації» (власник, менеджер, бухгалтер). */
   locationId: string | null;
   locationName: string | null;
+  /** Код локації з довідника (`kyiv`, `lviv`). */
+  locationCode?: string | null;
   /** Менеджер, який ще й бухгалтер (D243). */
   isBookkeeper?: boolean;
 };
