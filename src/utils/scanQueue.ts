@@ -111,10 +111,10 @@ export async function flushQueue(store: QueueStore, send: SendBatch): Promise<Fl
  * Одна відправка водночас, але без загублених прохань (D446): скан, зроблений, поки летить попередній,
  * відправляється одразу після нього, а не за таймером через пів хвилини.
  */
-export function singleFlight(run: () => Promise<void>): () => Promise<void> {
+export function singleFlight(): (run: () => Promise<void>) => Promise<void> {
   let current: Promise<void> | null = null;
   let again = false;
-  return () => {
+  return (run) => {
     if (current) {
       again = true;
       return current;

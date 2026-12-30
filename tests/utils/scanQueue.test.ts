@@ -49,13 +49,15 @@ describe("офлайн-черга сканів (ТЗ §9, D112)", () => {
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
     const sent: string[][] = [];
-    const sync = singleFlight(async () => {
+    const flight = singleFlight();
+    const send = async () => {
       await flushQueue(store, async (items) => {
         sent.push(items.map((item) => item.queueId));
         if (sent.length === 1) await gate;
         return okAll(items);
       });
-    });
+    };
+    const sync = () => flight(send);
     const first = sync();
     await Promise.resolve();
     await store.put(scan(2));

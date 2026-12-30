@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { parseBoxCode } from "@/server/box-rules";
 import type { BoxIssueOrder } from "@/server/boxes";
 import { cn } from "@/utils/cn";
@@ -194,7 +194,8 @@ export default function BoxScanner() {
       await refreshQueue();
     }
   }, [refreshQueue]);
-  const sync = useMemo(() => singleFlight(sendQueue), [sendQueue]);
+  const [flight] = useState(singleFlight);
+  const sync = useCallback(() => flight(sendQueue), [flight, sendQueue]);
 
   // Сховище, список замовлень і мережа.
   useEffect(() => {
