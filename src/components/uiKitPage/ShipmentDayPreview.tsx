@@ -44,19 +44,22 @@ const ROWS: ShipmentDayRow[] = [
     recipientPhone: null,
     needsPhone: true,
   }),
-  row(4, {
-    selectable: false,
-    status: "packed",
-    shipment: {
-      id: "s4",
-      status: "created",
-      statusLabel: "Створена",
-      ttnNumber: "20450000000001",
-      errorText: null,
-      scanSheetNumber: null,
-      readyForScanSheet: true,
-    },
-  }),
+  // Кілька з ТТН: видно вибір стікерів для друку (D455).
+  ...[4, 5, 6].map((i) =>
+    row(i, {
+      selectable: false,
+      status: "packed",
+      shipment: {
+        id: `s${i}`,
+        status: "created",
+        statusLabel: "Створена",
+        ttnNumber: `2045000000000${i}`,
+        errorText: null,
+        scanSheetNumber: null,
+        readyForScanSheet: true,
+      },
+    }),
+  ),
 ];
 
 /** «ТТН на день» з вигаданими даними для каталогу `/ui-kit`. */
