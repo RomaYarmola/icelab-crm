@@ -2,7 +2,7 @@ import type { ProductionCard } from "@/server/production";
 import { cn } from "@/utils/cn";
 import { getCardClassName } from "../shared/cards/cardStyles";
 import StatusChip from "../shared/chips/StatusChip";
-import IceTypeTag, { isFineIce } from "./IceTypeTag";
+import IceTypeTag from "./IceTypeTag";
 import ProductionCardActions from "./ProductionCardActions";
 import {
   CardComment,
@@ -65,13 +65,7 @@ export default function ProductionMobileTable({
             {iceOf(card).map((line) => (
               <span key={line.iceTypeId ?? "ice"} className="flex max-w-full flex-col items-end">
                 <KgValue kg={line.kgToProduce} className="text-h2 text-navy" />
-                {isFineIce(line.iceTypeName) ? (
-                  <IceTypeTag name={line.iceTypeName} size="sm" />
-                ) : (
-                  <span className="max-w-full font-semibold break-words text-blue">
-                    {line.iceTypeName}
-                  </span>
-                )}
+                <IceTypeTag name={line.iceTypeName} size="sm" />
                 <CellNote>{soldNote(line)}</CellNote>
               </span>
             ))}

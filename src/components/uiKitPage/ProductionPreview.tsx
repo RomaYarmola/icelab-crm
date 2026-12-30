@@ -112,6 +112,11 @@ const CARDS: ProductionCard[] = [
     clientName: "Склад №4",
     kgSold: "25.000",
     kgToProduce: "25.000",
+    // Два види в одному замовленні: видно решту кольорів розмірів (D459).
+    iceLines: [
+      { iceTypeId: "ice-2", iceTypeName: "2 мм", kgSold: "10.000", kgToProduce: "10.000" },
+      { iceTypeId: "ice-block", iceTypeName: "Блок", kgSold: "15.000", kgToProduce: "15.000" },
+    ],
     timeWindow: "08:00-10:00",
     comment: null,
     settled: "partial",
